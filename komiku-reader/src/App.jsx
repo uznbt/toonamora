@@ -190,10 +190,11 @@ export default function App() {
       : <PageLoader />;
 
   return (
-    <CatalogGate>
+    <>
+      <WindowControls />
+      <CatalogGate>
       <MangaCacheContext.Provider value={{ homeCache, setHomeCache, detailCache, setDetailCache }}>
         <div className={`app ${isBarePage ? 'p-0' : 'desktop-shell pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}`}>
-          <WindowControls />
           {!isDownloadPage && !isAuthPage && <AgeGate />}
           <ScrollToTop />
           <DeepLinkBridge />
@@ -220,6 +221,7 @@ export default function App() {
           <NotificationCenter />
         </div>
       </MangaCacheContext.Provider>
-    </CatalogGate>
+      </CatalogGate>
+    </>
   )
 }
