@@ -1312,10 +1312,8 @@ html.light .footer-wordmark .footer-light { display: none; }
 }
 @media (hover: hover) {
   .settings-menu-row:hover { color: var(--ui-accent); }
-  .settings-menu-row:hover .settings-menu-icon {
-    background: var(--ui-accent);
-    color: var(--ui-accent-ink);
-  }
+  .settings-menu-row:hover .settings-menu-icon { color: var(--ui-accent-ink); }
+  .settings-menu-row:hover .settings-menu-icon::before { background: var(--ui-accent); }
 }
 .settings-menu-row:active { color: var(--ui-accent); }
 .settings-menu-row:focus-visible {
@@ -1324,17 +1322,30 @@ html.light .footer-wordmark .footer-light { display: none; }
   border-radius: 4px;
 }
 .settings-menu-icon {
+  position: relative;
   display: inline-grid;
   place-items: center;
   width: 2.15rem;
   height: 2.15rem;
   flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--ui-accent-soft);
   color: var(--ui-accent);
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: color 0.15s ease;
 }
-.settings-menu-icon svg { width: 1.1rem; height: 1.1rem; }
+.settings-menu-icon::before {
+  content: '';
+  position: absolute;
+  inset: 0.2rem;
+  border-radius: 0.35rem;
+  background: var(--ui-accent-soft);
+  transform: rotate(45deg);
+  transition: background-color 0.15s ease;
+}
+.settings-menu-icon svg {
+  position: relative;
+  z-index: 1;
+  width: 1.1rem;
+  height: 1.1rem;
+}
 .settings-menu-copy {
   display: grid;
   min-width: 0;
@@ -1359,10 +1370,10 @@ html.light .footer-wordmark .footer-light { display: none; }
 }
 .settings-detail-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.75rem;
   margin-bottom: 0.5rem;
-  padding-bottom: 1rem;
+  padding-bottom: 0.75rem;
 }
 .settings-back {
   display: inline-grid;
@@ -1398,12 +1409,6 @@ html.light .footer-wordmark .footer-light { display: none; }
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1.1;
-}
-.settings-detail-title p {
-  margin-top: 0.3rem;
-  color: var(--ui-muted);
-  font-size: 0.76rem;
-  line-height: 1.5;
 }
 .settings-detail-body { margin-top: 0.25rem; }
 .settings-detail-body > .settings-links:first-child,

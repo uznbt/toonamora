@@ -49,42 +49,15 @@ import {
 const UPDATE_BUSY_STATES = new Set(['preparing', 'downloading', 'paused', 'verifying']);
 
 const SETTINGS_SECTION_META = {
-  tampilan: {
-    title: 'Tampilan',
-    description: 'Atur tema dan cara ToonAmora menyarankan bacaan.',
-  },
-  konten: {
-    title: 'Konten & filter',
-    description: 'Sesuaikan batas umur dan genre yang ingin kamu lihat.',
-  },
-  notifikasi: {
-    title: 'Notifikasi',
-    description: 'Pilih kabar dan pengingat yang dikirim ke perangkat ini.',
-  },
-  penyimpanan: {
-    title: 'Penyimpanan',
-    description: 'Kelola unduhan dan cache baca di perangkat.',
-  },
-  pembaruan: {
-    title: 'Pembaruan',
-    description: 'Periksa dan pasang versi terbaru ToonAmora.',
-  },
-  'latar-belakang': {
-    title: 'Latar belakang',
-    description: 'Atur layanan yang menjaga aplikasi dan mirror tetap hidup.',
-  },
-  'mirror-node': {
-    title: 'Mirror node',
-    description: 'Bagikan ToonAmora ke internet lewat Cloudflare Tunnel.',
-  },
-  tautan: {
-    title: 'Buka tautan',
-    description: 'Atur link yang langsung terbuka di dalam aplikasi.',
-  },
-  kopi: {
-    title: 'Traktir kopi',
-    description: 'Dukung pengembangan ToonAmora lewat QRIS.',
-  },
+  tampilan: { title: 'Tampilan' },
+  konten: { title: 'Konten & filter' },
+  notifikasi: { title: 'Notifikasi' },
+  penyimpanan: { title: 'Penyimpanan' },
+  pembaruan: { title: 'Pembaruan' },
+  'latar-belakang': { title: 'Latar belakang' },
+  'mirror-node': { title: 'Mirror node' },
+  tautan: { title: 'Buka tautan' },
+  kopi: { title: 'Traktir kopi' },
 };
 
 function formatReleaseDate(value) {
@@ -1054,7 +1027,6 @@ export default function SettingsMobile() {
           </button>
           <div className="settings-detail-title">
             <h1>{sectionMeta.title}</h1>
-            <p>{sectionMeta.description}</p>
           </div>
         </header>
 
