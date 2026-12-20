@@ -67,6 +67,16 @@ fn error_value(status: StatusCode, value: Value) -> Response {
     (status, Json(value)).into_response()
 }
 
+/// Penolakan akses tidak boleh tersimpan di cache WebView; token bootstrap
+/// baru selalu membawa sesi yang benar.
+fn error_no_store(status: StatusCode, message: impl Into<String>) -> Response {
+    let mut response = error(status, message);
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
 fn param(params: &HashMap<String, String>, key: &str) -> String {
     params.get(key).cloned().unwrap_or_default()
 }
@@ -3016,7 +3026,7 @@ async fn app_only_gate(
         return next.run(request).await;
     };
     if !peer.ip().is_loopback() {
-        return error(
+        return error_no_store(
             StatusCode::FORBIDDEN,
             "Hanya bisa diakses dari aplikasi ToonAmora.",
         );
@@ -3034,7 +3044,7 @@ async fn app_only_gate(
             }
         }
     }
-    error(
+    error_no_store(
         StatusCode::FORBIDDEN,
         "Hanya bisa diakses dari aplikasi ToonAmora.",
     )

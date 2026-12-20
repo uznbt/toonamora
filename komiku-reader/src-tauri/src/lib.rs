@@ -294,6 +294,9 @@ pub fn run() {
                 Some(token) => format!("{origin}/?token={token}"),
                 None => format!("{origin}/"),
             };
+            // Jendela sengaja dibuat dengan about:blank: sebelum core siap,
+            // WebView tidak boleh meminta `/` tanpa token karena retry
+            // ERR_CONNECTION_REFUSED bisa menimpa navigasi bootstrap.
             window.navigate(url.parse()?)?;
             window.show()?;
 
