@@ -1750,9 +1750,9 @@ export default function SettingsMobile() {
                   to={`/?mobile_view=settings&section=${item.key}`}
                   className="settings-menu-row"
                 >
-                  <span className="settings-menu-icon" aria-hidden="true">
+                  <DiamondAvatar className="settings-menu-icon">
                     <Icon />
-                  </span>
+                  </DiamondAvatar>
                   <span className="settings-menu-copy">
                     <strong>{item.label}</strong>
                     <small>{item.description}</small>
