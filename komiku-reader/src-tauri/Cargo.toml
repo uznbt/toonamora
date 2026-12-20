@@ -1,6 +1,6 @@
 [package]
 name = "toonamora-desktop"
-version = "1.0.67"
+version = "1.0.68"
 description = "ToonAmora desktop"
 edition = "2021"
 license = "GPL-3.0-only"

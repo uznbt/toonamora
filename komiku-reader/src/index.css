@@ -4043,6 +4043,8 @@ html.reader-zoomed .reader-stage {
   .reader-main { padding-bottom: 0; }
   .reader-topbar { display: none; }
 
+  /* The hairline stays pinned to the screen edge even in immersive mode; the
+     display-cutout inset would otherwise leave it floating over the artwork. */
   .reader-mobile-progress {
     position: fixed;
     top: 0;
@@ -4051,10 +4053,6 @@ html.reader-zoomed .reader-stage {
     z-index: 70;
     display: block;
     pointer-events: none;
-  }
-
-  html.reader-immersive .reader-mobile-progress {
-    top: env(safe-area-inset-top);
   }
 
   .reader-mobile-top {
