@@ -28,6 +28,7 @@ import { useSync } from '../lib/syncContext';
 import DiamondAvatar from './DiamondAvatar';
 import { isNativeShell, isLocalServer, supportsOfflineDownloads } from '../lib/mobileApp';
 import { readNotifyPrefs, writeNotifyPrefs } from '../lib/notifyPrefs';
+import { isPromoFilterEnabled, setPromoFilterEnabled } from '../lib/promoFilter';
 import { notifyTest } from '../lib/systemNotify';
 import {
   tunnelStatus,
@@ -182,6 +183,8 @@ export default function SettingsMobile() {
   const [initialDark, setInitialDark] = useState(document.documentElement.classList.contains('light') === false);
   const [smartRec, setSmartRec] = useState(true);
   const [initialSmartRec, setInitialSmartRec] = useState(true);
+  const [promoFilter, setPromoFilter] = useState(true);
+  const [initialPromoFilter, setInitialPromoFilter] = useState(true);
   const [age, setAge] = useState(18);
   const [initialAge, setInitialAge] = useState(18);
   const [retentionDays, setRetentionDays] = useState('0');
@@ -331,6 +334,9 @@ export default function SettingsMobile() {
     const recSaved = localStorage.getItem('komiku_smart_recommendation') !== 'false';
     setSmartRec(recSaved);
     setInitialSmartRec(recSaved);
+    const promoFilterSaved = isPromoFilterEnabled();
+    setPromoFilter(promoFilterSaved);
+    setInitialPromoFilter(promoFilterSaved);
     const savedAge = parseInt(localStorage.getItem('komiku_user_age') || '18');
     setAge(savedAge);
     setInitialAge(savedAge);
@@ -507,6 +513,7 @@ export default function SettingsMobile() {
     JSON.stringify([...inactiveGenres].sort()) !== JSON.stringify([...initialGenres].sort()) || 
     isDark !== initialDark ||
     smartRec !== initialSmartRec ||
+    promoFilter !== initialPromoFilter ||
     age !== initialAge ||
     retentionDays !== initialRetentionDays ||
     autoDownloadNext !== initialAutoDownloadNext ||
@@ -847,6 +854,7 @@ export default function SettingsMobile() {
     }
 
     localStorage.setItem('komiku_smart_recommendation', smartRec.toString());
+    setPromoFilterEnabled(promoFilter);
     localStorage.setItem('toonamora_download_retention_days', retentionDays);
     localStorage.setItem('toonamora_auto_download_next', autoDownloadNext);
     writeNotifyPrefs(notifyPrefs);
@@ -1046,6 +1054,13 @@ export default function SettingsMobile() {
                   <p className="mt-0.5 text-[11px] text-slate-500">Sesuaikan saran dengan judul yang pernah dibuka.</p>
                 </div>
                 <Switch checked={smartRec} onChange={() => setSmartRec(value => !value)} label="Rekomendasi pintar" />
+              </div>
+              <div className="settings-row" onClick={() => setPromoFilter(value => !value)}>
+                <div>
+                  <p className="font-semibold">Saring halaman promo</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">Sembunyikan banner iklan/promosi di dalam chapter.</p>
+                </div>
+                <Switch checked={promoFilter} onChange={() => setPromoFilter(value => !value)} label="Saring halaman promo" />
               </div>
             </div>
           </section>

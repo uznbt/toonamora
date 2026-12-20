@@ -59,6 +59,12 @@ const SETTINGS = {
     read: (raw) => raw !== 'false',
     write: (value) => writeRaw('komiku_smart_recommendation', value === false ? 'false' : 'true'),
   },
+  promoFilter: {
+    storageKey: 'toonamora_filter_promo_pages',
+    defaultValue: true,
+    read: (raw) => raw !== 'false',
+    write: (value) => writeRaw('toonamora_filter_promo_pages', value === false ? 'false' : 'true'),
+  },
   downloadRetention: {
     storageKey: 'toonamora_download_retention_days',
     defaultValue: '0',

@@ -12,6 +12,7 @@ import {
   formatDuration,
 } from '../lib/downloadQueue';
 import { readReaderPosition, saveReaderPosition, readPageSizes, savePageSizes, clearReaderPosition } from '../lib/readerScroll';
+import { isPromoFilterEnabled, isPromoImage, isPromoTiles } from '../lib/promoFilter';
 import { useReaderBack } from '../lib/navigation';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { chapterShareUrl, shareLink } from '../lib/shareLink';
@@ -118,7 +119,7 @@ const withRetryParam = (raw, attempt) => {
   return raw;
 };
 
-function ReaderTile({ src, alt, width, height, eager = false, onLoad, onError }) {
+function ReaderTile({ src, alt, width, height, eager = false, onLoad, onError, onImageLoad }) {
   const tileRef = useRef(null);
   const [loaded, setLoaded] = useState(false);
   const near = usePreloadWhenNear(tileRef, eager);
@@ -141,8 +142,9 @@ function ReaderTile({ src, alt, width, height, eager = false, onLoad, onError })
           loading="eager"
           decoding="sync"
           referrerPolicy="no-referrer"
-          onLoad={() => {
+          onLoad={(event) => {
             setLoaded(true);
+            onImageLoad?.(event.currentTarget);
             onLoad?.();
           }}
           onError={onError}
@@ -154,13 +156,15 @@ function ReaderTile({ src, alt, width, height, eager = false, onLoad, onError })
 
 // Broken pages keep the reader in place and offer the same single-button
 // retry Webtoon uses instead of replacing the panel with an error label.
-function ReaderPage({ src, index, size, tiles, eager = false, onSize }) {
+function ReaderPage({ src, index, size, tiles, eager = false, onSize, checkPromo = false, onPromo }) {
   const pageRef = useRef(null);
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [checked, setChecked] = useState(!checkPromo);
   const near = usePreloadWhenNear(pageRef, eager);
   const tileList = Array.isArray(tiles) && tiles.length > 0 ? tiles : null;
+  const tileImagesRef = useRef(new Map());
   const retrySrc = withRetryParam(src, attempt);
   const alt = `Halaman ${index + 1}`;
 
@@ -168,7 +172,24 @@ function ReaderPage({ src, index, size, tiles, eager = false, onSize }) {
     event.stopPropagation();
     setFailed(false);
     setLoaded(false);
+    setChecked(!checkPromo);
+    tileImagesRef.current.clear();
     setAttempt((value) => value + 1);
+  };
+
+  const handleTileLoad = (tileIndex, img) => {
+    if (!checkPromo || !tileList) return;
+    tileImagesRef.current.set(tileIndex, img);
+    if (tileImagesRef.current.size < tileList.length) return;
+    const tilesWithImages = tileList.map((tile, index) => ({
+      img: tileImagesRef.current.get(index),
+      height: tile.height,
+    }));
+    if (isPromoTiles(tilesWithImages)) {
+      onPromo?.();
+      return;
+    }
+    setChecked(true);
   };
 
   const handleError = () => setFailed(true);
@@ -180,7 +201,11 @@ function ReaderPage({ src, index, size, tiles, eager = false, onSize }) {
       style={size ? { aspectRatio: `${size[0]} / ${size[1]}` } : undefined}
     >
       {near && !failed && (tileList ? (
-        <div key={attempt} className="reader-page-tiles">
+        <div
+          key={attempt}
+          className="reader-page-tiles"
+          style={checked ? undefined : { visibility: 'hidden' }}
+        >
           {tileList.map((tile, tileIndex) => (
             <ReaderTile
               key={`${tileIndex}-${attempt}`}
@@ -190,6 +215,7 @@ function ReaderPage({ src, index, size, tiles, eager = false, onSize }) {
               height={tile.height}
               eager={eager && tileIndex === 0}
               onError={handleError}
+              onImageLoad={(img) => handleTileLoad(tileIndex, img)}
             />
           ))}
         </div>
@@ -202,14 +228,22 @@ function ReaderPage({ src, index, size, tiles, eager = false, onSize }) {
           )}
           <img
             key={attempt}
+            className={checked ? undefined : 'is-hidden'}
             src={retrySrc}
             alt={alt}
             loading="eager"
             decoding="sync"
             referrerPolicy="no-referrer"
             onLoad={(event) => {
-              setLoaded(true);
               const img = event.currentTarget;
+              if (checkPromo) {
+                if (isPromoImage(img)) {
+                  onPromo?.();
+                  return;
+                }
+                setChecked(true);
+              }
+              setLoaded(true);
               onSize?.(img.naturalWidth, img.naturalHeight);
             }}
             onError={handleError}
@@ -256,6 +290,8 @@ export default function Reader() {
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [isAutoScrolling, setIsAutoScrolling] = useState(false);
   const [readProgress, setReadProgress] = useState(0);
+  const [promoFilterOn, setPromoFilterOn] = useState(() => isPromoFilterEnabled());
+  const [hiddenPromoPages, setHiddenPromoPages] = useState(() => new Set());
   const [autoScrollSpeedIndex, setAutoScrollSpeedIndex] = useState(() => {
     const saved = parseInt(localStorage.getItem('komiku_autoscroll_speed') || '2', 10);
     return Number.isInteger(saved) && saved >= 0 && saved < AUTO_SCROLL_SPEEDS.length ? saved : 2;
@@ -416,9 +452,20 @@ export default function Reader() {
       if (Number.isInteger(saved) && saved >= 0 && saved < AUTO_SCROLL_SPEEDS.length) {
         setAutoScrollSpeedIndex(saved);
       }
+      setPromoFilterOn(isPromoFilterEnabled());
     };
     window.addEventListener('toonamora:settings', refreshSettings);
     return () => window.removeEventListener('toonamora:settings', refreshSettings);
+  }, []);
+
+  const handlePromoPage = useCallback((chapterUrl, index) => {
+    setHiddenPromoPages((current) => {
+      const key = `${chapterUrl}#${index}`;
+      if (current.has(key)) return current;
+      const next = new Set(current);
+      next.add(key);
+      return next;
+    });
   }, []);
 
   const selectAutoScrollSpeed = useCallback((index) => {
@@ -2019,17 +2066,23 @@ export default function Reader() {
                 )}
 
                 <div className="reader-pages">
-                  {chapter.pages.map((imgUrl, i) => (
-                    <ReaderPage
-                      key={`${chapter.url}-${i}`}
-                      src={imgUrl}
-                      index={i}
-                      size={chapter.sizes?.[i]}
-                      tiles={chapter.tiles?.[i]}
-                      eager={i === 0 || i === restoreRef.current?.page}
-                      onSize={(width, height) => recordPageSize(chapter.url, i, width, height)}
-                    />
-                  ))}
+                  {chapter.pages.map((imgUrl, i) => {
+                    if (promoFilterOn && hiddenPromoPages.has(`${chapter.url}#${i}`)) return null;
+                    const pageTiles = chapter.tiles?.[i];
+                    return (
+                      <ReaderPage
+                        key={`${chapter.url}-${i}-${promoFilterOn ? 'filter' : 'raw'}`}
+                        src={imgUrl}
+                        index={i}
+                        size={chapter.sizes?.[i]}
+                        tiles={pageTiles}
+                        eager={i === 0 || i === restoreRef.current?.page}
+                        checkPromo={promoFilterOn}
+                        onPromo={() => handlePromoPage(chapter.url, i)}
+                        onSize={(width, height) => recordPageSize(chapter.url, i, width, height)}
+                      />
+                    );
+                  })}
                 </div>
               </section>
             </Fragment>
