@@ -38,6 +38,7 @@ export default function CatalogGate({ children }) {
   const readyNotified = useRef(false);
 
   const ready = status?.ready === true;
+  const checking = status === null && connectionError === null;
 
   useEffect(() => {
     try {
@@ -48,6 +49,20 @@ export default function CatalogGate({ children }) {
       /* localStorage can be unavailable; keep the default theme. */
     }
   }, []);
+
+  // Tahan splash native sampai pengecekan katalog pertama selesai. Kalau
+  // katalog sudah terpasang, aplikasi langsung tampil tanpa sempat
+  // mem-flash layar "Katalog pertama".
+  useEffect(() => {
+    if (checking) return;
+    const bridge = window.ToonAmoraNative;
+    if (!bridge || typeof bridge.ready !== 'function') return;
+    try {
+      bridge.ready();
+    } catch {
+      /* WebView tanpa bridge tetap berjalan. */
+    }
+  }, [checking]);
 
   useEffect(() => {
     if (!ready || readyNotified.current) return;
@@ -101,6 +116,22 @@ export default function CatalogGate({ children }) {
   }
 
   if (ready) return children;
+
+  if (checking) {
+    return (
+      <main className="catalog-page" aria-busy="true">
+        <span className="sr-only">Memeriksa katalog</span>
+        <div className="catalog-panel">
+          <div className="catalog-brand" aria-hidden="true">
+            <BrandMark className="catalog-mark" />
+            <span className="catalog-word">
+              <Wordmark />
+            </span>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   const phase = connectionError && !status ? 'checking' : status?.phase || 'pending';
   const isError = Boolean(connectionError) || phase === 'error';

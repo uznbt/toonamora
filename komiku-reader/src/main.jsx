@@ -117,12 +117,8 @@ window.__toonamoraTakeDeepLink = () => {
   pendingDeepLinkRoute = null;
   return route;
 };
-const nativeBridge = window.ToonAmoraNative;
-if (nativeBridge && typeof nativeBridge.ready === 'function') {
-  try {
-    nativeBridge.ready();
-  } catch (e) {}
-}
+// KatalogGate memanggil `ToonAmoraNative.ready()` setelah pengecekan katalog
+// pertama selesai, jadi splash native tidak menutupi layar gate yang salah.
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
