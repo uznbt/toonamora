@@ -1058,7 +1058,7 @@ export default function SettingsMobile() {
               <div className="settings-row" onClick={() => setPromoFilter(value => !value)}>
                 <div>
                   <p className="font-semibold">Saring halaman promo</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">Sembunyikan banner iklan/promosi di dalam chapter.</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">Sembunyikan iklan, promo, dan halaman kredit di dalam chapter.</p>
                 </div>
                 <Switch checked={promoFilter} onChange={() => setPromoFilter(value => !value)} label="Saring halaman promo" />
               </div>
