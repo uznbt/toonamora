@@ -13,6 +13,7 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react';
+import { coverUrl } from '../lib/covers';
 import {
   clearFinishedDownloads,
   formatDuration,
@@ -91,7 +92,8 @@ const groupDownloads = (items) => {
 
 const groupParam = (group) => encodeURIComponent(group.slug || group.key);
 
-function DownloadCover({ src, title, className }) {
+function DownloadCover({ src: rawSrc, title, className }) {
+  const src = coverUrl(rawSrc);
   return (
     <span className={className} aria-hidden="true">
       {src ? (

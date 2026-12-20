@@ -10,7 +10,7 @@ import HomeMobileHero from '../components/HomeMobileHero';
 import { removeHistoryItem } from '../lib/history';
 import { cleanChapterLabel, cleanDescToGenreAndView, parseRankingMeta, sourceLabelFor } from '../lib/format';
 import { buildProfileSignature, readRecommendationCache, writeRecommendationCache } from '../lib/recommendations';
-import { coverFullSize, coverHeroSize } from '../lib/covers';
+import { coverFullSize, coverHeroSize, coverUrl } from '../lib/covers';
 import { writeHomeCache } from '../lib/homeCache';
 import useMediaQuery from '../lib/useMediaQuery';
 import '../HomeLayout.css';
@@ -1595,7 +1595,7 @@ export default function Home() {
                           <div className="ranking-cover flex-shrink-0 relative overflow-hidden bg-slate-900">
                             {manga.cover && (
                               <img
-                                src={manga.cover}
+                                src={coverUrl(manga.cover)}
                                 alt={manga.title}
                                 className="h-full w-full object-cover"
                                 loading="lazy"
@@ -1696,7 +1696,7 @@ export default function Home() {
                           {cover && (
                             <img
                               className="genre-index-art"
-                              src={cover}
+                              src={coverUrl(cover)}
                               alt=""
                               loading="eager"
                               decoding="async"

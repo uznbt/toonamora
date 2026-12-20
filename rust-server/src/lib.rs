@@ -685,7 +685,10 @@ async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, Stri
 fn proxify_pages(pages: &[String]) -> Vec<String> {
     pages
         .iter()
-        .map(|page| util::to_proxy_image_url(page))
+        .filter_map(|page| {
+            let proxied = util::to_proxy_image_url(page);
+            (!proxied.is_empty()).then_some(proxied)
+        })
         .collect()
 }
 
@@ -904,7 +907,7 @@ fn offline_json(item: &db::OfflineDownload) -> Value {
         "manga_slug": item.manga_slug,
         "manga_title": item.manga_title,
         "chapter_title": item.chapter_title,
-        "cover": item.cover,
+        "cover": util::to_proxy_image_url(&item.cover),
         "thumbnail": offline_thumbnail_url(item).unwrap_or_default(),
         "page_count": item.page_count,
         "created_at": item.created_at,
@@ -3496,7 +3499,7 @@ async fn security_headers(request: Request, next: Next) -> Response {
             "default-src 'self'; \
              script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; \
              style-src 'self' 'unsafe-inline'; \
-             img-src 'self' data: blob: https:; \
+             img-src 'self' data: blob:; \
              font-src 'self' data:; \
              connect-src 'self' https://cloudflareinsights.com https://*.supabase.co wss://*.supabase.co; \
              frame-src 'self'; \

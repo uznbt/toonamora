@@ -17,6 +17,85 @@ struct ServerState {
     thread: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
+struct CoreOrigin {
+    port: u16,
+}
+
+/// Only the local core may load inside the app WebView. External pages open in
+/// the system browser instead of taking over the app window and leaving their
+/// cookies/cache behind.
+fn is_app_navigation(url: &tauri::Url, port: Option<u16>) -> bool {
+    if url.scheme() == "about" && url.path() == "blank" {
+        return true;
+    }
+    if !matches!(url.scheme(), "http" | "https") {
+        return false;
+    }
+    let host = url.host_str().unwrap_or("").to_ascii_lowercase();
+    let loopback = matches!(host.as_str(), "127.0.0.1" | "localhost");
+    #[cfg(debug_assertions)]
+    if loopback && url.port() == Some(5173) {
+        return true;
+    }
+    loopback && port.is_some_and(|port| url.port() == Some(port))
+}
+
+fn navigation_guard() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri::plugin::Builder::new("toonamora-navigation")
+        .on_navigation(|webview, url| {
+            let port = webview
+                .app_handle()
+                .try_state::<CoreOrigin>()
+                .map(|origin| origin.port);
+            is_app_navigation(url, port)
+        })
+        .build()
+}
+
+#[cfg(not(target_os = "android"))]
+fn open_external_in_browser(raw: &str) -> Result<(), String> {
+    let url = url::Url::parse(raw.trim()).map_err(|_| "Tautan tidak valid".to_string())?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        return Err("Hanya tautan http/https yang didukung".to_string());
+    }
+    let host = url.host_str().unwrap_or("").to_ascii_lowercase();
+    if matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1" | "[::1]") {
+        return Err("Tautan lokal tidak dibuka di browser".to_string());
+    }
+
+    #[cfg(target_os = "linux")]
+    let mut command = {
+        let mut command = std::process::Command::new("xdg-open");
+        command.arg(url.as_str());
+        command
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut command = std::process::Command::new("open");
+        command.arg(url.as_str());
+        command
+    };
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        use std::os::windows::process::CommandExt;
+        let mut command = std::process::Command::new("rundll32.exe");
+        command.args(["url.dll,FileProtocolHandler", url.as_str()]);
+        command.creation_flags(0x08000000);
+        command
+    };
+
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|err| format!("Gagal membuka browser: {err}"))
+}
+
+#[cfg(not(target_os = "android"))]
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    open_external_in_browser(&url)
+}
+
 /// Fixed loopback port so the webview origin (and its localStorage) survives
 /// restarts. Port 0 is used only when this one cannot be bound.
 const PREFERRED_PORT: u16 = 47821;
@@ -225,6 +304,7 @@ fn start_core(app: &tauri::App) -> Result<u16, String> {
         }
     };
 
+    app.manage(CoreOrigin { port });
     app.manage(ServerState {
         shutdown: Mutex::new(Some(shutdown_tx)),
         thread: Mutex::new(Some(thread)),
@@ -266,7 +346,7 @@ pub fn run() {
         return;
     }
 
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().plugin(navigation_guard());
 
     #[cfg(not(target_os = "android"))]
     let builder = builder
@@ -277,6 +357,7 @@ pub fn run() {
             tunnel::unlock_tunnel,
             tunnel::lock_tunnel,
             tunnel::set_tunnel_enabled,
+            open_external,
         ]);
 
     builder

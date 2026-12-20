@@ -98,6 +98,78 @@ new MutationObserver(syncNativeChrome).observe(document.documentElement, {
   attributeFilter: ['class'],
 });
 
+// Native shells only render the loopback app inside their WebView. Any link to
+// another site goes to the system browser so GitHub or other pages never take
+// over the app WebView or store their site data under the app origin.
+const desktopShell = !nativeShell && Boolean(
+  window.__TAURI__?.core?.invoke || window.__TAURI_INTERNALS__?.invoke,
+);
+
+function externalHttpUrl(raw) {
+  if (!raw) return null;
+  try {
+    const url = new URL(String(raw), window.location.href);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    if (url.origin === window.location.origin) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+function openExternally(url) {
+  const bridge = window.ToonAmoraNative;
+  if (bridge && typeof bridge.openExternal === 'function') {
+    try {
+      bridge.openExternal(url.href);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  const invoke = window.__TAURI__?.core?.invoke || window.__TAURI_INTERNALS__?.invoke;
+  if (typeof invoke === 'function') {
+    Promise.resolve(invoke('open_external', { url: url.href })).catch(() => {});
+    return true;
+  }
+  return false;
+}
+
+if (nativeShell || desktopShell) {
+  const handleExternalActivation = (event) => {
+    if (event.defaultPrevented) return;
+    if (event.type === 'click') {
+      if (event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    } else if (event.type === 'auxclick') {
+      if (event.button !== 1) return;
+    } else {
+      return;
+    }
+    const anchor = event.target instanceof Element
+      ? event.target.closest('a[href]')
+      : null;
+    if (!anchor || anchor.hasAttribute('download')) return;
+    const raw = anchor.getAttribute('href');
+    if (!raw || raw.startsWith('#')) return;
+    const url = externalHttpUrl(raw);
+    if (!url) return;
+    if (openExternally(url)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+  document.addEventListener('click', handleExternalActivation, true);
+  document.addEventListener('auxclick', handleExternalActivation, true);
+
+  const nativeWindowOpen = window.open;
+  window.open = function patchedWindowOpen(raw, ...rest) {
+    const url = externalHttpUrl(raw);
+    if (url && openExternally(url)) return null;
+    return nativeWindowOpen.call(window, raw, ...rest);
+  };
+}
+
 // Links shared from WhatsApp (or any app) arrive through the Android bridge.
 // The route handler lives in App; keep the link queued until React is ready so
 // a cold start never loses it.

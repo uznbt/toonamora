@@ -10,6 +10,7 @@ import { addToDownloadQueue, useDownloadQueue } from '../lib/downloadQueue';
 import { useSmartBack } from '../lib/navigation';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { mangaShareUrl, shareLink } from '../lib/shareLink';
+import { coverUrl } from '../lib/covers';
 
 const chapterPath = (url) => {
   const parts = url.split('/').filter(Boolean);
@@ -622,6 +623,8 @@ export default function MangaDetail() {
     );
   };
 
+  const cover = coverUrl(manga.cover);
+
   return (
     <main className="detail-main animate-fade-in">
       <div className="detail-topbar">
@@ -648,8 +651,8 @@ export default function MangaDetail() {
       <section className="detail-hero">
         <aside className="detail-aside">
           <div className="detail-cover">
-            {manga.cover ? (
-              <img src={manga.cover} alt={manga.title} loading="lazy" decoding="async" />
+            {cover ? (
+              <img src={cover} alt={manga.title} loading="lazy" decoding="async" />
             ) : (
               <span className="detail-cover-empty">Tanpa sampul</span>
             )}

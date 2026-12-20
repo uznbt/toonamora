@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronDown, Loader2, Search, X } from 'lucide-react';
 import MangaCard from '../components/MangaCard';
+import { coverUrl } from '../lib/covers';
 import './Pustaka.css';
 
 const DEFAULT_SHELF = 'populer-update';
@@ -449,7 +450,7 @@ export default function Pustaka() {
                     {item.cover && (
                       <img
                         className="pustaka-genre-art"
-                        src={item.cover}
+                        src={coverUrl(item.cover)}
                         alt=""
                         loading="lazy"
                         decoding="async"

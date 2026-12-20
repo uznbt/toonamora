@@ -5,6 +5,7 @@ import {
   cleanDescToGenreAndView,
   isColored,
 } from '../lib/format';
+import { coverUrl } from '../lib/covers';
 import OriginFlag from './OriginFlag';
 
 export function CoverBadges({ manga }) {
@@ -35,7 +36,8 @@ export default function MangaCard({
   progress = null,
   onClick,
 }) {
-  const [coverState, setCoverState] = useState(manga?.cover ? 'loading' : 'none');
+  const cover = coverUrl(manga?.cover);
+  const [coverState, setCoverState] = useState(cover ? 'loading' : 'none');
 
   if (!manga) return null;
 
@@ -54,9 +56,9 @@ export default function MangaCard({
       aria-label={manga.title ? `Buka ${manga.title}` : undefined}
     >
       <span className="manga-tile-cover">
-        {manga.cover && (
+        {cover && (
           <img
-            src={manga.cover}
+            src={cover}
             alt={manga.title || ''}
             loading="lazy"
             decoding="async"

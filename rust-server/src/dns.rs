@@ -19,8 +19,11 @@ fn needs_doh(host: &str) -> bool {
         "komiku",
         "mangaku.top",
         "wurmz.net",
+        "uqni.net",
         "voratoon.com",
         "cgb.my.id",
+        "cgbum.com",
+        "gamespot.com",
     ]
     .iter()
     .any(|needle| host.contains(needle))
@@ -141,6 +144,9 @@ mod tests {
         assert!(needs_doh("thumbnail.komiku.to"));
         assert!(needs_doh("wurmz.net"));
         assert!(needs_doh("cgb.my.id"));
+        assert!(needs_doh("img.cgbum.com"));
+        assert!(needs_doh("cdn-2.uqni.net"));
+        assert!(needs_doh("comicvine.gamespot.com"));
         assert!(!needs_doh("example.com"));
     }
 

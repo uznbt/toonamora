@@ -380,14 +380,11 @@ class MainActivity : TauriActivity() {
           view: WebView,
           request: WebResourceRequest,
         ): Boolean {
-          val host = request.url.host ?: return false
-          if (host == "127.0.0.1" || host == "localhost") return false
-          return try {
-            startActivity(Intent(Intent.ACTION_VIEW, request.url))
-            true
-          } catch (_: Exception) {
-            true
-          }
+          val uri = request.url
+          if (isAppOrigin(uri)) return false
+          val external = externalHttpUri(uri.toString())
+          if (external != null) launchExternalUri(external)
+          return true
         }
       }
     }
@@ -522,6 +519,14 @@ class MainActivity : TauriActivity() {
             } catch (_: Exception) {
             }
           }
+        }
+
+        // External links open in the system browser. The WebView never loads
+        // arbitrary sites so their cookies/cache stay out of the app origin.
+        @JavascriptInterface
+        fun openExternal(url: String) {
+          val uri = externalHttpUri(url) ?: return
+          runOnUiThread { launchExternalUri(uri) }
         }
 
         // The web layer asks Android for the installed version and ABI instead
@@ -879,6 +884,35 @@ class MainActivity : TauriActivity() {
       normalized == "localhost" ||
       normalized == "::1" ||
       normalized == "[::1]"
+  }
+
+  private fun isAppOrigin(uri: Uri): Boolean {
+    val scheme = uri.scheme?.lowercase() ?: return false
+    if (scheme != "http" && scheme != "https") return false
+    if (!isLoopbackHost(uri.host)) return false
+    return uri.port == corePort()
+  }
+
+  private fun externalHttpUri(raw: String): Uri? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    val uri = try {
+      Uri.parse(trimmed)
+    } catch (_: Exception) {
+      return null
+    }
+    val scheme = uri.scheme?.lowercase() ?: return null
+    if (scheme != "http" && scheme != "https") return null
+    val host = uri.host
+    if (host.isNullOrBlank() || isLoopbackHost(host)) return null
+    return uri
+  }
+
+  private fun launchExternalUri(uri: Uri) {
+    try {
+      startActivity(Intent(Intent.ACTION_VIEW, uri))
+    } catch (_: Exception) {
+    }
   }
 
   /// Updates normally point at the loopback server, which downloads from

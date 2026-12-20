@@ -1,4 +1,12 @@
-export const HOME_CACHE_KEY = 'komiku_home_cache_v2';
+export const HOME_CACHE_KEY = 'komiku_home_cache_v3';
+
+// Versi lama bisa menyimpan cover URL eksternal langsung yang kini diblokir
+// CSP; buang sekali agar cache berikutnya hanya memakai proxy same-origin.
+try {
+  localStorage.removeItem('komiku_home_cache_v2');
+} catch {
+  // localStorage tidak tersedia.
+}
 
 // Data lama tetap ditampilkan saat aplikasi dibuka, lalu diperbarui diam-diam
 // dari /api/home. TTL hanya membatasi berapa lama salinan lokal boleh dipakai

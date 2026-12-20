@@ -1,0 +1,7 @@
+# The loopback UI is a remote Tauri origin, so opening external links in the
+# system browser needs an explicit app permission.
+
+[[permission]]
+identifier = "allow-external"
+description = "Izinkan UI membuka tautan luar di browser sistem desktop."
+commands.allow = ["open_external"]

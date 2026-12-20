@@ -34,8 +34,11 @@ pub const ALLOWED_IMAGE_HOST_SUFFIXES: &[&str] = &[
     "komiku.to",
     "mangaku.top",
     "cgb.my.id",
+    "cgbum.com",
     "wurmz.net",
+    "uqni.net",
     "voratoon.com",
+    "comicvine.gamespot.com",
 ];
 pub const ALLOWED_CHAPTER_HOST_SUFFIXES: &[&str] = &[
     "komiku.org",
@@ -319,10 +322,13 @@ pub fn image_referer_for_host(host: &str) -> &'static str {
     let host = host.to_ascii_lowercase();
     if host.ends_with("voratoon.com") {
         "https://cdn.voratoon.com/"
-    } else if host.ends_with("wurmz.net") {
+    } else if host.ends_with("wurmz.net") || host.ends_with("uqni.net") {
         "https://wurmz.net/"
-    } else if host.ends_with("cgb.my.id") {
+    } else if host.ends_with("cgb.my.id") || host.ends_with("cgbum.com") {
         "https://cgbum.com/"
+    } else if host == "comicvine.gamespot.com" || host.ends_with(".comicvine.gamespot.com") {
+        // ComicVine rejects requests carrying the Komiku referer with a reset.
+        "https://comicvine.gamespot.com/"
     } else {
         "https://komiku.org/"
     }
@@ -362,25 +368,43 @@ pub fn normalize_legacy_image_url(raw: &str) -> String {
 }
 
 pub fn to_proxy_image_url(raw: &str) -> String {
+    let raw = raw.trim();
     if raw.is_empty() || raw.starts_with("/api/") {
         return raw.to_string();
     }
+    // Protocol-relative URLs resolve to whichever host the page is served
+    // from; treat them as unknown remote images instead of passing them on.
+    if raw.starts_with("//") {
+        return String::new();
+    }
+    if raw.starts_with('/') {
+        // Only the app's own `/api/...` paths are valid local images; any
+        // other leading slash is either malformed or could be interpreted as
+        // a protocol-relative URL by the browser.
+        return String::new();
+    }
     let raw = normalize_legacy_image_url(raw);
     let Ok(url) = Url::parse(&raw) else {
-        return raw;
+        return String::new();
     };
-    if !matches!(url.scheme(), "http" | "https") {
-        return raw;
-    }
-    match url.host_str() {
-        Some(host) if is_allowed_image_host(host) => {
-            format!("/api/proxy_image?url={}", urlencoding::encode(&raw))
-        }
-        _ => raw,
+    match url.scheme() {
+        "http" | "https" => match url.host_str() {
+            Some(host) if is_allowed_image_host(host) => {
+                format!("/api/proxy_image?url={}", urlencoding::encode(&raw))
+            }
+            // A raw third-party URL would be fetched directly by the browser
+            // and stored as embedded data of the embedding origin (for example
+            // gamespot.com showing up under toonamora.my.id). Unknown hosts
+            // lose the image instead of leaking a request to the WebView.
+            _ => String::new(),
+        },
+        "data" | "blob" => raw,
+        _ => String::new(),
     }
 }
 
-/// Walk arbitrary JSON and proxy every `cover` URL from a known image host.
+/// Walk arbitrary JSON and proxy every `cover` URL; unknown hosts are cleared so
+/// the WebView never receives a raw third-party image URL.
 pub fn translate_covers(value: &mut Value) {
     match value {
         Value::Object(map) => {
@@ -735,5 +759,68 @@ mod tests {
         assert!(proxied.starts_with("/api/proxy_image?url="));
         assert!(proxied.contains("thumbnail.komiku.to"));
         assert!(!proxied.contains("thumbnail.komiku.org"));
+    }
+
+    #[test]
+    fn third_party_covers_are_proxied_or_dropped() {
+        for raw in [
+            "https://img.cgbum.com/covers/uji/cover.webp",
+            "https://cdn-2.uqni.net/users/588/2026/12/page.png",
+            "https://comicvine.gamespot.com/a/uploads/scale_small/1/cover.jpg",
+        ] {
+            let proxied = to_proxy_image_url(raw);
+            assert!(proxied.starts_with("/api/proxy_image?url="), "{raw}");
+            assert!(!proxied.contains("://"), "{raw}");
+        }
+        assert_eq!(to_proxy_image_url("https://tracker.example/pixel.png"), "");
+        assert_eq!(to_proxy_image_url("//tracker.example/pixel.png"), "");
+        assert_eq!(to_proxy_image_url(" //tracker.example/pixel.png"), "");
+        assert_eq!(to_proxy_image_url("/\\tracker.example/pixel.png"), "");
+        assert_eq!(to_proxy_image_url("javascript:alert(1)"), "");
+        assert_eq!(
+            to_proxy_image_url("/api/proxy_image?url=https%3A%2F%2Fexample.com%2Fa.jpg"),
+            "/api/proxy_image?url=https%3A%2F%2Fexample.com%2Fa.jpg"
+        );
+    }
+
+    #[test]
+    fn translate_covers_clears_unknown_hosts() {
+        let mut value = serde_json::json!({
+            "cover": "https://tracker.example/pixel.png",
+            "nested": [
+                {"cover": "https://img.cgbum.com/covers/uji/cover.webp"},
+                {"cover": "https://thumbnail.komiku.to/a.webp?w=500"}
+            ]
+        });
+        translate_covers(&mut value);
+        assert_eq!(value["cover"], "");
+        assert!(
+            value["nested"][0]["cover"]
+                .as_str()
+                .unwrap()
+                .starts_with("/api/proxy_image?url=")
+        );
+        assert!(
+            value["nested"][1]["cover"]
+                .as_str()
+                .unwrap()
+                .starts_with("/api/proxy_image?url=")
+        );
+    }
+
+    #[test]
+    fn image_referers_match_their_cdn() {
+        assert_eq!(
+            image_referer_for_host("img.cgbum.com"),
+            "https://cgbum.com/"
+        );
+        assert_eq!(
+            image_referer_for_host("cdn-2.uqni.net"),
+            "https://wurmz.net/"
+        );
+        assert_eq!(
+            image_referer_for_host("comicvine.gamespot.com"),
+            "https://comicvine.gamespot.com/"
+        );
     }
 }
