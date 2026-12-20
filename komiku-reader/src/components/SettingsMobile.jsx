@@ -1,17 +1,25 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
+  ArrowLeft,
+  BatteryCharging,
   Bell,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Cloud,
+  Coffee,
   Copy,
+  Database,
   Download,
   ExternalLink,
+  Link2,
   Loader2,
+  Palette,
   RefreshCw,
+  ShieldCheck,
   Trash2,
   UserRound,
 } from 'lucide-react';
@@ -39,6 +47,45 @@ import {
 } from '../lib/background';
 
 const UPDATE_BUSY_STATES = new Set(['preparing', 'downloading', 'paused', 'verifying']);
+
+const SETTINGS_SECTION_META = {
+  tampilan: {
+    title: 'Tampilan',
+    description: 'Atur tema dan cara ToonAmora menyarankan bacaan.',
+  },
+  konten: {
+    title: 'Konten & filter',
+    description: 'Sesuaikan batas umur dan genre yang ingin kamu lihat.',
+  },
+  notifikasi: {
+    title: 'Notifikasi',
+    description: 'Pilih kabar dan pengingat yang dikirim ke perangkat ini.',
+  },
+  penyimpanan: {
+    title: 'Penyimpanan',
+    description: 'Kelola unduhan dan cache baca di perangkat.',
+  },
+  pembaruan: {
+    title: 'Pembaruan',
+    description: 'Periksa dan pasang versi terbaru ToonAmora.',
+  },
+  'latar-belakang': {
+    title: 'Latar belakang',
+    description: 'Atur layanan yang menjaga aplikasi dan mirror tetap hidup.',
+  },
+  'mirror-node': {
+    title: 'Mirror node',
+    description: 'Bagikan ToonAmora ke internet lewat Cloudflare Tunnel.',
+  },
+  tautan: {
+    title: 'Buka tautan',
+    description: 'Atur link yang langsung terbuka di dalam aplikasi.',
+  },
+  kopi: {
+    title: 'Traktir kopi',
+    description: 'Dukung pengembangan ToonAmora lewat QRIS.',
+  },
+};
 
 function formatReleaseDate(value) {
   if (!value) return '';
@@ -149,6 +196,8 @@ export default function SettingsMobile() {
   const offlineDownloads = supportsOfflineDownloads();
   const { user, displayName, initial, configured: authConfigured } = useAuth();
   const sync = useSync();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [genreCatalog, setGenreCatalog] = useState(readCachedGenreCatalog);
   const sensitiveGenres = genreCatalog.sensitive;
   const otherGenres = genreCatalog.other;
@@ -864,9 +913,832 @@ export default function SettingsMobile() {
   const activeBackground = background.keepAlive || nodeStatus.running;
   const oemHint = activeBackground ? batteryHint(background.oem) : '';
 
+  const partialNotifyBlocked = isNativeShell() && !background.notificationsBlocked
+    && (background.chapterNotificationsBlocked
+      || background.newSeriesNotificationsBlocked
+      || background.releaseNotificationsBlocked
+      || background.reminderNotificationsBlocked);
+
+  const preferensiItems = [
+    {
+      key: 'tampilan',
+      label: 'Tampilan',
+      description: 'Tema, mode gelap, rekomendasi pintar',
+      icon: Palette,
+    },
+    {
+      key: 'konten',
+      label: 'Konten & filter',
+      description: 'Umur, konten sensitif, genre umum',
+      icon: ShieldCheck,
+    },
+    {
+      key: 'notifikasi',
+      label: 'Notifikasi',
+      description: partialNotifyBlocked
+        ? 'Sebagian kanal diblokir di pengaturan Android'
+        : 'Rilis aplikasi, chapter baru, pengingat',
+      icon: Bell,
+    },
+  ];
+  if (offlineDownloads) {
+    preferensiItems.push({
+      key: 'penyimpanan',
+      label: 'Penyimpanan',
+      description: 'Unduh otomatis, batas unduhan, cache baca',
+      icon: Database,
+    });
+  }
+
+  const aplikasiItems = [];
+  if (updateSupported) {
+    aplikasiItems.push({
+      key: 'pembaruan',
+      label: 'Pembaruan',
+      description: updateInfo?.update_available
+        ? `Versi v${updateInfo.latest} sudah tersedia`
+        : appVersion
+          ? `ToonAmora v${appVersion} · periksa rilis baru`
+          : 'Periksa rilis terbaru di GitHub',
+      icon: RefreshCw,
+    });
+  }
+  if (nodeStatus.platform === 'android' && nodeStatus.unlocked && background.supported) {
+    aplikasiItems.push({
+      key: 'latar-belakang',
+      label: 'Latar belakang',
+      description: 'Tetap berjalan, baterai, autostart',
+      icon: BatteryCharging,
+    });
+  }
+  if (nodeStatus.supported && nodeStatus.unlocked) {
+    aplikasiItems.push({
+      key: 'mirror-node',
+      label: 'Mirror node',
+      description: 'Cloudflare Tunnel untuk toonamora.my.id',
+      icon: Cloud,
+    });
+  }
+  if (canOpenLinks) {
+    aplikasiItems.push({
+      key: 'tautan',
+      label: 'Buka tautan',
+      description: 'Link ToonAmora dan sumber komik',
+      icon: Link2,
+    });
+  }
+
+  const menuGroups = [
+    { id: 'preferensi', label: 'Preferensi', items: preferensiItems },
+    { id: 'aplikasi', label: 'Aplikasi', items: aplikasiItems },
+    {
+      id: 'dukungan',
+      label: 'Dukungan',
+      items: [{
+        key: 'kopi',
+        label: 'Traktir kopi',
+        description: 'Dukung pengembangan ToonAmora lewat QRIS',
+        icon: Coffee,
+      }],
+    },
+  ].filter((group) => group.items.length > 0);
+
+  const requestedSection = new URLSearchParams(location.search).get('section') || '';
+  const currentSection = menuGroups.some((group) => (
+    group.items.some((item) => item.key === requestedSection)
+  )) ? requestedSection : '';
+  const sectionMeta = currentSection ? SETTINGS_SECTION_META[currentSection] : null;
+
+  const menuScrollRef = useRef(0);
+  const previousSectionRef = useRef(currentSection);
+  useEffect(() => {
+    const previous = previousSectionRef.current;
+    previousSectionRef.current = currentSection;
+    if (currentSection) {
+      if (!previous) menuScrollRef.current = window.scrollY;
+      window.scrollTo(0, 0);
+    } else if (previous) {
+      window.scrollTo(0, menuScrollRef.current);
+    }
+  }, [currentSection]);
+
+  const backToMenu = () => {
+    const idx = window.history.state?.idx;
+    if (typeof idx === 'number' && idx > 0) {
+      navigate(-1);
+      return;
+    }
+    navigate('/?mobile_view=settings', { replace: true });
+  };
+
+  const applyBar = hasChanges ? (
+    <div className="settings-apply animate-fade-in-up">
+      <button type="button" onClick={handleApplyChanges} disabled={!ageValid}>
+        <Check className="h-4 w-4 stroke-[3]" />
+        Terapkan perubahan
+      </button>
+    </div>
+  ) : null;
+
+  if (currentSection) {
+    return (
+      <div className="settings-page settings-detail animate-fade-in">
+        <header className="settings-detail-head">
+          <button
+            type="button"
+            className="settings-back"
+            onClick={backToMenu}
+            aria-label="Kembali ke Pengaturan"
+          >
+            <ArrowLeft aria-hidden="true" />
+          </button>
+          <div className="settings-detail-title">
+            <h1>{sectionMeta.title}</h1>
+            <p>{sectionMeta.description}</p>
+          </div>
+        </header>
+
+        {currentSection === 'tampilan' && (
+          <section className="settings-detail-body" aria-label="Tampilan">
+            <div className="settings-list">
+              <div className="settings-row" onClick={toggleTheme}>
+                <div>
+                  <p className="font-semibold">Mode gelap</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">Ink hitam pekat, nyaman untuk membaca malam.</p>
+                </div>
+                <Switch checked={isDark} onChange={toggleTheme} label="Mode gelap" />
+              </div>
+              <div className="settings-row" onClick={() => setSmartRec(value => !value)}>
+                <div>
+                  <p className="font-semibold">Rekomendasi pintar</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">Sesuaikan saran dengan judul yang pernah dibuka.</p>
+                </div>
+                <Switch checked={smartRec} onChange={() => setSmartRec(value => !value)} label="Rekomendasi pintar" />
+              </div>
+            </div>
+          </section>
+        )}
+
+        {currentSection === 'konten' && (
+          <section className="settings-detail-body" aria-label="Konten & filter">
+            <div className="settings-list">
+              <div className="settings-row">
+                <div>
+                  <label htmlFor="settings-age" className="font-semibold">Umur kamu</label>
+                  <p className="mt-0.5 text-[11px] text-slate-500">Di bawah 18 otomatis menyaring genre sensitif.</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="settings-age"
+                    type="number"
+                    inputMode="numeric"
+                    aria-label="Umur Anda"
+                    value={age}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '') {
+                        setAge('');
+                      } else {
+                        const parsed = parseInt(val);
+                        if (!isNaN(parsed)) setAge(parsed);
+                      }
+                    }}
+                    onBlur={() => {
+                      const val = parseInt(age);
+                      if (isNaN(val) || val < 5) setAge(5);
+                      else if (val > 100) setAge(100);
+                      else setAge(val);
+                    }}
+                    className="settings-age-input"
+                  />
+                  <span className="text-xs text-slate-500">tahun</span>
+                </div>
+              </div>
+            </div>
+
+            <section className="settings-group settings-group--tight" aria-labelledby="settings-sensitif">
+              <h2 className="settings-disclosure-heading">
+                <button
+                  type="button"
+                  id="settings-sensitif"
+                  className="settings-disclosure"
+                  aria-expanded={openGenreSections.sensitive}
+                  aria-controls="settings-sensitif-body"
+                  onClick={() => toggleSection('sensitive')}
+                >
+                  <span>Konten sensitif</span>
+                  <span className="settings-disclosure-count">{activeGenreCount(sensitiveGenres)}/{sensitiveGenres.length} aktif</span>
+                  <ChevronDown aria-hidden="true" />
+                </button>
+              </h2>
+              <div
+                id="settings-sensitif-body"
+                className="settings-disclosure-body"
+                hidden={!openGenreSections.sensitive}
+              >
+                <p className="mb-2 text-[11px] leading-relaxed text-slate-500">
+                  Nyalakan hanya jika kamu ingin genre ini muncul di beranda dan pencarian.
+                </p>
+                <div className="settings-list">
+                  {sensitiveGenres.map((g) => (
+                    <div key={g.slug} className="settings-row" onClick={() => toggleGenre(g.slug)}>
+                      <span className="settings-row-danger">{g.name}</span>
+                      <Switch checked={!inactiveGenres.includes(g.slug)} onChange={() => toggleGenre(g.slug)} label={`Tampilkan genre ${g.name}`} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            <section className="settings-group settings-group--tight" aria-labelledby="settings-umum">
+              <h2 className="settings-disclosure-heading">
+                <button
+                  type="button"
+                  id="settings-umum"
+                  className="settings-disclosure"
+                  aria-expanded={openGenreSections.general}
+                  aria-controls="settings-umum-body"
+                  onClick={() => toggleSection('general')}
+                >
+                  <span>Genre umum</span>
+                  <span className="settings-disclosure-count">{activeGenreCount(otherGenres)}/{otherGenres.length} aktif</span>
+                  <ChevronDown aria-hidden="true" />
+                </button>
+              </h2>
+              <div
+                id="settings-umum-body"
+                className="settings-disclosure-body"
+                hidden={!openGenreSections.general}
+              >
+                <div className="settings-list">
+                  {otherGenres.map((g) => (
+                    <div key={g.slug} className="settings-row" onClick={() => toggleGenre(g.slug)}>
+                      <span>{g.name}</span>
+                      <Switch checked={!inactiveGenres.includes(g.slug)} onChange={() => toggleGenre(g.slug)} label={`Tampilkan genre ${g.name}`} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+          </section>
+        )}
+
+        {currentSection === 'notifikasi' && (
+          <section className="settings-detail-body" aria-label="Notifikasi">
+            <div className="settings-list">
+              <div className="settings-row" onClick={() => toggleNotifyPref('release')}>
+                <div>
+                  <p className="font-semibold">Rilis aplikasi</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">Kabar versi baru ToonAmora.</p>
+                </div>
+                <Switch
+                  checked={notifyPrefs.release}
+                  onChange={() => toggleNotifyPref('release')}
+                  label="Rilis aplikasi"
+                />
+              </div>
+              <div className="settings-row" onClick={() => toggleNotifyPref('chapters')}>
+                <div>
+                  <p className="font-semibold">Chapter baru di Pustaka</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">Hanya untuk judul yang kamu simpan.</p>
+                </div>
+                <Switch
+                  checked={notifyPrefs.chapters}
+                  onChange={() => toggleNotifyPref('chapters')}
+                  label="Chapter baru di Pustaka"
+                />
+              </div>
+              <div className="settings-row" onClick={() => toggleNotifyPref('newSeries')}>
+                <div>
+                  <p className="font-semibold">Judul baru</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">Satu ringkasan per hari, sekitar jam 10.00.</p>
+                </div>
+                <Switch
+                  checked={notifyPrefs.newSeries}
+                  onChange={() => toggleNotifyPref('newSeries')}
+                  label="Judul baru"
+                />
+              </div>
+              <div className="settings-row" onClick={() => toggleNotifyPref('reminder')}>
+                <div>
+                  <p className="font-semibold">Pengingat kunjungan</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">Setelah 7 hari tidak membuka aplikasi. Khusus Android.</p>
+                </div>
+                <Switch
+                  checked={notifyPrefs.reminder}
+                  onChange={() => toggleNotifyPref('reminder')}
+                  label="Pengingat kunjungan"
+                />
+              </div>
+            </div>
+            <div className="settings-notify-test">
+              <button
+                type="button"
+                className="settings-update-check"
+                onClick={testNotification}
+              >
+                <Bell aria-hidden="true" />
+                Tes notifikasi
+              </button>
+              {notifyNote && <p className="settings-links-hint">{notifyNote}</p>}
+            </div>
+            {partialNotifyBlocked && (
+              <div className="settings-row" onClick={openNotificationSettings}>
+                <div>
+                  <p className="font-semibold text-amber-400">Kanal notifikasi diblokir</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Sebagian jenis notifikasi dimatikan di pengaturan notifikasi Android. Ketuk untuk membuka.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="settings-links-btn"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    openNotificationSettings();
+                  }}
+                >
+                  Buka
+                </button>
+              </div>
+            )}
+            <p className="settings-links-hint">
+              Di PC notifikasi muncul selama aplikasi terbuka. Di Android chapter
+              dan judul baru juga diperiksa langsung di HP secara berkala, jadi
+              tetap masuk walau aplikasi ditutup atau di-swipe.
+            </p>
+          </section>
+        )}
+
+        {currentSection === 'penyimpanan' && (
+          <section className="settings-detail-body" aria-label="Penyimpanan">
+            <div className="settings-list">
+              <div className="settings-row">
+                <div>
+                  <label htmlFor="settings-auto-download" className="font-semibold">Unduh otomatis</label>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Saat mulai membaca, chapter berikutnya masuk antrean unduhan. Berguna untuk bacaan bersambung tanpa internet.
+                  </p>
+                </div>
+                <select
+                  id="settings-auto-download"
+                  className="settings-select"
+                  value={autoDownloadNext}
+                  onChange={(event) => setAutoDownloadNext(event.target.value)}
+                  aria-label="Jumlah chapter yang diunduh otomatis"
+                >
+                  <option value="0">Nonaktif</option>
+                  <option value="1">1 chapter</option>
+                  <option value="2">2 chapter</option>
+                  <option value="3">3 chapter</option>
+                </select>
+              </div>
+              <div className="settings-row">
+                <div>
+                  <label htmlFor="settings-retention" className="font-semibold">Batas unduhan</label>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Chapter yang lebih lama dihapus otomatis saat membuka Unduhan. Khusus aplikasi HP/desktop; versi web tidak menyimpan unduhan.
+                  </p>
+                </div>
+                <select
+                  id="settings-retention"
+                  className="settings-select"
+                  value={retentionDays}
+                  onChange={(event) => setRetentionDays(event.target.value)}
+                  aria-label="Batas penyimpanan unduhan"
+                >
+                  <option value="0">Selamanya</option>
+                  <option value="7">7 hari</option>
+                  <option value="30">30 hari</option>
+                  <option value="90">90 hari</option>
+                </select>
+              </div>
+              <div className="settings-row">
+                <div>
+                  <p className="font-semibold">Cache baca</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    {cacheStats
+                      ? `${formatBytes(cacheStats.bytes)} · ${cacheStats.files.toLocaleString('id-ID')} gambar. Gambar chapter yang sudah dibuka tetap bisa dibaca saat offline.`
+                      : 'Gambar chapter yang sudah dibuka disimpan agar tetap bisa dibaca saat offline.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className={`settings-cache-clear${cacheConfirm ? ' is-danger' : ''}`}
+                  onClick={clearImageCache}
+                  disabled={cacheBusy || !cacheStats || cacheStats.files === 0}
+                  aria-label="Hapus cache gambar chapter"
+                >
+                  {cacheBusy
+                    ? <Loader2 className="animate-spin" aria-hidden="true" />
+                    : <Trash2 aria-hidden="true" />}
+                  {cacheConfirm ? 'Yakin?' : 'Bersihkan'}
+                </button>
+              </div>
+            </div>
+            {cacheNote && (
+              <p className="settings-links-hint mt-2" role="status">{cacheNote}</p>
+            )}
+          </section>
+        )}
+
+        {currentSection === 'pembaruan' && (
+          <section className="settings-detail-body" aria-label="Pembaruan">
+            <div className="settings-update">
+              <div className="settings-update-head">
+                <div>
+                  <p className="settings-update-title">
+                    ToonAmora {appVersion ? `v${appVersion}` : ''}
+                  </p>
+                  <p className="settings-update-copy">
+                    {updateInfo?.update_available
+                      ? `Versi v${updateInfo.latest} sudah tersedia.`
+                      : 'Periksa rilis terbaru langsung dari GitHub.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="settings-update-check"
+                  onClick={checkUpdate}
+                  disabled={updateChecking || updateBusy}
+                >
+                  {updateChecking
+                    ? <Loader2 className="animate-spin" aria-hidden="true" />
+                    : <RefreshCw aria-hidden="true" />}
+                  {updateChecking ? 'Memeriksa' : 'Periksa'}
+                </button>
+              </div>
+
+              {updateInfo?.update_available && (
+                <>
+                  <div className="settings-update-meta">
+                    <span>Terbaru v{updateInfo.latest}</span>
+                    {formatReleaseDate(updateInfo.published_at) && (
+                      <span>{formatReleaseDate(updateInfo.published_at)}</span>
+                    )}
+                  </div>
+                  {updateInfo.notes && (
+                    <details className="settings-update-details">
+                      <summary>
+                        Catatan rilis v{updateInfo.latest}
+                        <ChevronDown aria-hidden="true" />
+                      </summary>
+                      <div className="settings-update-notes">{updateInfo.notes}</div>
+                    </details>
+                  )}
+                  {!nativeUpdate && updateInfo.install && (
+                    <div className="settings-update-install">
+                      <p className="settings-update-channel">
+                        <strong>{updateInfo.install.label}</strong>
+                        <span>{updateInfo.install.detail}</span>
+                      </p>
+                      {updateInfo.install.command && (
+                        <UpdateCommand
+                          command={updateInfo.install.command}
+                          copied={copiedCommand === updateInfo.install.command}
+                          onCopy={copyCommand}
+                        />
+                      )}
+                      {updateInfo.install_asset?.url && (
+                        <a
+                          className="settings-links-btn"
+                          href={updateInfo.install_asset.url}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <Download aria-hidden="true" />
+                          Unduh {updateInfo.install_asset.name}
+                        </a>
+                      )}
+                      {updateInfo.install.file_command && (
+                        <UpdateCommand
+                          command={updateInfo.install.file_command}
+                          copied={copiedCommand === updateInfo.install.file_command}
+                          onCopy={copyCommand}
+                        />
+                      )}
+                    </div>
+                  )}
+                  {nativeUpdate && hasInstallableAsset ? (
+                    <button
+                      type="button"
+                      className="settings-links-btn"
+                      onClick={installUpdate}
+                      disabled={updateBusy}
+                    >
+                      <Download aria-hidden="true" />
+                      {updateBusy ? 'Memproses…' : 'Perbarui sekarang'}
+                    </button>
+                  ) : (
+                    <a
+                      className="settings-links-btn"
+                      href={updateInfo.page_url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <ExternalLink aria-hidden="true" />
+                      Buka halaman rilis
+                    </a>
+                  )}
+                </>
+              )}
+
+              {updateInfo && !updateInfo.update_available && (
+                <p className="settings-update-ok">
+                  <CheckCircle2 aria-hidden="true" />
+                  Kamu sudah memakai versi terbaru.
+                </p>
+              )}
+
+              {updateStatus.state !== 'idle' && (
+                <p className={`settings-update-status${updateStatus.state === 'error' ? ' is-error' : ''}`}>
+                  {updateStatus.state === 'error' && <AlertCircle aria-hidden="true" />}
+                  {updateStatusText()}
+                </p>
+              )}
+
+              {(updateStatus.state === 'downloading' || updateStatus.state === 'preparing') && (
+                <div
+                  className="settings-update-progress"
+                  role="progressbar"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow={updateStatus.progress}
+                >
+                  <span style={{ width: `${updateStatus.progress}%` }} />
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {currentSection === 'latar-belakang' && (
+          <section className="settings-detail-body" aria-label="Latar belakang">
+            <div className="settings-list">
+              <div className="settings-row" onClick={toggleKeepAlive}>
+                <div>
+                  <p className="font-semibold">Tetap berjalan di latar belakang</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    {background.keepAlive
+                      ? background.serviceActive
+                        ? 'Aktif — notifikasi permanen menjaga aplikasi tetap hidup setelah keluar atau di-swipe dari Recent Apps.'
+                        : 'Menunggu layanan aktif — izinkan notifikasi, lalu buka ulang aplikasi bila notifikasi permanen belum muncul.'
+                      : nodeStatus.running
+                        ? 'Mati — mode ini off, tetapi tunnel masih menjaga proses tetap hidup.'
+                        : 'Mati — Android boleh mematikan aplikasi setelah kamu keluar.'}
+                  </p>
+                </div>
+                <Switch
+                  checked={background.keepAlive}
+                  onChange={toggleKeepAlive}
+                  label="Tetap berjalan di latar belakang"
+                />
+              </div>
+              {background.keepAlive && !background.serviceActive && (
+                <div className="settings-row" onClick={restoreBackground}>
+                  <div>
+                    <p className="font-semibold text-amber-400">Layanan latar belakang belum aktif</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Notifikasi permanen belum terpasang. Tekan Aktifkan untuk menyalakannya ulang.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="settings-links-btn"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      restoreBackground();
+                    }}
+                  >
+                    Aktifkan
+                  </button>
+                </div>
+              )}
+              {background.keepAlive && background.serviceActive
+                && !background.notificationsBlocked && !background.notificationVisible && (
+                <div className="settings-row" onClick={restoreBackground}>
+                  <div>
+                    <p className="font-semibold text-amber-400">Notifikasi layanan hilang</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Sistem menyembunyikan notifikasi permanen. Tekan Pasang ulang, lalu pastikan Autostart dan kunci Recent Apps aktif.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="settings-links-btn"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      restoreBackground();
+                    }}
+                  >
+                    Pasang ulang
+                  </button>
+                </div>
+              )}
+              {background.notificationsBlocked && (
+                <div className="settings-row" onClick={openNotificationSettings}>
+                  <div>
+                    <p className="font-semibold text-amber-400">Notifikasi diblokir</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Izinkan notifikasi ToonAmora agar notifikasi layanan latar belakang tampil di panel atas.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="settings-links-btn"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openNotificationSettings();
+                    }}
+                  >
+                    Buka
+                  </button>
+                </div>
+              )}
+              {activeBackground && (
+                <div className="settings-row" onClick={openBattery}>
+                  <div>
+                    <p className="font-semibold">Izinkan di latar belakang</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      {background.batteryOptimized
+                        ? `Optimasi baterai masih aktif. Izinkan ToonAmora agar tidak dimatikan saat layar mati.${background.oem === 'xiaomi' ? ' Di MIUI/HyperOS pilih Tanpa batasan.' : ''}`
+                        : background.oem === 'xiaomi'
+                          ? 'Aktif — pastikan Battery saver untuk ToonAmora disetel Tanpa batasan.'
+                          : 'Aktif — ToonAmora dikecualikan dari optimasi baterai.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="settings-links-btn"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openBattery();
+                    }}
+                  >
+                    {background.batteryOptimized ? 'Izinkan' : 'Buka'}
+                  </button>
+                </div>
+              )}
+              {activeBackground && oemLabel && (
+                <div className="settings-row" onClick={openAutostart}>
+                  <div>
+                    <p className="font-semibold">Autostart {oemLabel}</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Aktifkan Autostart untuk ToonAmora agar layanan boleh hidup lagi setelah di-swipe.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="settings-links-btn"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openAutostart();
+                    }}
+                  >
+                    Buka
+                  </button>
+                </div>
+              )}
+              {activeBackground && oemLabel && (
+                <div className="settings-row">
+                  <div>
+                    <p className="font-semibold">Kunci kartu di Recent Apps</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Buka Recent Apps, tahan kartu ToonAmora, lalu ketuk ikon kunci. {oemLabel} menghentikan paksa aplikasi yang kartunya tidak dikunci saat di-swipe.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+            {backgroundNote && (
+              <p className="settings-links-hint mt-2 text-amber-400" role="status">{backgroundNote}</p>
+            )}
+            <p className="settings-links-hint mt-2">
+              Notifikasi permanen dipasang ulang otomatis saat layanan aktif,
+              setelah HP reboot, atau setelah aplikasi diperbarui. Bila tetap
+              hilang setelah di-swipe, ikuti langkah Autostart, baterai, dan
+              kunci Recent Apps di atas. Tombol "Matikan sementara" di notifikasi
+              hanya menghentikan sesi itu dan notifikasi kembali saat aplikasi
+              dibuka lagi. Wake lock hanya dipakai saat tunnel aktif, jadi mode
+              ini tidak menguras baterai saat idle.
+            </p>
+            {oemHint && (
+              <p className="settings-links-hint mt-2">{oemHint}</p>
+            )}
+          </section>
+        )}
+
+        {currentSection === 'mirror-node' && (
+          <section className="settings-detail-body" aria-label="Mirror node">
+            <div className="settings-list">
+              {nodeStatus.platform === 'android' && (
+                <div className="settings-row">
+                  <div>
+                    <p className="font-semibold">Aplikasi dukungan</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      {nodeStatus.installed
+                        ? `Terpasang${nodeStatus.helperVersion ? ` v${nodeStatus.helperVersion}` : ''}. Hanya berisi cloudflared, tanpa ikon peluncur.`
+                        : 'Belum terpasang. Aplikasi terpisah tanpa ikon peluncur, hanya berisi cloudflared.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="settings-links-btn"
+                    onClick={installNode}
+                    disabled={nodeInstalling}
+                  >
+                    {nodeActionLabel}
+                  </button>
+                </div>
+              )}
+              <div className="settings-row" onClick={toggleNode}>
+                <div>
+                  <p className="font-semibold">Aktifkan Cloudflare Tunnel</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    {nodeStatus.running
+                      ? 'Aktif — HP ini sedang membagikan ToonAmora ke internet.'
+                      : 'Mati — tunnel tidak berjalan dan tidak menyala otomatis.'}
+                  </p>
+                </div>
+                <Switch
+                  checked={nodeStatus.running}
+                  onChange={toggleNode}
+                  label="Aktifkan mirror node"
+                />
+              </div>
+            </div>
+            {nodeNote && (
+              <p className="settings-links-hint mt-2 text-amber-400" role="status">{nodeNote}</p>
+            )}
+            <p className="settings-links-hint mt-2">
+              Nyalakan hanya saat HP ini mau dipakai sebagai mirror toonamora.my.id.
+              Kalau layanan berhenti atau HP baru dinyalakan, buka lagi aplikasi
+              ini agar mirror menyala otomatis. Mirror memakai kuota internet.
+            </p>
+            <p className="settings-links-hint mt-2">
+              Saat mirror aktif, ToonAmora tetap berjalan di latar belakang dan
+              kartunya selalu tampil di Recent Apps.
+            </p>
+          </section>
+        )}
+
+        {currentSection === 'tautan' && (
+          <section className="settings-detail-body" aria-label="Buka tautan">
+            <div className="settings-links">
+              <div>
+                <p className="settings-links-title">Link ToonAmora bisa terbuka langsung di aplikasi.</p>
+                <p className="settings-links-copy">
+                  Kalau link toonamora.my.id masih membuka browser, buka pengaturan
+                  di bawah, pilih ToonAmora, lalu aktifkan tautan toonamora.my.id.
+                  Untuk link dari Komiku, Wurmz, dan CGBUM, centang juga ketiga
+                  situs itu.
+                </p>
+              </div>
+              <button type="button" className="settings-links-btn" onClick={openLinkSettings}>
+                <ExternalLink aria-hidden="true" />
+                Buka pengaturan tautan
+              </button>
+              <p className="settings-links-hint">
+                Bisa juga dari WhatsApp: tahan pesan berisi link, pilih Bagikan, lalu pilih ToonAmora.
+              </p>
+            </div>
+          </section>
+        )}
+
+        {currentSection === 'kopi' && (
+          <section className="settings-detail-body" aria-label="Traktir kopi">
+            <div className="settings-coffee">
+              <div className="settings-coffee-copy">
+                <p className="settings-coffee-title">ToonAmora tetap gratis.</p>
+                <p>
+                  Kalau mau mendukung, pindai QRIS ini pakai e-wallet atau m-banking.
+                  Sekali scan, secangkir kopi untuk pengembang.
+                </p>
+              </div>
+              <img
+                className="settings-coffee-qr"
+                src="/qris-kopi.webp"
+                alt="QRIS untuk traktir kopi pengembang ToonAmora"
+                width="640"
+                height="901"
+                loading="lazy"
+              />
+            </div>
+          </section>
+        )}
+
+        {applyBar}
+      </div>
+    );
+  }
+
   return (
-    <div className="settings-page animate-fade-in">
-      <h1 className="sr-only">Pengaturan</h1>
+    <div className="settings-page settings-menu animate-fade-in">
+      <header className="settings-menu-head">
+        <p className="kicker">ToonAmora</p>
+        <h1>Pengaturan</h1>
+        <p>Kelola akun, tampilan, notifikasi, dan penyimpanan aplikasi.</p>
+      </header>
 
       <section className="settings-group" aria-labelledby="settings-akun">
         <h2 id="settings-akun" className="settings-label">Akun</h2>
@@ -890,682 +1762,38 @@ export default function SettingsMobile() {
         </Link>
       </section>
 
-      {updateSupported && (
-        <section className="settings-group" aria-labelledby="settings-pembaruan">
-          <h2 id="settings-pembaruan" className="settings-label">Pembaruan</h2>
-          <div className="settings-update">
-            <div className="settings-update-head">
-              <div>
-                <p className="settings-update-title">
-                  ToonAmora {appVersion ? `v${appVersion}` : ''}
-                </p>
-                <p className="settings-update-copy">
-                  {updateInfo?.update_available
-                    ? `Versi v${updateInfo.latest} sudah tersedia.`
-                    : 'Periksa rilis terbaru langsung dari GitHub.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="settings-update-check"
-                onClick={checkUpdate}
-                disabled={updateChecking || updateBusy}
-              >
-                {updateChecking
-                  ? <Loader2 className="animate-spin" aria-hidden="true" />
-                  : <RefreshCw aria-hidden="true" />}
-                {updateChecking ? 'Memeriksa' : 'Periksa'}
-              </button>
-            </div>
-
-            {updateInfo?.update_available && (
-              <>
-                <div className="settings-update-meta">
-                  <span>Terbaru v{updateInfo.latest}</span>
-                  {formatReleaseDate(updateInfo.published_at) && (
-                    <span>{formatReleaseDate(updateInfo.published_at)}</span>
-                  )}
-                </div>
-                {updateInfo.notes && (
-                  <details className="settings-update-details">
-                    <summary>
-                      Catatan rilis v{updateInfo.latest}
-                      <ChevronDown aria-hidden="true" />
-                    </summary>
-                    <div className="settings-update-notes">{updateInfo.notes}</div>
-                  </details>
-                )}
-                {!nativeUpdate && updateInfo.install && (
-                  <div className="settings-update-install">
-                    <p className="settings-update-channel">
-                      <strong>{updateInfo.install.label}</strong>
-                      <span>{updateInfo.install.detail}</span>
-                    </p>
-                    {updateInfo.install.command && (
-                      <UpdateCommand
-                        command={updateInfo.install.command}
-                        copied={copiedCommand === updateInfo.install.command}
-                        onCopy={copyCommand}
-                      />
-                    )}
-                    {updateInfo.install_asset?.url && (
-                      <a
-                        className="settings-links-btn"
-                        href={updateInfo.install_asset.url}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        <Download aria-hidden="true" />
-                        Unduh {updateInfo.install_asset.name}
-                      </a>
-                    )}
-                    {updateInfo.install.file_command && (
-                      <UpdateCommand
-                        command={updateInfo.install.file_command}
-                        copied={copiedCommand === updateInfo.install.file_command}
-                        onCopy={copyCommand}
-                      />
-                    )}
-                  </div>
-                )}
-                {nativeUpdate && hasInstallableAsset ? (
-                  <button
-                    type="button"
-                    className="settings-links-btn"
-                    onClick={installUpdate}
-                    disabled={updateBusy}
-                  >
-                    <Download aria-hidden="true" />
-                    {updateBusy ? 'Memproses…' : 'Perbarui sekarang'}
-                  </button>
-                ) : (
-                  <a
-                    className="settings-links-btn"
-                    href={updateInfo.page_url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <ExternalLink aria-hidden="true" />
-                    Buka halaman rilis
-                  </a>
-                )}
-              </>
-            )}
-
-            {updateInfo && !updateInfo.update_available && (
-              <p className="settings-update-ok">
-                <CheckCircle2 aria-hidden="true" />
-                Kamu sudah memakai versi terbaru.
-              </p>
-            )}
-
-            {updateStatus.state !== 'idle' && (
-              <p className={`settings-update-status${updateStatus.state === 'error' ? ' is-error' : ''}`}>
-                {updateStatus.state === 'error' && <AlertCircle aria-hidden="true" />}
-                {updateStatusText()}
-              </p>
-            )}
-
-            {(updateStatus.state === 'downloading' || updateStatus.state === 'preparing') && (
-              <div
-                className="settings-update-progress"
-                role="progressbar"
-                aria-valuemin="0"
-                aria-valuemax="100"
-                aria-valuenow={updateStatus.progress}
-              >
-                <span style={{ width: `${updateStatus.progress}%` }} />
-              </div>
-            )}
-          </div>
-        </section>
-      )}
-
-      <section className="settings-group" aria-labelledby="settings-notifikasi">
-        <h2 id="settings-notifikasi" className="settings-label">Notifikasi</h2>
-        <div className="settings-list">
-          <div className="settings-row" onClick={() => toggleNotifyPref('release')}>
-            <div>
-              <p className="font-semibold">Rilis aplikasi</p>
-              <p className="mt-0.5 text-[11px] text-slate-500">Kabar versi baru ToonAmora.</p>
-            </div>
-            <Switch
-              checked={notifyPrefs.release}
-              onChange={() => toggleNotifyPref('release')}
-              label="Rilis aplikasi"
-            />
-          </div>
-          <div className="settings-row" onClick={() => toggleNotifyPref('chapters')}>
-            <div>
-              <p className="font-semibold">Chapter baru di Pustaka</p>
-              <p className="mt-0.5 text-[11px] text-slate-500">Hanya untuk judul yang kamu simpan.</p>
-            </div>
-            <Switch
-              checked={notifyPrefs.chapters}
-              onChange={() => toggleNotifyPref('chapters')}
-              label="Chapter baru di Pustaka"
-            />
-          </div>
-          <div className="settings-row" onClick={() => toggleNotifyPref('newSeries')}>
-            <div>
-              <p className="font-semibold">Judul baru</p>
-              <p className="mt-0.5 text-[11px] text-slate-500">Satu ringkasan per hari, sekitar jam 10.00.</p>
-            </div>
-            <Switch
-              checked={notifyPrefs.newSeries}
-              onChange={() => toggleNotifyPref('newSeries')}
-              label="Judul baru"
-            />
-          </div>
-          <div className="settings-row" onClick={() => toggleNotifyPref('reminder')}>
-            <div>
-              <p className="font-semibold">Pengingat kunjungan</p>
-              <p className="mt-0.5 text-[11px] text-slate-500">Setelah 7 hari tidak membuka aplikasi. Khusus Android.</p>
-            </div>
-            <Switch
-              checked={notifyPrefs.reminder}
-              onChange={() => toggleNotifyPref('reminder')}
-              label="Pengingat kunjungan"
-            />
-          </div>
-        </div>
-        <div className="settings-notify-test">
-          <button
-            type="button"
-            className="settings-update-check"
-            onClick={testNotification}
-          >
-            <Bell aria-hidden="true" />
-            Tes notifikasi
-          </button>
-          {notifyNote && <p className="settings-links-hint">{notifyNote}</p>}
-        </div>
-        {isNativeShell() && !background.notificationsBlocked
-          && (background.chapterNotificationsBlocked
-            || background.newSeriesNotificationsBlocked
-            || background.releaseNotificationsBlocked
-            || background.reminderNotificationsBlocked) && (
-          <div className="settings-row" onClick={openNotificationSettings}>
-            <div>
-              <p className="font-semibold text-amber-400">Kanal notifikasi diblokir</p>
-              <p className="mt-0.5 text-[11px] text-slate-500">
-                Sebagian jenis notifikasi dimatikan di pengaturan notifikasi Android. Ketuk untuk membuka.
-              </p>
-            </div>
-            <button
-              type="button"
-              className="settings-links-btn"
-              onClick={(event) => {
-                event.stopPropagation();
-                openNotificationSettings();
-              }}
-            >
-              Buka
-            </button>
-          </div>
-        )}
-        <p className="settings-links-hint">
-          Di PC notifikasi muncul selama aplikasi terbuka. Di Android chapter
-          dan judul baru juga diperiksa langsung di HP secara berkala, jadi
-          tetap masuk walau aplikasi ditutup atau di-swipe.
-        </p>
-      </section>
-
-      <section className="settings-group" aria-labelledby="settings-tampilan">
-        <h2 id="settings-tampilan" className="settings-label">Tampilan & fitur</h2>
-        <div className="settings-list">
-          <div className="settings-row" onClick={toggleTheme}>
-            <div>
-              <p className="font-semibold">Mode gelap</p>
-              <p className="mt-0.5 text-[11px] text-slate-500">Ink hitam pekat, nyaman untuk membaca malam.</p>
-            </div>
-            <Switch checked={isDark} onChange={toggleTheme} label="Mode gelap" />
-          </div>
-          <div className="settings-row" onClick={() => setSmartRec(value => !value)}>
-            <div>
-              <p className="font-semibold">Rekomendasi pintar</p>
-              <p className="mt-0.5 text-[11px] text-slate-500">Sesuaikan saran dengan judul yang pernah dibuka.</p>
-            </div>
-            <Switch checked={smartRec} onChange={() => setSmartRec(value => !value)} label="Rekomendasi pintar" />
-          </div>
-          <div className="settings-row">
-            <div>
-              <label htmlFor="settings-age" className="font-semibold">Umur kamu</label>
-              <p className="mt-0.5 text-[11px] text-slate-500">Di bawah 18 otomatis menyaring genre sensitif.</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                id="settings-age"
-                type="number"
-                inputMode="numeric"
-                aria-label="Umur Anda"
-                value={age}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val === '') {
-                    setAge('');
-                  } else {
-                    const parsed = parseInt(val);
-                    if (!isNaN(parsed)) setAge(parsed);
-                  }
-                }}
-                onBlur={() => {
-                  const val = parseInt(age);
-                  if (isNaN(val) || val < 5) setAge(5);
-                  else if (val > 100) setAge(100);
-                  else setAge(val);
-                }}
-                className="settings-age-input"
-              />
-              <span className="text-xs text-slate-500">tahun</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {canOpenLinks && (
-        <section className="settings-group" aria-labelledby="settings-tautan">
-          <h2 id="settings-tautan" className="settings-label">Buka tautan</h2>
-          <div className="settings-links">
-            <div>
-              <p className="settings-links-title">Link ToonAmora bisa terbuka langsung di aplikasi.</p>
-              <p className="settings-links-copy">
-                Kalau link toonamora.my.id masih membuka browser, buka pengaturan
-                di bawah, pilih ToonAmora, lalu aktifkan tautan toonamora.my.id.
-                Untuk link dari Komiku, Wurmz, dan CGBUM, centang juga ketiga
-                situs itu.
-              </p>
-            </div>
-            <button type="button" className="settings-links-btn" onClick={openLinkSettings}>
-              <ExternalLink aria-hidden="true" />
-              Buka pengaturan tautan
-            </button>
-            <p className="settings-links-hint">
-              Bisa juga dari WhatsApp: tahan pesan berisi link, pilih Bagikan, lalu pilih ToonAmora.
-            </p>
-          </div>
-        </section>
-      )}
-
-      {nodeStatus.supported && nodeStatus.unlocked && (
-        <section className="settings-group" aria-labelledby="settings-node">
-          <h2 id="settings-node" className="settings-label">Mirror node</h2>
-          <div className="settings-list">
-            {nodeStatus.platform === 'android' && (
-              <div className="settings-row">
-                <div>
-                  <p className="font-semibold">Aplikasi dukungan</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    {nodeStatus.installed
-                      ? `Terpasang${nodeStatus.helperVersion ? ` v${nodeStatus.helperVersion}` : ''}. Hanya berisi cloudflared, tanpa ikon peluncur.`
-                      : 'Belum terpasang. Aplikasi terpisah tanpa ikon peluncur, hanya berisi cloudflared.'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="settings-links-btn"
-                  onClick={installNode}
-                  disabled={nodeInstalling}
-                >
-                  {nodeActionLabel}
-                </button>
-              </div>
-            )}
-            <div className="settings-row" onClick={toggleNode}>
-              <div>
-                <p className="font-semibold">Aktifkan Cloudflare Tunnel</p>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  {nodeStatus.running
-                    ? 'Aktif — HP ini sedang membagikan ToonAmora ke internet.'
-                    : 'Mati — tunnel tidak berjalan dan tidak menyala otomatis.'}
-                </p>
-              </div>
-              <Switch
-                checked={nodeStatus.running}
-                onChange={toggleNode}
-                label="Aktifkan mirror node"
-              />
-            </div>
-          </div>
-          {nodeNote && (
-            <p className="settings-links-hint mt-2 text-amber-400" role="status">{nodeNote}</p>
-          )}
-          <p className="settings-links-hint mt-2">
-            Nyalakan hanya saat HP ini mau dipakai sebagai mirror toonamora.my.id.
-            Kalau layanan berhenti atau HP baru dinyalakan, buka lagi aplikasi
-            ini agar mirror menyala otomatis. Mirror memakai kuota internet.
-          </p>
-          <p className="settings-links-hint mt-2">
-            Saat mirror aktif, ToonAmora tetap berjalan di latar belakang dan
-            kartunya selalu tampil di Recent Apps.
-          </p>
-        </section>
-      )}
-
-      {nodeStatus.platform === 'android' && nodeStatus.unlocked && background.supported && (
-        <section className="settings-group" aria-labelledby="settings-latar-belakang">
-          <h2 id="settings-latar-belakang" className="settings-label">Latar belakang</h2>
-          <div className="settings-list">
-            <div className="settings-row" onClick={toggleKeepAlive}>
-              <div>
-                <p className="font-semibold">Tetap berjalan di latar belakang</p>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  {background.keepAlive
-                    ? background.serviceActive
-                      ? 'Aktif — notifikasi permanen menjaga aplikasi tetap hidup setelah keluar atau di-swipe dari Recent Apps.'
-                      : 'Menunggu layanan aktif — izinkan notifikasi, lalu buka ulang aplikasi bila notifikasi permanen belum muncul.'
-                    : nodeStatus.running
-                      ? 'Mati — mode ini off, tetapi tunnel masih menjaga proses tetap hidup.'
-                      : 'Mati — Android boleh mematikan aplikasi setelah kamu keluar.'}
-                </p>
-              </div>
-              <Switch
-                checked={background.keepAlive}
-                onChange={toggleKeepAlive}
-                label="Tetap berjalan di latar belakang"
-              />
-            </div>
-            {background.keepAlive && !background.serviceActive && (
-              <div className="settings-row" onClick={restoreBackground}>
-                <div>
-                  <p className="font-semibold text-amber-400">Layanan latar belakang belum aktif</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    Notifikasi permanen belum terpasang. Tekan Aktifkan untuk menyalakannya ulang.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="settings-links-btn"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    restoreBackground();
-                  }}
-                >
-                  Aktifkan
-                </button>
-              </div>
-            )}
-            {background.keepAlive && background.serviceActive
-              && !background.notificationsBlocked && !background.notificationVisible && (
-              <div className="settings-row" onClick={restoreBackground}>
-                <div>
-                  <p className="font-semibold text-amber-400">Notifikasi layanan hilang</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    Sistem menyembunyikan notifikasi permanen. Tekan Pasang ulang, lalu pastikan Autostart dan kunci Recent Apps aktif.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="settings-links-btn"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    restoreBackground();
-                  }}
-                >
-                  Pasang ulang
-                </button>
-              </div>
-            )}
-            {background.notificationsBlocked && (
-              <div className="settings-row" onClick={openNotificationSettings}>
-                <div>
-                  <p className="font-semibold text-amber-400">Notifikasi diblokir</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    Izinkan notifikasi ToonAmora agar notifikasi layanan latar belakang tampil di panel atas.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="settings-links-btn"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    openNotificationSettings();
-                  }}
-                >
-                  Buka
-                </button>
-              </div>
-            )}
-            {activeBackground && (
-              <div className="settings-row" onClick={openBattery}>
-                <div>
-                  <p className="font-semibold">Izinkan di latar belakang</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    {background.batteryOptimized
-                      ? `Optimasi baterai masih aktif. Izinkan ToonAmora agar tidak dimatikan saat layar mati.${background.oem === 'xiaomi' ? ' Di MIUI/HyperOS pilih Tanpa batasan.' : ''}`
-                      : background.oem === 'xiaomi'
-                        ? 'Aktif — pastikan Battery saver untuk ToonAmora disetel Tanpa batasan.'
-                        : 'Aktif — ToonAmora dikecualikan dari optimasi baterai.'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="settings-links-btn"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    openBattery();
-                  }}
-                >
-                  {background.batteryOptimized ? 'Izinkan' : 'Buka'}
-                </button>
-              </div>
-            )}
-            {activeBackground && oemLabel && (
-              <div className="settings-row" onClick={openAutostart}>
-                <div>
-                  <p className="font-semibold">Autostart {oemLabel}</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    Aktifkan Autostart untuk ToonAmora agar layanan boleh hidup lagi setelah di-swipe.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="settings-links-btn"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    openAutostart();
-                  }}
-                >
-                  Buka
-                </button>
-              </div>
-            )}
-            {activeBackground && oemLabel && (
-              <div className="settings-row">
-                <div>
-                  <p className="font-semibold">Kunci kartu di Recent Apps</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    Buka Recent Apps, tahan kartu ToonAmora, lalu ketuk ikon kunci. {oemLabel} menghentikan paksa aplikasi yang kartunya tidak dikunci saat di-swipe.
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
-          {backgroundNote && (
-            <p className="settings-links-hint mt-2 text-amber-400" role="status">{backgroundNote}</p>
-          )}
-          <p className="settings-links-hint mt-2">
-            Notifikasi permanen dipasang ulang otomatis saat layanan aktif,
-            setelah HP reboot, atau setelah aplikasi diperbarui. Bila tetap
-            hilang setelah di-swipe, ikuti langkah Autostart, baterai, dan
-            kunci Recent Apps di atas. Tombol "Matikan sementara" di notifikasi
-            hanya menghentikan sesi itu dan notifikasi kembali saat aplikasi
-            dibuka lagi. Wake lock hanya dipakai saat tunnel aktif, jadi mode
-            ini tidak menguras baterai saat idle.
-          </p>
-          {oemHint && (
-            <p className="settings-links-hint mt-2">{oemHint}</p>
-          )}
-        </section>
-      )}
-
-      {offlineDownloads && (
-      <section className="settings-group" aria-labelledby="settings-penyimpanan">
-        <h2 id="settings-penyimpanan" className="settings-label">Penyimpanan</h2>
-        <div className="settings-list">
-          <div className="settings-row">
-            <div>
-              <label htmlFor="settings-auto-download" className="font-semibold">Unduh otomatis</label>
-              <p className="mt-0.5 text-[11px] text-slate-500">
-                Saat mulai membaca, chapter berikutnya masuk antrean unduhan. Berguna untuk bacaan bersambung tanpa internet.
-              </p>
-            </div>
-            <select
-              id="settings-auto-download"
-              className="settings-select"
-              value={autoDownloadNext}
-              onChange={(event) => setAutoDownloadNext(event.target.value)}
-              aria-label="Jumlah chapter yang diunduh otomatis"
-            >
-              <option value="0">Nonaktif</option>
-              <option value="1">1 chapter</option>
-              <option value="2">2 chapter</option>
-              <option value="3">3 chapter</option>
-            </select>
-          </div>
-          <div className="settings-row">
-            <div>
-              <label htmlFor="settings-retention" className="font-semibold">Batas unduhan</label>
-              <p className="mt-0.5 text-[11px] text-slate-500">
-                Chapter yang lebih lama dihapus otomatis saat membuka Unduhan. Khusus aplikasi HP/desktop; versi web tidak menyimpan unduhan.
-              </p>
-            </div>
-            <select
-              id="settings-retention"
-              className="settings-select"
-              value={retentionDays}
-              onChange={(event) => setRetentionDays(event.target.value)}
-              aria-label="Batas penyimpanan unduhan"
-            >
-              <option value="0">Selamanya</option>
-              <option value="7">7 hari</option>
-              <option value="30">30 hari</option>
-              <option value="90">90 hari</option>
-            </select>
-          </div>
-          <div className="settings-row">
-            <div>
-              <p className="font-semibold">Cache baca</p>
-              <p className="mt-0.5 text-[11px] text-slate-500">
-                {cacheStats
-                  ? `${formatBytes(cacheStats.bytes)} · ${cacheStats.files.toLocaleString('id-ID')} gambar. Gambar chapter yang sudah dibuka tetap bisa dibaca saat offline.`
-                  : 'Gambar chapter yang sudah dibuka disimpan agar tetap bisa dibaca saat offline.'}
-              </p>
-            </div>
-            <button
-              type="button"
-              className={`settings-cache-clear${cacheConfirm ? ' is-danger' : ''}`}
-              onClick={clearImageCache}
-              disabled={cacheBusy || !cacheStats || cacheStats.files === 0}
-              aria-label="Hapus cache gambar chapter"
-            >
-              {cacheBusy
-                ? <Loader2 className="animate-spin" aria-hidden="true" />
-                : <Trash2 aria-hidden="true" />}
-              {cacheConfirm ? 'Yakin?' : 'Bersihkan'}
-            </button>
-          </div>
-        </div>
-        {cacheNote && (
-          <p className="settings-links-hint mt-2" role="status">{cacheNote}</p>
-        )}
-      </section>
-      )}
-
-      <section className="settings-group settings-group--tight" aria-labelledby="settings-sensitif">
-        <h2 className="settings-disclosure-heading">
-          <button
-            type="button"
-            id="settings-sensitif"
-            className="settings-disclosure"
-            aria-expanded={openGenreSections.sensitive}
-            aria-controls="settings-sensitif-body"
-            onClick={() => toggleSection('sensitive')}
-          >
-            <span>Konten sensitif</span>
-            <span className="settings-disclosure-count">{activeGenreCount(sensitiveGenres)}/{sensitiveGenres.length} aktif</span>
-            <ChevronDown aria-hidden="true" />
-          </button>
-        </h2>
-        <div
-          id="settings-sensitif-body"
-          className="settings-disclosure-body"
-          hidden={!openGenreSections.sensitive}
+      {menuGroups.map((group) => (
+        <section
+          key={group.id}
+          className="settings-group"
+          aria-labelledby={`settings-group-${group.id}`}
         >
-          <p className="mb-2 text-[11px] leading-relaxed text-slate-500">
-            Nyalakan hanya jika kamu ingin genre ini muncul di beranda dan pencarian.
-          </p>
-          <div className="settings-list">
-            {sensitiveGenres.map((g) => (
-              <div key={g.slug} className="settings-row" onClick={() => toggleGenre(g.slug)}>
-                <span className="settings-row-danger">{g.name}</span>
-                <Switch checked={!inactiveGenres.includes(g.slug)} onChange={() => toggleGenre(g.slug)} label={`Tampilkan genre ${g.name}`} />
-              </div>
-            ))}
+          <h2 id={`settings-group-${group.id}`} className="settings-label">{group.label}</h2>
+          <div className="settings-menu-list">
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.key}
+                  to={`/?mobile_view=settings&section=${item.key}`}
+                  className="settings-menu-row"
+                >
+                  <span className="settings-menu-icon" aria-hidden="true">
+                    <Icon />
+                  </span>
+                  <span className="settings-menu-copy">
+                    <strong>{item.label}</strong>
+                    <small>{item.description}</small>
+                  </span>
+                  <ChevronRight className="settings-menu-chevron" aria-hidden="true" />
+                </Link>
+              );
+            })}
           </div>
-        </div>
-      </section>
+        </section>
+      ))}
 
-      <section className="settings-group settings-group--tight" aria-labelledby="settings-umum">
-        <h2 className="settings-disclosure-heading">
-          <button
-            type="button"
-            id="settings-umum"
-            className="settings-disclosure"
-            aria-expanded={openGenreSections.general}
-            aria-controls="settings-umum-body"
-            onClick={() => toggleSection('general')}
-          >
-            <span>Genre umum</span>
-            <span className="settings-disclosure-count">{activeGenreCount(otherGenres)}/{otherGenres.length} aktif</span>
-            <ChevronDown aria-hidden="true" />
-          </button>
-        </h2>
-        <div
-          id="settings-umum-body"
-          className="settings-disclosure-body"
-          hidden={!openGenreSections.general}
-        >
-          <div className="settings-list">
-            {otherGenres.map((g) => (
-              <div key={g.slug} className="settings-row" onClick={() => toggleGenre(g.slug)}>
-                <span>{g.name}</span>
-                <Switch checked={!inactiveGenres.includes(g.slug)} onChange={() => toggleGenre(g.slug)} label={`Tampilkan genre ${g.name}`} />
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="settings-group" aria-labelledby="settings-kopi">
-        <h2 id="settings-kopi" className="settings-label">Traktir kopi</h2>
-        <div className="settings-coffee">
-          <div className="settings-coffee-copy">
-            <p className="settings-coffee-title">ToonAmora tetap gratis.</p>
-            <p>
-              Kalau mau mendukung, pindai QRIS ini pakai e-wallet atau m-banking.
-              Sekali scan, secangkir kopi untuk pengembang.
-            </p>
-          </div>
-          <img
-            className="settings-coffee-qr"
-            src="/qris-kopi.webp"
-            alt="QRIS untuk traktir kopi pengembang ToonAmora"
-            width="640"
-            height="901"
-            loading="lazy"
-          />
-        </div>
-      </section>
-
-      {hasChanges && (
-        <div className="settings-apply animate-fade-in-up">
-          <button type="button" onClick={handleApplyChanges} disabled={!ageValid}>
-            <Check className="h-4 w-4 stroke-[3]" />
-            Terapkan perubahan
-          </button>
-        </div>
-      )}
+      {applyBar}
     </div>
   );
 }
