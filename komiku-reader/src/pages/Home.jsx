@@ -1286,7 +1286,7 @@ export default function Home() {
             }
 
             return (
-              <div className="manga-grid">
+              <div className="manga-grid library-grid">
                 {list.map((item, idx) => {
                   const slugPart = encodeURIComponent(item.slug);
                   let targetUrl = `/manga/${slugPart}`;

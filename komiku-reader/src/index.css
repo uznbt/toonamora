@@ -2524,6 +2524,25 @@ html.reader-immersive .mobile-reader-sheet { padding-bottom: env(safe-area-inset
   flex-direction: column;
 }
 
+/* Di PC rak Lanjutkan/Riwayat/Bookmark tetap satu baris dan digeser ke samping. */
+@media (min-width: 1024px) {
+  .library-grid {
+    display: flex;
+    gap: 1rem;
+    overflow-x: auto;
+    padding-bottom: 0.35rem;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+
+  .library-grid > .library-tile {
+    flex: 0 0 160px;
+    width: 160px;
+    scroll-snap-align: start;
+  }
+}
+
 .library-tile > .manga-tile {
   flex: 1;
 }
