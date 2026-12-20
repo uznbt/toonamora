@@ -5,6 +5,7 @@ import App from './App.jsx'
 import { AccountProviders } from './lib/AccountProviders.jsx'
 import { parseDeepLinkRoute } from './lib/deepLink.js'
 import { HOME_CACHE_KEY } from './lib/homeCache.js'
+import { startCelebrationThemeSync } from './lib/celebrationIcons.js'
 import './index.css'
 import './HomeMobile.css'
 import './AuthShared.css'
@@ -191,6 +192,8 @@ window.__toonamoraTakeDeepLink = () => {
 };
 // KatalogGate memanggil `ToonAmoraNative.ready()` setelah pengecekan katalog
 // pertama selesai, jadi splash native tidak menutupi layar gate yang salah.
+
+startCelebrationThemeSync();
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

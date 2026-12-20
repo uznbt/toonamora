@@ -1,0 +1,7 @@
+# The loopback UI is a remote Tauri origin, so changing the celebration icon
+# needs an explicit app permission.
+
+[[permission]]
+identifier = "allow-celebration-icon"
+description = "Izinkan UI mengganti ikon jendela dan launcher desktop sesuai perayaan."
+commands.allow = ["set_celebration_icon"]

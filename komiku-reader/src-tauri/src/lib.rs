@@ -10,6 +10,8 @@ use tauri::{Manager, RunEvent};
 use tokio::sync::oneshot;
 
 #[cfg(not(target_os = "android"))]
+mod celebration_icon;
+#[cfg(not(target_os = "android"))]
 mod tunnel;
 
 struct ServerState {
@@ -358,6 +360,7 @@ pub fn run() {
             tunnel::lock_tunnel,
             tunnel::set_tunnel_enabled,
             open_external,
+            celebration_icon::set_celebration_icon,
         ]);
 
     builder

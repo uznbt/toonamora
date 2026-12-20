@@ -1,0 +1,480 @@
+{
+  "version": 1,
+  "defaultTheme": "default",
+  "themes": [
+    {
+      "id": "default",
+      "name": "Kepiting Ceria di Laut Biru",
+      "priority": 0
+    },
+    {
+      "id": "natal",
+      "name": "Natal",
+      "priority": 50
+    },
+    {
+      "id": "tahun_baru",
+      "name": "Tahun Baru",
+      "priority": 60
+    },
+    {
+      "id": "valentine",
+      "name": "Valentine",
+      "priority": 30
+    },
+    {
+      "id": "imlek",
+      "name": "Tahun Baru Imlek",
+      "priority": 70
+    },
+    {
+      "id": "ramadan",
+      "name": "Ramadan",
+      "priority": 80
+    },
+    {
+      "id": "idul_fitri",
+      "name": "Idul Fitri",
+      "priority": 90
+    },
+    {
+      "id": "hut_ri",
+      "name": "HUT RI",
+      "priority": 40
+    },
+    {
+      "id": "halloween",
+      "name": "Halloween",
+      "priority": 35
+    }
+  ],
+  "annual": [
+    {
+      "theme": "natal",
+      "start": "12-15",
+      "end": "12-28"
+    },
+    {
+      "theme": "tahun_baru",
+      "start": "12-29",
+      "end": "01-02"
+    },
+    {
+      "theme": "valentine",
+      "start": "02-07",
+      "end": "02-15"
+    },
+    {
+      "theme": "hut_ri",
+      "start": "08-01",
+      "end": "08-31"
+    },
+    {
+      "theme": "halloween",
+      "start": "10-25",
+      "end": "10-31"
+    }
+  ],
+  "dated": [
+    {
+      "theme": "imlek",
+      "start": "2025-01-28",
+      "end": "2025-02-12"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2025-03-01",
+      "end": "2025-03-30"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2025-03-31",
+      "end": "2025-04-06"
+    },
+    {
+      "theme": "imlek",
+      "start": "2026-02-16",
+      "end": "2026-03-03"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2026-02-19",
+      "end": "2026-03-20"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2026-03-21",
+      "end": "2026-03-27"
+    },
+    {
+      "theme": "imlek",
+      "start": "2027-02-05",
+      "end": "2027-02-20"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2027-02-08",
+      "end": "2027-03-09"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2027-03-10",
+      "end": "2027-03-16"
+    },
+    {
+      "theme": "imlek",
+      "start": "2028-01-25",
+      "end": "2028-02-09"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2028-01-28",
+      "end": "2028-02-25"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2028-02-26",
+      "end": "2028-03-03"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2029-01-16",
+      "end": "2029-02-13"
+    },
+    {
+      "theme": "imlek",
+      "start": "2029-02-12",
+      "end": "2029-02-27"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2029-02-14",
+      "end": "2029-02-20"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2030-01-05",
+      "end": "2030-02-03"
+    },
+    {
+      "theme": "imlek",
+      "start": "2030-02-02",
+      "end": "2030-02-17"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2030-02-04",
+      "end": "2030-02-10"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2030-12-26",
+      "end": "2031-01-23"
+    },
+    {
+      "theme": "imlek",
+      "start": "2031-01-22",
+      "end": "2031-02-06"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2031-01-24",
+      "end": "2031-01-30"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2031-12-15",
+      "end": "2032-01-13"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2032-01-14",
+      "end": "2032-01-20"
+    },
+    {
+      "theme": "imlek",
+      "start": "2032-02-10",
+      "end": "2032-02-25"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2032-12-04",
+      "end": "2033-01-01"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2033-01-02",
+      "end": "2033-01-08"
+    },
+    {
+      "theme": "imlek",
+      "start": "2033-01-30",
+      "end": "2033-02-14"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2033-11-23",
+      "end": "2033-12-22"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2033-12-23",
+      "end": "2033-12-29"
+    },
+    {
+      "theme": "imlek",
+      "start": "2034-02-18",
+      "end": "2034-03-05"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2034-11-12",
+      "end": "2034-12-11"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2034-12-12",
+      "end": "2034-12-18"
+    },
+    {
+      "theme": "imlek",
+      "start": "2035-02-07",
+      "end": "2035-02-22"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2035-11-01",
+      "end": "2035-11-30"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2035-12-01",
+      "end": "2035-12-07"
+    },
+    {
+      "theme": "imlek",
+      "start": "2036-01-27",
+      "end": "2036-02-11"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2036-10-21",
+      "end": "2036-11-19"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2036-11-20",
+      "end": "2036-11-26"
+    },
+    {
+      "theme": "imlek",
+      "start": "2037-02-14",
+      "end": "2037-03-01"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2037-10-10",
+      "end": "2037-11-08"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2037-11-09",
+      "end": "2037-11-15"
+    },
+    {
+      "theme": "imlek",
+      "start": "2038-02-03",
+      "end": "2038-02-18"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2038-09-30",
+      "end": "2038-10-28"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2038-10-29",
+      "end": "2038-11-04"
+    },
+    {
+      "theme": "imlek",
+      "start": "2039-01-23",
+      "end": "2039-02-07"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2039-09-19",
+      "end": "2039-10-18"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2039-10-19",
+      "end": "2039-10-25"
+    },
+    {
+      "theme": "imlek",
+      "start": "2040-02-11",
+      "end": "2040-02-26"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2040-09-08",
+      "end": "2040-10-06"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2040-10-07",
+      "end": "2040-10-13"
+    },
+    {
+      "theme": "imlek",
+      "start": "2041-01-31",
+      "end": "2041-02-15"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2041-08-28",
+      "end": "2041-09-26"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2041-09-27",
+      "end": "2041-10-03"
+    },
+    {
+      "theme": "imlek",
+      "start": "2042-01-21",
+      "end": "2042-02-05"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2042-08-17",
+      "end": "2042-09-15"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2042-09-16",
+      "end": "2042-09-22"
+    },
+    {
+      "theme": "imlek",
+      "start": "2043-02-09",
+      "end": "2043-02-24"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2043-08-06",
+      "end": "2043-09-04"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2043-09-05",
+      "end": "2043-09-11"
+    },
+    {
+      "theme": "imlek",
+      "start": "2044-01-29",
+      "end": "2044-02-13"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2044-07-26",
+      "end": "2044-08-23"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2044-08-24",
+      "end": "2044-08-30"
+    },
+    {
+      "theme": "imlek",
+      "start": "2045-02-16",
+      "end": "2045-03-03"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2045-07-16",
+      "end": "2045-08-13"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2045-08-14",
+      "end": "2045-08-20"
+    },
+    {
+      "theme": "imlek",
+      "start": "2046-02-05",
+      "end": "2046-02-20"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2046-07-05",
+      "end": "2046-08-03"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2046-08-04",
+      "end": "2046-08-10"
+    },
+    {
+      "theme": "imlek",
+      "start": "2047-01-25",
+      "end": "2047-02-09"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2047-06-25",
+      "end": "2047-07-23"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2047-07-24",
+      "end": "2047-07-30"
+    },
+    {
+      "theme": "imlek",
+      "start": "2048-02-13",
+      "end": "2048-02-28"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2048-06-13",
+      "end": "2048-07-12"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2048-07-13",
+      "end": "2048-07-19"
+    },
+    {
+      "theme": "imlek",
+      "start": "2049-02-01",
+      "end": "2049-02-16"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2049-06-02",
+      "end": "2049-07-01"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2049-07-02",
+      "end": "2049-07-08"
+    },
+    {
+      "theme": "imlek",
+      "start": "2050-01-22",
+      "end": "2050-02-06"
+    },
+    {
+      "theme": "ramadan",
+      "start": "2050-05-22",
+      "end": "2050-06-20"
+    },
+    {
+      "theme": "idul_fitri",
+      "start": "2050-06-21",
+      "end": "2050-06-27"
+    }
+  ]
+}

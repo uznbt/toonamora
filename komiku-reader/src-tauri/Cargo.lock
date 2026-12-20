@@ -4493,6 +4493,7 @@ dependencies = [
  "gtk",
  "heck 0.5.0",
  "http",
+ "image",
  "jni",
  "libc",
  "log",
@@ -5036,12 +5037,13 @@ dependencies = [
 
 [[package]]
 name = "toonamora-desktop"
-version = "1.0.84"
+version = "1.0.85"
 dependencies = [
  "aes-gcm",
  "axum",
  "base64 0.22.1",
  "hex",
+ "image",
  "pbkdf2",
  "reqwest 0.12.28",
  "serde",

@@ -108,6 +108,7 @@ class MainActivity : TauriActivity() {
     createNotificationChannels()
     NotificationTopics.retry(this)
     LibraryWatch.ensureScheduled(this)
+    CelebrationIcons.sync(this)
     maybeStartKeepAlive()
 
     // Tauri destroys its window with the activity and never rebuilds it in the
@@ -160,6 +161,7 @@ class MainActivity : TauriActivity() {
     ensureRecentsVisible()
     NotificationTopics.retry(this)
     LibraryWatch.ensureScheduled(this)
+    CelebrationIcons.sync(this)
     // The user may have just allowed installs from ToonAmora. Resume the step
     // that was waiting on that permission instead of asking them to tap again.
     if (!canInstallPackages()) return
@@ -483,6 +485,15 @@ class MainActivity : TauriActivity() {
             updateHandler.removeCallbacks(splashTimeout)
             deliverPendingLink()
           }
+        }
+
+        // The web app may have crossed a celebration boundary while it was
+        // open, or the schedule changed after an update. Re-evaluate the local
+        // date and reschedule the next transition.
+        @JavascriptInterface
+        fun syncCelebrationIcon(): String {
+          val theme = CelebrationIcons.sync(this@MainActivity)
+          return JSONObject().put("ok", true).put("theme", theme).toString()
         }
 
         // The three comic sites belong to other people, so Android cannot verify

@@ -112,6 +112,13 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    sourceSets {
+        getByName("main") {
+            // The celebration calendar is shared with the web UI and packaged
+            // at the assets root so Kotlin reads the exact same JSON.
+            assets.srcDir("../../../../src/shared")
+        }
+    }
 }
 
 kotlin {
