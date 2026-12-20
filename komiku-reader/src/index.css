@@ -1294,12 +1294,6 @@ html.light .footer-wordmark .footer-light { display: none; }
   letter-spacing: -0.04em;
   line-height: 1.05;
 }
-.settings-menu-head p:last-child {
-  margin-top: 0.4rem;
-  color: var(--ui-muted);
-  font-size: 0.78rem;
-  line-height: 1.55;
-}
 .settings-menu-row {
   display: flex;
   min-height: 4.15rem;

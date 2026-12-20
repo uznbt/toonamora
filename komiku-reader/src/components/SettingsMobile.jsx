@@ -1709,7 +1709,6 @@ export default function SettingsMobile() {
       <header className="settings-menu-head">
         <p className="kicker">ToonAmora</p>
         <h1>Pengaturan</h1>
-        <p>Kelola akun, tampilan, notifikasi, dan penyimpanan aplikasi.</p>
       </header>
 
       <section className="settings-group" aria-labelledby="settings-akun">
