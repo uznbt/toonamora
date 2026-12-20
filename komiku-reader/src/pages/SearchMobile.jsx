@@ -5,6 +5,7 @@ import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
 import { readRecommendationCache } from '../lib/recommendations';
 import { writeHomeCache } from '../lib/homeCache';
+import { isGenreHidden, readHiddenGenres } from '../lib/genreFilters';
 import { isTunnelCommand, tunnelPassphrase, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
 
 const formatCount = (value) => {
@@ -102,6 +103,7 @@ export default function SearchMobile() {
     // Fetch discovery sections
     const fetchDiscovery = async () => {
       const inactiveList = JSON.parse(localStorage.getItem('hidden_genres') || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]');
+      const hiddenGenres = readHiddenGenres();
 
       const processData = (data) => {
         if (!data || !data.sections) return [];
@@ -113,8 +115,8 @@ export default function SearchMobile() {
               if (sec.isRanking) return false;
               if (titleLower.includes('terbaru') || titleLower.includes('baru') || titleLower.includes('populer') || titleLower.includes('hot')) return false;
 
-              const isBlocked = inactiveList.some(bad => titleLower.includes(bad.toLowerCase().replace(/-/g, ' ')));
-              if (isBlocked) return false;
+              const sectionGenre = sec.title.replace(/^komik\s+/i, '');
+              if (isGenreHidden(sectionGenre, sectionGenre, hiddenGenres)) return false;
             }
             return true;
           })
@@ -150,10 +152,9 @@ export default function SearchMobile() {
             if (sec.isGenre) {
               return { 
                 ...sec, 
-                items: (sec.items || []).filter(item => {
-                  const slugStr = (item.slug || '').split('/').pop().toLowerCase().replace(/-/g, ' ');
-                  return !inactiveList.some(bad => slugStr.includes(bad.toLowerCase().replace(/-/g, ' ')));
-                })
+                items: (sec.items || []).filter(item => (
+                  !isGenreHidden(item.slug, item.name, hiddenGenres)
+                ))
               };
             }
             if (sec.mangas) {
@@ -256,7 +257,9 @@ export default function SearchMobile() {
           return [...prev, ...newUnique];
         });
 
-        if (rawResults.length < 10) setHasMore(false);
+        if (typeof data.has_more === 'boolean' ? !data.has_more : rawResults.length < 10) {
+          setHasMore(false);
+        }
       } catch (err) {
         if (!cancelled) setError(err.message);
       } finally {

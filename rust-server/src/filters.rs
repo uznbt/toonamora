@@ -190,7 +190,7 @@ pub fn filter_manga_list(mangas: Vec<Value>, filters: &UserFilters) -> Vec<Value
     list
 }
 
-fn manga_allowed(manga: &Value, filters: &UserFilters) -> bool {
+pub(crate) fn manga_allowed(manga: &Value, filters: &UserFilters) -> bool {
     if manga
         .get("is_adult")
         .and_then(Value::as_bool)
@@ -220,8 +220,8 @@ fn manga_allowed(manga: &Value, filters: &UserFilters) -> bool {
 
     if let Some(genres) = manga.get("db_genres").and_then(Value::as_array) {
         for genre in genres {
-            let name = genre.as_str().unwrap_or("").trim().to_ascii_lowercase();
-            if filters.blocked.iter().any(|g| *g == name) {
+            let key = util::normalize_genre_key(genre.as_str().unwrap_or(""));
+            if filters.blocked.iter().any(|g| *g == key) {
                 return false;
             }
         }

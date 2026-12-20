@@ -11,6 +11,7 @@ import { removeHistoryItem } from '../lib/history';
 import { cleanChapterLabel, cleanDescToGenreAndView, parseRankingMeta, sourceLabelFor } from '../lib/format';
 import { buildProfileSignature, readRecommendationCache, writeRecommendationCache } from '../lib/recommendations';
 import { coverFullSize, coverHeroSize, coverUrl } from '../lib/covers';
+import { isGenreHidden, readHiddenGenres } from '../lib/genreFilters';
 import { writeHomeCache } from '../lib/homeCache';
 import useMediaQuery from '../lib/useMediaQuery';
 import '../HomeLayout.css';
@@ -779,8 +780,8 @@ export default function Home() {
 
           setResults(prev => [...prev, ...filtered]);
 
-          // Stop if: fewer than 10 items (last page)
-          if (rawResults.length < 10) {
+          // Server pagination already filters blocked titles before LIMIT.
+          if (typeof data.has_more === 'boolean' ? !data.has_more : rawResults.length < 10) {
             setHasMore(false);
           }
         }
@@ -1495,13 +1496,13 @@ export default function Home() {
 
           {orderedLatest.map((section, sidx) => {
             // Strict filtering for blocked genres
-            const inactiveList = JSON.parse(localStorage.getItem('hidden_genres') || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]');
             const titleLower = (section.title || '').toLowerCase().replace(/-/g, ' ');
-            const isBlocked = inactiveList.some(bad => {
-              const lowerBad = bad.toLowerCase().replace(/-/g, ' ');
-              if (titleLower.includes(lowerBad)) return true;
-              return false;
-            });
+            const sectionGenre = (section.title || '').replace(/^komik\s+/i, '');
+            const isBlocked = isGenreHidden(
+              sectionGenre,
+              sectionGenre,
+              readHiddenGenres(),
+            );
             if (isBlocked) return null;
 
             const isFeedSection = section === mainLatestSection ||
@@ -1651,11 +1652,10 @@ export default function Home() {
             }
 
             if (section.isGenre) {
-              const inactiveList = JSON.parse(localStorage.getItem('hidden_genres') || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]');
-              const filteredItems = (section.items || []).filter(item => {
-                const slugPart = (item.slug || '').split('/').pop().toLowerCase().replace(/-/g, ' ');
-                return !inactiveList.some(bad => slugPart.includes(bad.toLowerCase().replace(/-/g, ' ')));
-              });
+              const hidden = readHiddenGenres();
+              const filteredItems = (section.items || []).filter(item => (
+                !isGenreHidden(item.slug, item.name, hidden)
+              ));
 
               const visibleGenres = filteredItems.slice(0, 12);
               const dropdownGenres = filteredItems.slice(12);

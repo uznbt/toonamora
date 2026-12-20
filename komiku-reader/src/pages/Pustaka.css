@@ -261,6 +261,13 @@
   line-height: 1.5;
 }
 
+.pustaka-genre-blocked a {
+  color: var(--ui-accent);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .pustaka-genre-list {
   display: none;
   padding: 0.3rem 0 0.4rem;
@@ -543,6 +550,28 @@
 }
 
 .pustaka-state .btn-text { margin-top: 0.9rem; }
+
+.pustaka-inline-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-surface);
+  color: var(--ui-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.pustaka-inline-notice a {
+  color: var(--ui-accent);
+  font-weight: 800;
+}
 
 .pustaka-inline-error {
   display: flex;

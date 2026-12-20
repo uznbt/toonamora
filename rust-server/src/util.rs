@@ -601,7 +601,7 @@ pub fn user_filters(
                 .collect()
         })
         .into_iter()
-        .map(|part| part.trim().to_ascii_lowercase())
+        .map(|part| normalize_genre_key(part.trim()))
         .filter(|part| !part.is_empty())
         .collect();
     blocked.sort();
@@ -685,6 +685,20 @@ mod tests {
         assert_eq!(normalize_genre_key("Web Comic"), "webtoons");
         assert_eq!(normalize_genre_key("Office Workers"), "office-workers");
         assert_eq!(normalize_genre_key("game"), normalize_genre_key("Video Games"));
+    }
+
+    #[test]
+    fn blocked_genres_are_normalized_before_filtering() {
+        let mut query = std::collections::HashMap::new();
+        query.insert(
+            "blocked_genres".to_string(),
+            "[\"genre/fantasy\",\"School Life\",\"Romantis\"]".to_string(),
+        );
+        let filters = user_filters(&axum::http::HeaderMap::new(), Some(&query));
+        assert_eq!(
+            filters.blocked,
+            vec!["fantasy", "romance", "school-life"]
+        );
     }
 
     #[test]

@@ -1152,6 +1152,7 @@ pub fn enrich_sections(sections: &mut [Value]) {
     }
 }
 
+#[derive(Clone)]
 pub struct PustakaRow {
     pub slug: String,
     pub title: String,

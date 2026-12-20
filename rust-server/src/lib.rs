@@ -300,6 +300,51 @@ fn pustaka_value(row: db::PustakaRow, tipe: &str) -> Value {
     })
 }
 
+/// Read catalog pages until `limit` allowed titles are collected. The old
+/// endpoints filtered blocked genres after SQL `LIMIT/OFFSET`, so a page could
+/// come back empty even though allowed titles existed further down the index.
+/// Scanning with the same `manga_allowed` predicate keeps pagination dense and
+/// makes `offset` count only visible titles.
+fn collect_allowed_pages(
+    tipe: &str,
+    filters: &util::UserFilters,
+    limit: i64,
+    offset: i64,
+    mut fetch: impl FnMut(i64, i64) -> Result<Vec<db::PustakaRow>, String>,
+) -> Result<(Vec<Value>, bool), String> {
+    const CHUNK: i64 = 200;
+    let mut collected: Vec<Value> = Vec::with_capacity((limit + 1) as usize);
+    let mut skipped = 0i64;
+    let mut db_offset = 0i64;
+    loop {
+        let batch = fetch(CHUNK, db_offset)?;
+        if batch.is_empty() {
+            break;
+        }
+        let batch_len = batch.len() as i64;
+        for row in batch {
+            let value = pustaka_value(row, tipe);
+            if !filters::manga_allowed(&value, filters) {
+                continue;
+            }
+            if skipped < offset {
+                skipped += 1;
+                continue;
+            }
+            collected.push(value);
+            if collected.len() as i64 > limit {
+                collected.truncate(limit as usize);
+                return Ok((collected, true));
+            }
+        }
+        db_offset += batch_len;
+        if batch_len < CHUNK {
+            break;
+        }
+    }
+    Ok((collected, false))
+}
+
 async fn api_pustaka(
     headers: HeaderMap,
     Query(params): Query<HashMap<String, String>>,
@@ -322,18 +367,19 @@ async fn api_pustaka(
     let limit = 24i64;
     let offset = (page - 1) * limit;
 
-    let rows = match db::query_pustaka(&tipe, &genre, limit, offset) {
-        Ok(rows) => rows,
+    let (results, has_more) = match collect_allowed_pages(
+        &tipe,
+        &filters,
+        limit,
+        offset,
+        |chunk, chunk_offset| db::query_pustaka(&tipe, &genre, chunk, chunk_offset),
+    ) {
+        Ok(page) => page,
         Err(err) => return error(StatusCode::INTERNAL_SERVER_ERROR, err),
     };
-    let mut results: Vec<Value> = rows
-        .into_iter()
-        .map(|row| pustaka_value(row, &tipe))
-        .collect();
-    results = filters::filter_manga_list(results, &filters);
     let mut value = Value::Array(results);
     translate_all(&mut value);
-    ok(json!({ "results": value }))
+    ok(json!({ "results": value, "has_more": has_more }))
 }
 
 async fn api_search(headers: HeaderMap, Query(params): Query<HashMap<String, String>>) -> Response {
@@ -345,18 +391,19 @@ async fn api_search(headers: HeaderMap, Query(params): Query<HashMap<String, Str
     let filters = util::user_filters(&headers, Some(&params));
     let limit = 30i64;
     let offset = (page - 1) * limit;
-    let rows = match db::search(&query, limit, offset) {
-        Ok(rows) => rows,
+    let (results, has_more) = match collect_allowed_pages(
+        "",
+        &filters,
+        limit,
+        offset,
+        |chunk, chunk_offset| db::search(&query, chunk, chunk_offset),
+    ) {
+        Ok(page) => page,
         Err(err) => return error(StatusCode::INTERNAL_SERVER_ERROR, err),
     };
-    let mut results: Vec<Value> = rows
-        .into_iter()
-        .map(|row| pustaka_value(row, ""))
-        .collect();
-    results = filters::filter_manga_list(results, &filters);
     let mut value = Value::Array(results);
     translate_all(&mut value);
-    ok(json!({ "results": value }))
+    ok(json!({ "results": value, "has_more": has_more }))
 }
 
 /// Serve a manga detail from the catalog when the upstream source cannot be
@@ -3838,11 +3885,11 @@ pub async fn shutdown_signal() {
 #[cfg(test)]
 mod tests {
     use super::{
-        app_bootstrap_response, build_offline_tile_manifest, db, external_detail_from_value,
-        freshness, is_local_request, is_loopback_request, is_tunnel_proxy_request,
-        normalized_chapter_url, offline_json, parse_byte_range, query_token,
-        read_offline_tile_manifest, request_has_app_token, safe_dist_path, serve_catchall,
-        token_matches,
+        app_bootstrap_response, build_offline_tile_manifest, collect_allowed_pages, db,
+        external_detail_from_value, freshness, is_local_request, is_loopback_request,
+        is_tunnel_proxy_request, normalized_chapter_url, offline_json, parse_byte_range,
+        query_token, read_offline_tile_manifest, request_has_app_token, safe_dist_path,
+        serve_catchall, token_matches, util,
     };
     use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
     use serde_json::json;
@@ -4181,6 +4228,51 @@ mod tests {
         assert!(manifest.pages[1].tiles.len() >= 3);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn blocked_titles_do_not_leave_empty_catalog_pages() {
+        let rows: Vec<db::PustakaRow> = (0..5)
+            .map(|index| db::PustakaRow {
+                slug: format!("judul-{index}"),
+                title: format!("Judul {index}"),
+                cover: String::new(),
+                desc: String::new(),
+                genres: vec![if index == 0 {
+                    "Action".to_string()
+                } else {
+                    "Drama".to_string()
+                }],
+                chapters: Vec::new(),
+                metadata: std::collections::BTreeMap::new(),
+            })
+            .collect();
+        let filters = util::UserFilters {
+            age: 99,
+            blocked: vec!["action".to_string()],
+        };
+        let fetch = |chunk: i64, offset: i64| {
+            Ok(rows
+                .iter()
+                .skip(offset as usize)
+                .take(chunk as usize)
+                .cloned()
+                .collect())
+        };
+
+        let (first, has_more) =
+            collect_allowed_pages("", &filters, 2, 0, fetch).expect("halaman pertama");
+        assert_eq!(first.len(), 2);
+        assert_eq!(first[0]["slug"], "judul-1");
+        assert_eq!(first[1]["slug"], "judul-2");
+        assert!(has_more);
+
+        let (second, has_more) =
+            collect_allowed_pages("", &filters, 2, 2, fetch).expect("halaman kedua");
+        assert_eq!(second.len(), 2);
+        assert_eq!(second[0]["slug"], "judul-3");
+        assert_eq!(second[1]["slug"], "judul-4");
+        assert!(!has_more);
     }
 
     #[test]

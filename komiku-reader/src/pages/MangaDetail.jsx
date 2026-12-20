@@ -11,6 +11,7 @@ import { useSmartBack } from '../lib/navigation';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { mangaShareUrl, shareLink } from '../lib/shareLink';
 import { coverUrl } from '../lib/covers';
+import { isGenreHidden, normalizeGenreKey, readHiddenGenres } from '../lib/genreFilters';
 
 const chapterPath = (url) => {
   const parts = url.split('/').filter(Boolean);
@@ -240,8 +241,8 @@ export default function MangaDetail() {
         }
 
         if (data.genres && data.genres.length > 0) {
-          const inactiveList = JSON.parse(localStorage.getItem('hidden_genres') || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]');
-          const blocked = data.genres.find(g => inactiveList.includes(g.toLowerCase()));
+          const inactiveList = readHiddenGenres();
+          const blocked = data.genres.find(g => isGenreHidden(g, g, inactiveList));
           if (blocked) {
             setBlockedGenre(blocked);
             try {
@@ -410,10 +411,10 @@ export default function MangaDetail() {
         // sangat sedikit judul (mis. genre pertama cuma 4 dan genre kedua
         // kosong), jadi tab Mirip terlihat sepi.
         const sourceGenres = mangaGenres.slice(0, 4);
-        const wantedGenres = new Set(sourceGenres.map(g => g.toLowerCase()));
+        const wantedGenres = new Set(sourceGenres.map(normalizeGenreKey));
 
         const settled = await Promise.allSettled(sourceGenres.map(async (genre) => {
-          const genreSlug = genre.toLowerCase().replace(/\s+/g, '-');
+          const genreSlug = normalizeGenreKey(genre);
           const res = await fetch(`/api/pustaka?genre=genre/${encodeURIComponent(genreSlug)}`);
           const data = await res.json();
           if (data.error) throw new Error(data.error);
@@ -432,8 +433,8 @@ export default function MangaDetail() {
             existing.hits += 1;
 
             const itemGenres = Array.isArray(item.db_genres) && item.db_genres.length > 0
-              ? item.db_genres.map(g => String(g).toLowerCase())
-              : [genre.toLowerCase()];
+              ? item.db_genres.map(normalizeGenreKey)
+              : [normalizeGenreKey(genre)];
             const shared = itemGenres.filter(g => wantedGenres.has(g)).length;
             existing.shared = Math.max(existing.shared, shared);
 

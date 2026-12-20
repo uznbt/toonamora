@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronDown, Loader2, Search, X } from 'lucide-react';
 import MangaCard from '../components/MangaCard';
 import { coverUrl } from '../lib/covers';
+import { isGenreHidden, normalizeGenreKey, readHiddenGenres } from '../lib/genreFilters';
 import './Pustaka.css';
 
 const DEFAULT_SHELF = 'populer-update';
@@ -69,24 +70,7 @@ const prettySlug = (slug) => {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 };
 
-// Matches the same genre even when one link uses a full path like
-// `genre/fantasy` or `other/berwarna` and another uses the short slug.
-const genreMatchKey = (slug) => {
-  const tail = String(slug || '').split('/').filter(Boolean).pop() || '';
-  const key = tail.toLowerCase().replace(/-/g, ' ').trim();
-  return key === 'tamat' ? 'end' : key;
-};
-
-const readHiddenGenres = () => {
-  try {
-    const saved = JSON.parse(localStorage.getItem('hidden_genres') || '[]');
-    return Array.isArray(saved)
-      ? saved.map((item) => String(item).toLowerCase().trim()).filter(Boolean)
-      : [];
-  } catch {
-    return [];
-  }
-};
+const genreMatchKey = (slug) => normalizeGenreKey(slug);
 
 function CatalogSkeleton() {
   return (
@@ -122,10 +106,6 @@ export default function Pustaka() {
     }
     return list;
   }, [rawGenreParam]);
-  const genreParam = selectedGenres.join(',');
-  const activeKey = `${tipe}|${genreParam}`;
-  const activeGenreKeys = new Set(selectedGenres.map(genreMatchKey));
-
   const [apiGenres, setApiGenres] = useState([]);
   const [genreRevision, setGenreRevision] = useState(0);
   const [genreOpen, setGenreOpen] = useState(false);
@@ -144,20 +124,14 @@ export default function Pustaka() {
   useEffect(() => {
     const refresh = () => setGenreRevision((value) => value + 1);
     window.addEventListener('toonamora:genres-changed', refresh);
-    return () => window.removeEventListener('toonamora:genres-changed', refresh);
+    window.addEventListener('toonamora:settings', refresh);
+    return () => {
+      window.removeEventListener('toonamora:genres-changed', refresh);
+      window.removeEventListener('toonamora:settings', refresh);
+    };
   }, []);
 
-  const visibleGenres = useMemo(() => {
-    const hidden = readHiddenGenres();
-    const canonical = (value) => String(value || '')
-      .toLowerCase()
-      .replace(/-/g, ' ')
-      .trim();
-    const isHidden = (slug, label) => {
-      const keys = [canonical(slug), canonical(label)];
-      return hidden.some((blocked) => keys.includes(canonical(blocked)));
-    };
-
+  const allGenres = useMemo(() => {
     const coversBySlug = new Map();
     for (const item of apiGenres) {
       if (item?.slug && item?.cover) {
@@ -168,8 +142,8 @@ export default function Pustaka() {
     const merged = [];
     const seen = new Set();
     for (const item of PRIMARY_GENRES) {
-      if (isHidden(item.slug, item.label)) continue;
       const key = item.slug.toLowerCase();
+      if (seen.has(key)) continue;
       seen.add(key);
       merged.push({ ...item, cover: coversBySlug.get(key) || '' });
     }
@@ -181,10 +155,7 @@ export default function Pustaka() {
         label: item.name || prettySlug(item.slug),
         cover: item.cover || coversBySlug.get(String(item.slug).toLowerCase()) || '',
       }))
-      .filter((item) => {
-        const key = item.slug.toLowerCase();
-        return !seen.has(key) && !isHidden(item.slug, item.label);
-      })
+      .filter((item) => !seen.has(item.slug.toLowerCase()))
       .sort((a, b) => a.label.localeCompare(b.label, 'id'));
 
     for (const item of extras) {
@@ -194,15 +165,43 @@ export default function Pustaka() {
       merged.push(item);
     }
     return merged;
-  }, [apiGenres, genreRevision]);
+  }, [apiGenres]);
+
+  const hiddenGenres = readHiddenGenres();
+  const hiddenKey = hiddenGenres.map(genreMatchKey).filter(Boolean).sort().join('|');
+  const visibleGenres = useMemo(() => {
+    const hidden = hiddenKey ? hiddenKey.split('|') : [];
+    return allGenres.filter((item) => !isGenreHidden(item.slug, item.label, hidden));
+  }, [allGenres, hiddenKey]);
+
+  const genreByKey = useMemo(
+    () => new Map(allGenres.map((item) => [genreMatchKey(item.slug), item])),
+    [allGenres],
+  );
+  const genreLabelFor = (slug) => {
+    const match = genreByKey.get(genreMatchKey(slug));
+    return match?.label || prettySlug(slug);
+  };
+  const blockedSelectedGenres = selectedGenres.filter((slug) => (
+    isGenreHidden(slug, genreLabelFor(slug), hiddenGenres)
+  ));
+  const blockedSelectedKeys = new Set(blockedSelectedGenres.map(genreMatchKey));
+  const activeSelectedGenres = selectedGenres.filter((slug) => (
+    !blockedSelectedKeys.has(genreMatchKey(slug))
+  ));
+  const blockedOnly = selectedGenres.length > 0 && activeSelectedGenres.length === 0;
+  const blockedGenreNames = blockedSelectedGenres.map(genreLabelFor);
+  const genreParam = activeSelectedGenres.join(',');
+  const activeKey = `${tipe}|${genreParam}|${blockedOnly ? 'blocked' : 'open'}`;
+  const activeGenreKeys = new Set(activeSelectedGenres.map(genreMatchKey));
   const [genreQuery, setGenreQuery] = useState('');
   const [reloadToken, setReloadToken] = useState(0);
   const [catalog, setCatalog] = useState({
     key: activeKey,
     page: 1,
     items: [],
-    hasMore: true,
-    loading: true,
+    hasMore: !blockedOnly,
+    loading: !blockedOnly,
     loadingMore: false,
     error: '',
   });
@@ -214,15 +213,31 @@ export default function Pustaka() {
       key: activeKey,
       page: 1,
       items: [],
-      hasMore: true,
-      loading: true,
+      hasMore: !blockedOnly,
+      loading: !blockedOnly,
       loadingMore: false,
       error: '',
     });
-  }, [activeKey, catalog.key]);
+  }, [activeKey, blockedOnly, catalog.key]);
 
   useEffect(() => {
     if (catalog.key !== activeKey) return undefined;
+
+    if (blockedOnly) {
+      setCatalog((current) => (
+        current.key === activeKey
+          ? {
+              ...current,
+              items: [],
+              hasMore: false,
+              loading: false,
+              loadingMore: false,
+              error: '',
+            }
+          : current
+      ));
+      return undefined;
+    }
 
     const controller = new AbortController();
     let cancelled = false;
@@ -253,13 +268,14 @@ export default function Pustaka() {
       .then((data) => {
         if (cancelled) return;
         const list = Array.isArray(data?.results) ? data.results : [];
+        const hasMore = typeof data?.has_more === 'boolean' ? data.has_more : list.length > 0;
         setCatalog((current) => {
           if (current.key !== activeKey) return current;
           const items = current.page === 1 ? list : [...current.items, ...list];
           return {
             ...current,
             items,
-            hasMore: list.length > 0 && current.page < 40,
+            hasMore: hasMore && current.page < 40,
             loading: false,
             loadingMore: false,
             error: '',
@@ -284,7 +300,7 @@ export default function Pustaka() {
       cancelled = true;
       controller.abort();
     };
-  }, [activeKey, catalog.key, catalog.page, reloadToken, tipe, genreParam]);
+  }, [activeKey, blockedOnly, catalog.key, catalog.page, genreParam, reloadToken, tipe]);
 
   const applyFilters = (nextType, nextGenres) => {
     const params = new URLSearchParams();
@@ -333,21 +349,26 @@ export default function Pustaka() {
 
   const retry = () => setReloadToken((token) => token + 1);
 
-  const genreLabelFor = (slug) => {
-    const key = genreMatchKey(slug);
-    const match = visibleGenres.find((item) => genreMatchKey(item.slug) === key);
-    return match?.label || prettySlug(slug);
-  };
   const selectedGenreLabels = selectedGenres.map(genreLabelFor);
-  const genreName = selectedGenreLabels.join(' + ');
+  const activeGenreLabels = activeSelectedGenres.map(genreLabelFor);
+  const genreName = blockedOnly
+    ? 'Genre dinonaktifkan'
+    : activeGenreLabels.join(' + ');
   const normalizedGenreQuery = genreQuery.trim().toLowerCase();
+  const matchesGenreQuery = (item) => (
+    !normalizedGenreQuery
+    || item.label.toLowerCase().includes(normalizedGenreQuery)
+    || item.slug.toLowerCase().includes(normalizedGenreQuery)
+  );
   const listedGenres = visibleGenres
     .map((item, index) => ({ ...item, no: index + 1 }))
-    .filter((item) => (
-      !normalizedGenreQuery ||
-      item.label.toLowerCase().includes(normalizedGenreQuery) ||
-      item.slug.includes(normalizedGenreQuery)
-    ));
+    .filter(matchesGenreQuery);
+  const blockedQueryMatches = normalizedGenreQuery
+    ? allGenres.filter((item) => (
+        matchesGenreQuery(item)
+        && isGenreHidden(item.slug, item.label, hiddenGenres)
+      ))
+    : [];
   const loadedCount = catalog.items.length;
   const showFirstLoading = catalog.loading && loadedCount === 0;
 
@@ -470,7 +491,15 @@ export default function Pustaka() {
             })}
           </ul>
 
-          {listedGenres.length === 0 && (
+          {blockedQueryMatches.length > 0 && (
+            <p className="pustaka-genre-none pustaka-genre-blocked" role="status">
+              {blockedQueryMatches.map((item) => `“${item.label}”`).join(', ')}
+              {' '}dinonaktifkan di Pengaturan.{' '}
+              <Link to="/?mobile_view=settings&section=konten">Buka Pengaturan</Link>
+            </p>
+          )}
+
+          {listedGenres.length === 0 && blockedQueryMatches.length === 0 && (
             <p className="pustaka-genre-none" role="status">
               Tidak ada genre yang cocok dengan “{genreQuery.trim()}”.
             </p>
@@ -483,6 +512,37 @@ export default function Pustaka() {
           aria-busy={catalog.loading || catalog.loadingMore}
         >
           {showFirstLoading && <CatalogSkeleton />}
+
+          {blockedOnly && (
+            <div className="pustaka-state" role="status">
+              <p className="kicker">Filter Pengaturan</p>
+              <h3>
+                {blockedGenreNames.length === 1
+                  ? `Genre ${blockedGenreNames[0]} dinonaktifkan.`
+                  : 'Genre yang dipilih dinonaktifkan.'}
+              </h3>
+              <p>
+                Genre ini disembunyikan oleh filter di Pengaturan, jadi judulnya
+                tidak bisa ditampilkan di sini. Aktifkan lagi genrenya kalau ingin
+                menjelajah.
+              </p>
+              <Link to="/?mobile_view=settings&section=konten" className="btn-text">
+                Buka Pengaturan
+              </Link>
+            </div>
+          )}
+
+          {!blockedOnly && blockedGenreNames.length > 0 && (
+            <div className="pustaka-inline-notice" role="status">
+              <span>
+                {blockedGenreNames.join(', ')} dinonaktifkan di Pengaturan dan
+                tidak disertakan.
+              </span>
+              <Link to="/?mobile_view=settings&section=konten" className="pustaka-retry">
+                Atur filter
+              </Link>
+            </div>
+          )}
 
           {!showFirstLoading && loadedCount > 0 && (
             <div className="pustaka-grid">
@@ -503,10 +563,10 @@ export default function Pustaka() {
             </div>
           )}
 
-          {!catalog.loading && !catalog.error && loadedCount === 0 && (
+          {!blockedOnly && !catalog.loading && !catalog.error && loadedCount === 0 && (
             <div className="pustaka-empty" role="status">
               <p>
-                {selectedGenres.length > 1
+                {activeSelectedGenres.length > 1
                   ? 'Tidak ada judul yang punya semua genre yang dipilih.'
                   : 'Tidak ada judul'}
               </p>
