@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
+#[cfg(target_os = "linux")]
 use crate::install_channel;
 use crate::state::state;
 use crate::util;
@@ -91,45 +92,55 @@ fn app_version() -> String {
 /// version metadata.
 pub async fn check(abi: &str) -> Result<Value, (StatusCode, String)> {
     let release = cached_release().await?;
-    let mut value = payload(&release, abi, &app_version());
+    let value = payload(&release, abi, &app_version());
 
-    if let Some(info) = install_channel::info() {
-        let assets = release
-            .get("assets")
-            .and_then(Value::as_array)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        let mut install = install_channel::to_json(info);
-        let mut install_asset = None;
+    #[cfg(target_os = "linux")]
+    let value = attach_install_info(value, &release);
 
-        if let Some(suffix) = info.asset_suffix() {
-            if let Some(asset) = pick_install_asset(assets, suffix) {
-                let name = asset_raw_name(asset);
-                if let Some(command) = info.command_for(name) {
-                    let existing = install
-                        .get("command")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string();
-                    if existing.is_empty() {
-                        install["command"] = json!(command);
-                    } else if existing != command {
-                        install["file_command"] = json!(command);
-                    }
+    Ok(value)
+}
+
+/// Linux builds report how the app was installed and offer the matching
+/// release package. Other platforms never compile the package-manager helpers.
+#[cfg(target_os = "linux")]
+fn attach_install_info(mut value: Value, release: &Value) -> Value {
+    let Some(info) = install_channel::info() else {
+        return value;
+    };
+    let assets = release
+        .get("assets")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let mut install = install_channel::to_json(info);
+    let mut install_asset = None;
+
+    if let Some(suffix) = info.asset_suffix() {
+        if let Some(asset) = pick_install_asset(assets, suffix) {
+            let name = asset_raw_name(asset);
+            if let Some(command) = info.command_for(name) {
+                let existing = install
+                    .get("command")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                if existing.is_empty() {
+                    install["command"] = json!(command);
+                } else if existing != command {
+                    install["file_command"] = json!(command);
                 }
-                install_asset = Some(asset_json(asset));
             }
-        }
-
-        if let Some(object) = value.as_object_mut() {
-            if let Some(asset) = install_asset {
-                object.insert("install_asset".to_string(), asset);
-            }
-            object.insert("install".to_string(), install);
+            install_asset = Some(asset_json(asset));
         }
     }
 
-    Ok(value)
+    if let Some(object) = value.as_object_mut() {
+        if let Some(asset) = install_asset {
+            object.insert("install_asset".to_string(), asset);
+        }
+        object.insert("install".to_string(), install);
+    }
+    value
 }
 
 async fn cached_release() -> Result<Value, (StatusCode, String)> {
@@ -246,10 +257,12 @@ fn asset_name(asset: &Value) -> String {
 
 /// Desktop packages are also large. The floor keeps checksums and placeholder
 /// uploads from becoming an install link.
+#[cfg(target_os = "linux")]
 const MIN_PACKAGE_BYTES: u64 = 1_000_000;
 
 /// Pick the release asset that matches the detected install channel, e.g.
 /// `.deb` for a Debian package or `portable.tar.gz` for an extracted build.
+#[cfg(target_os = "linux")]
 fn pick_install_asset<'a>(assets: &'a [Value], suffix: &str) -> Option<&'a Value> {
     let suffix = suffix.to_ascii_lowercase();
     assets.iter().find(|asset| {
@@ -900,6 +913,7 @@ mod tests {
         assert!(pick_apk(list, "arm64-v8a").is_none());
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn picks_linux_asset_for_each_channel() {
         let assets = [
@@ -944,6 +958,7 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn ignores_checksums_and_tiny_desktop_packages() {
         let release = json!({

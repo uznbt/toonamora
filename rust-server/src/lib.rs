@@ -7,6 +7,7 @@ pub mod external;
 pub mod filters;
 pub mod freshness;
 pub mod image_cache;
+#[cfg(target_os = "linux")]
 pub mod install_channel;
 pub mod komiku;
 pub mod models;

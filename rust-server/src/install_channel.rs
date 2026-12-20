@@ -5,8 +5,6 @@
 //! The shell then downloads the matching GitHub asset or points at the package
 //! manager/AUR helper that installed it.
 
-#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
-
 use std::env;
 use std::path::Path;
 use std::process::Command;
@@ -96,7 +94,6 @@ pub fn to_json(info: &InstallInfo) -> Value {
     })
 }
 
-#[cfg(target_os = "linux")]
 fn detect() -> Option<InstallInfo> {
     if Path::new("/.flatpak-info").exists() {
         let id = non_empty_env("FLATPAK_ID").unwrap_or_else(|| "com.toonamora.reader".to_string());
@@ -209,11 +206,6 @@ fn detect() -> Option<InstallInfo> {
     }
 
     Some(portable())
-}
-
-#[cfg(not(target_os = "linux"))]
-fn detect() -> Option<InstallInfo> {
-    None
 }
 
 fn portable() -> InstallInfo {
