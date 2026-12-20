@@ -334,8 +334,7 @@
     max-height: 55vh;
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-color: var(--ui-line) transparent;
-    scrollbar-width: thin;
+    scrollbar-width: none;
     column-gap: 0.55rem;
     row-gap: 0.55rem;
     padding: 0.45rem 0 0.55rem;
@@ -449,8 +448,7 @@
     padding-bottom: 0;
     overflow-y: auto;
     border-bottom: 0;
-    scrollbar-color: var(--ui-line) transparent;
-    scrollbar-width: thin;
+    scrollbar-width: none;
   }
 
   .pustaka-index-toggle { display: none; }
