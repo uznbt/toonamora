@@ -139,6 +139,7 @@ function ReaderTile({ src, alt, width, height, eager = false, onLoad, onError, o
         <img
           src={src}
           alt={alt}
+          draggable={false}
           loading="eager"
           decoding="sync"
           referrerPolicy="no-referrer"
@@ -231,6 +232,7 @@ function ReaderPage({ src, index, size, tiles, eager = false, onSize, checkPromo
             className={checked ? undefined : 'is-hidden'}
             src={retrySrc}
             alt={alt}
+            draggable={false}
             loading="eager"
             decoding="sync"
             referrerPolicy="no-referrer"
@@ -565,6 +567,7 @@ export default function Reader() {
     zoomRef.current = clamped;
     stage.style.zoom = clamped === 1 ? '' : String(clamped);
     stage.style.width = clamped === 1 ? '' : `${clamped * 100}%`;
+    stage.classList.toggle('is-zoomed', clamped > 1.005);
     document.documentElement.classList.toggle('reader-zoomed', clamped > 1.005);
 
     const nextRect = stage.getBoundingClientRect();
@@ -610,15 +613,102 @@ export default function Reader() {
       }
     };
 
+    // Ctrl+wheel (termasuk pinch touchpad di browser/WebView) sengaja
+    // ditangani reader supaya zoom tidak mengubah ukuran bar tetap dan
+    // tetap berlabuh di posisi kursor.
+    const onWheelZoom = (event) => {
+      if (!event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      const delta = event.deltaMode === 1
+        ? event.deltaY * 16
+        : event.deltaMode === 2
+          ? event.deltaY * window.innerHeight
+          : event.deltaY;
+      if (!delta) return;
+      applyReaderZoom(
+        zoomRef.current * Math.exp(-delta * 0.0015),
+        event.clientX,
+        event.clientY,
+      );
+      setIsAutoScrolling(false);
+    };
+
+    // Di PC yang sudah di-zoom, geser halaman dengan drag mouse. Tanpa ini
+    // wheel hanya bisa ke atas/bawah dan konten yang melebar ke samping
+    // praktis tidak bisa dijangkau tanpa scrollbar di dasar chapter.
+    let pan = null;
+    const canPan = (event) => (
+      event.pointerType !== 'touch'
+      && event.button === 0
+      && zoomRef.current > 1.005
+    );
+    const isInteractive = (target) => (
+      target instanceof Element && Boolean(target.closest('button, a, input, textarea, select'))
+    );
+
+    const onPointerDown = (event) => {
+      if (!canPan(event) || isInteractive(event.target)) return;
+      pan = {
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        scrollX: window.scrollX,
+        scrollY: window.scrollY,
+      };
+      stage.classList.add('is-panning');
+      try {
+        stage.setPointerCapture(event.pointerId);
+      } catch (error) {
+        // Pointer capture can be unavailable on older WebViews; window
+        // listeners below keep the drag working.
+      }
+      setIsAutoScrolling(false);
+      event.preventDefault();
+    };
+
+    const onPointerMove = (event) => {
+      if (!pan || event.pointerId !== pan.pointerId) return;
+      const dx = event.clientX - pan.x;
+      const dy = event.clientY - pan.y;
+      window.scrollTo(
+        Math.max(0, pan.scrollX - dx),
+        Math.max(0, pan.scrollY - dy),
+      );
+    };
+
+    const endPan = (event) => {
+      if (!pan || event.pointerId !== pan.pointerId) return;
+      if (stage.hasPointerCapture?.(event.pointerId)) {
+        try {
+          stage.releasePointerCapture(event.pointerId);
+        } catch (error) {
+          // Already released.
+        }
+      }
+      pan = null;
+      stage.classList.remove('is-panning');
+    };
+
     stage.addEventListener('touchstart', onTouchStart, { passive: false });
     stage.addEventListener('touchmove', onTouchMove, { passive: false });
     stage.addEventListener('touchend', onTouchEnd, { passive: true });
     stage.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    stage.addEventListener('wheel', onWheelZoom, { passive: false });
+    stage.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', endPan);
+    window.addEventListener('pointercancel', endPan);
     return () => {
       stage.removeEventListener('touchstart', onTouchStart);
       stage.removeEventListener('touchmove', onTouchMove);
       stage.removeEventListener('touchend', onTouchEnd);
       stage.removeEventListener('touchcancel', onTouchEnd);
+      stage.removeEventListener('wheel', onWheelZoom);
+      stage.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', endPan);
+      window.removeEventListener('pointercancel', endPan);
+      stage.classList.remove('is-panning');
     };
   }, [applyReaderZoom, loading, loadedChapters.length]);
 
@@ -633,6 +723,7 @@ export default function Reader() {
     if (stageRef.current) {
       stageRef.current.style.zoom = '';
       stageRef.current.style.width = '';
+      stageRef.current.classList.remove('is-zoomed', 'is-panning');
     }
     window.scrollTo(0, window.scrollY);
   }, []);
@@ -822,6 +913,13 @@ export default function Reader() {
     gateCommittingRef.current = false;
     setGatePercent(0);
     setGateOpen(false);
+    zoomRef.current = 1;
+    document.documentElement.classList.remove('reader-zoomed');
+    if (stageRef.current) {
+      stageRef.current.style.zoom = '';
+      stageRef.current.style.width = '';
+      stageRef.current.classList.remove('is-zoomed', 'is-panning');
+    }
   }, [chapterUrl]);
 
   useEffect(() => {

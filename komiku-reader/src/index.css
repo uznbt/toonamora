@@ -3775,6 +3775,16 @@ html.reader-zoomed body {
 
 html.reader-zoomed .reader-stage {
   touch-action: pan-x pan-y;
+  cursor: grab;
+  user-select: none;
+}
+
+html.reader-zoomed .reader-stage.is-panning {
+  cursor: grabbing;
+}
+
+.reader-stage img {
+  -webkit-user-drag: none;
 }
 
 
