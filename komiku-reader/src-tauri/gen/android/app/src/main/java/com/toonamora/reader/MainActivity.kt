@@ -44,7 +44,7 @@ import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
 open class MainActivity : TauriActivity() {
-  private var chromeColor = "#0f0d0a"
+  private var chromeColor = "#0d0d0f"
   private var immersive = false
   private var barPadding = intArrayOf(0, 0, 0, 0)
   private var webView: WebView? = null

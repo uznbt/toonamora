@@ -1,63 +1,65 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
     <style name="Theme.toonamora_desktop" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <!-- Customize your theme here. -->
+        <item name="android:windowBackground">@color/splash_background</item>
     </style>
 
     <!-- Native Android 12+ splash screen, backported to older versions by
          core-splashscreen. Each celebration entry has its own splash theme so
-         the system mask shows the rounded foreground artwork over the artwork's
-         solid background colour. No branding image or extra spinner. -->
+         the system mask shows the rounded foreground artwork. The window
+         background matches the app shell so the exit transition never flashes
+         a separate colour at the top of the screen. No branding image or
+         extra spinner. -->
     <style name="Theme.toonamora_Starting" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/splash_background_default</item>
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
         <item name="windowSplashScreenAnimationDuration">1000</item>
         <item name="postSplashScreenTheme">@style/Theme.toonamora_desktop</item>
     </style>
     <style name="Theme.toonamora_Starting_Natal" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/splash_background_natal</item>
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_natal_foreground</item>
         <item name="windowSplashScreenAnimationDuration">1000</item>
         <item name="postSplashScreenTheme">@style/Theme.toonamora_desktop</item>
     </style>
     <style name="Theme.toonamora_Starting_TahunBaru" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/splash_background_tahun_baru</item>
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_tahun_baru_foreground</item>
         <item name="windowSplashScreenAnimationDuration">1000</item>
         <item name="postSplashScreenTheme">@style/Theme.toonamora_desktop</item>
     </style>
     <style name="Theme.toonamora_Starting_Valentine" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/splash_background_valentine</item>
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_valentine_foreground</item>
         <item name="windowSplashScreenAnimationDuration">1000</item>
         <item name="postSplashScreenTheme">@style/Theme.toonamora_desktop</item>
     </style>
     <style name="Theme.toonamora_Starting_Imlek" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/splash_background_imlek</item>
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_imlek_foreground</item>
         <item name="windowSplashScreenAnimationDuration">1000</item>
         <item name="postSplashScreenTheme">@style/Theme.toonamora_desktop</item>
     </style>
     <style name="Theme.toonamora_Starting_Ramadan" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/splash_background_ramadan</item>
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_ramadan_foreground</item>
         <item name="windowSplashScreenAnimationDuration">1000</item>
         <item name="postSplashScreenTheme">@style/Theme.toonamora_desktop</item>
     </style>
     <style name="Theme.toonamora_Starting_IdulFitri" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/splash_background_idul_fitri</item>
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_idul_fitri_foreground</item>
         <item name="windowSplashScreenAnimationDuration">1000</item>
         <item name="postSplashScreenTheme">@style/Theme.toonamora_desktop</item>
     </style>
     <style name="Theme.toonamora_Starting_HutRi" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/splash_background_hut_ri</item>
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_hut_ri_foreground</item>
         <item name="windowSplashScreenAnimationDuration">1000</item>
         <item name="postSplashScreenTheme">@style/Theme.toonamora_desktop</item>
     </style>
     <style name="Theme.toonamora_Starting_Halloween" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/splash_background_halloween</item>
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_halloween_foreground</item>
         <item name="windowSplashScreenAnimationDuration">1000</item>
         <item name="postSplashScreenTheme">@style/Theme.toonamora_desktop</item>

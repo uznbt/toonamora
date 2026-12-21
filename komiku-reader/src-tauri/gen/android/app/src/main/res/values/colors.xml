@@ -8,15 +8,8 @@
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
 
-    <!-- Solid splash backgrounds sampled from each celebration artwork so the
-         foreground icon sits on the same colour family as the launcher tile. -->
-    <color name="splash_background_default">#012D98</color>
-    <color name="splash_background_natal">#0135A9</color>
-    <color name="splash_background_tahun_baru">#0135AE</color>
-    <color name="splash_background_valentine">#012BAF</color>
-    <color name="splash_background_imlek">#012CAB</color>
-    <color name="splash_background_ramadan">#0731A4</color>
-    <color name="splash_background_idul_fitri">#0138B9</color>
-    <color name="splash_background_hut_ri">#0129AD</color>
-    <color name="splash_background_halloween">#072AA9</color>
+    <!-- Shared by the splash window and the app shell. Keeping the splash
+         background identical to the dark UI prevents the slide-up reveal from
+         flashing a different colour across the top edge. -->
+    <color name="splash_background">#0D0D0F</color>
 </resources>
