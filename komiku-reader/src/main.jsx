@@ -193,7 +193,40 @@ window.__toonamoraTakeDeepLink = () => {
 // KatalogGate memanggil `ToonAmoraNative.ready()` setelah pengecekan katalog
 // pertama selesai, jadi splash native tidak menutupi layar gate yang salah.
 
+// Server menyisipkan versi UI aktif ke index.html. Kalau pembaruan UI selesai
+// diunduh di latar belakang setelah halaman ini dimuat, muat ulang sekali agar
+// tampilan baru langsung terpakai.
+function watchUiVersion() {
+  const meta = document.querySelector('meta[name="toonamora-ui-version"]');
+  if (!meta) return;
+  const loaded = Number(meta.getAttribute('content') || 0);
+  if (!Number.isFinite(loaded)) return;
+  let reloading = false;
+  const check = async () => {
+    if (reloading || document.visibilityState === 'hidden') return;
+    try {
+      const response = await fetch('/api/ui/status', { cache: 'no-store' });
+      if (!response.ok) return;
+      const data = await response.json();
+      const active = Number(data?.version || 0);
+      if (!Number.isFinite(active) || active <= loaded) return;
+      const key = 'toonamora_ui_reloaded_version';
+      if (sessionStorage.getItem(key) === String(active)) return;
+      sessionStorage.setItem(key, String(active));
+      reloading = true;
+      window.location.reload();
+    } catch (e) {}
+  };
+  for (const delay of [3000, 8000, 20000, 45000]) {
+    window.setTimeout(check, delay);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') check();
+  });
+}
+
 startCelebrationThemeSync();
+watchUiVersion();
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

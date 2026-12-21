@@ -20,6 +20,31 @@ Frontend di-embed ke binary lewat fitur `custom-protocol`. Shell juga tetap
 membaca folder `dist` di samping executable atau resource bundle, sehingga
 build portabel Windows bisa diperbarui tanpa kompilasi ulang.
 
+## UI terpisah dari APK
+
+Frontend hasil build Vite tetap di-embed ke binary sebagai cadangan pertama
+kali/offline, tetapi tidak perlu ikut membangun ulang APK untuk perubahan
+tampilan. Core mengambil `ui-manifest.json` dari rilis GitHub `ui-data` saat
+startup dan berkala, memeriksa `min_app_version` terhadap versi aplikasi,
+memverifikasi ukuran + SHA-256 `ui.zip`, lalu mengekstraknya ke
+`<data app>/ui/<versi>/`. UI aktif disajikan dari origin loopback yang sama
+(`http://127.0.0.1:47821`), jadi token app-only, localStorage, API, mode
+offline, dan `window.ToonAmoraNative` tetap bekerja seperti biasa. Jika unduhan
+gagal atau belum ada rilis UI, aplikasi memakai UI ter-embed.
+
+Rilis UI dibuat lewat workflow manual `.github/workflows/ui-release.yml`
+(`Build UI`). Workflow itu hanya menjalankan build Vite lalu mengunggah
+`ui.zip` + `ui-manifest.json` ke rilis `ui-data`; tidak membangun Gradle,
+Rust, atau APK. `min_app_version` default diambil dari versi
+`komiku-reader/package.json`, jadi naikkan versi aplikasi lebih dulu bila UI
+baru membutuhkan API/jembatan native baru.
+
+Di Android, core tetap hidup setelah task di-swipe. Pemeriksaan berkala
+memasang UI baru di latar belakang, dan WebView yang dibuat ulang saat
+aplikasi dibuka kembali langsung memuat versi aktif. Halaman yang masih
+terbuka memeriksa `/api/ui/status` saat kembali terlihat lalu memuat ulang
+sekali bila versi aktif lebih baru.
+
 ## Katalog
 
 Paket desktop dan Android tidak lagi membawa `play.db.omz` di dalam binary.
@@ -99,9 +124,9 @@ pilih **Open** untuk melewati Gatekeeper.
 | macOS | `~/Library/Application Support/com.toonamora.reader/` |
 
 Isinya: `play.db` atau container `play.db.omz` (beserta penanda
-`.installed`), `cache/` (termasuk `cache/catalog/` untuk sisa unduhan), dan
-`.env` opsional. Pada instalasi baru, container katalog diunduh dari rilis
-`catalog-data` saat pertama jalan.
+`.installed`), `cache/` (termasuk `cache/catalog/` untuk sisa unduhan), `ui/`
+(versi UI hasil unduhan + `active.json`), dan `.env` opsional. Pada instalasi
+baru, container katalog diunduh dari rilis `catalog-data` saat pertama jalan.
 
 ## Kunci tunnel di desktop
 

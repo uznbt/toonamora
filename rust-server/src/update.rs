@@ -80,11 +80,12 @@ pub fn set_app_version(version: impl Into<String>) {
     }
 }
 
-fn app_version() -> String {
-    APP_VERSION
-        .get()
-        .cloned()
-        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string())
+pub(crate) fn explicit_app_version() -> Option<String> {
+    APP_VERSION.get().cloned()
+}
+
+pub(crate) fn app_version() -> String {
+    explicit_app_version().unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string())
 }
 
 /// Latest release for the running build. `abi` is the Android ABI reported by

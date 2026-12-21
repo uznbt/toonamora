@@ -56,6 +56,8 @@ Semua path data bisa diatur lewat `CoreConfig` atau environment:
 | Frontend ter-embed | `assets` | — |
 | URL manifest katalog | — | `TOONAMORA_CATALOG_MANIFEST_URL` (khusus pengujian) |
 | Berkas katalog seed-only | — | `TOONAMORA_CATALOG_FILE` (dipakai `TOONAMORA_SEED_ONLY`) |
+| URL manifest UI | — | `TOONAMORA_UI_MANIFEST_URL` (khusus pengujian) |
+| Auto-update UI | — | `TOONAMORA_UI_AUTO_UPDATE=0` untuk mematikan |
 
 Nama `MANGATERMUX_*` juga diterima sebagai alias, tetapi nama resmi aplikasi
 tetap **ToonAmora**.
@@ -70,6 +72,7 @@ berikan path absolut dari shell.
   play.db                 # database utama
   cache/                  # cache metadata internal
   downloads/              # chapter offline (opsional)
+  ui/                     # UI hasil unduhan (versi + active.json)
 ```
 
 ## Menjalankan shell web
@@ -99,18 +102,41 @@ Environment yang didukung:
 - `TOONAMORA_CATALOG_MANIFEST_URL` — URL manifest katalog untuk pengujian lokal.
   Default produksi mengarah ke rilis GitHub `catalog-data`; override ini
   menerima URL HTTP(S) lokal dan aset relatif di sebelah manifest.
+- `TOONAMORA_UI_MANIFEST_URL` — URL manifest UI untuk pengujian lokal. Default
+  produksi mengarah ke rilis GitHub `ui-data`.
+- `TOONAMORA_UI_AUTO_UPDATE=0` — matikan pemeriksaan UI otomatis (misalnya saat
+  pengembangan frontend lokal). Build debug juga tidak memeriksa UI otomatis
+  kecuali `TOONAMORA_UI_MANIFEST_URL` diisi.
 
 Untuk desktop, shell memakai `127.0.0.1` dan port tetap `47821` supaya origin
 WebView (localStorage bookmark, riwayat, tema) bertahan antar peluncuran. Port
 acak hanya dipakai bila `47821` sedang terpakai.
+
+## Pembaruan UI terpisah
+
+Frontend dapat diperbarui tanpa membangun ulang APK atau binary desktop.
+Rilis GitHub `ui-data` berisi `ui.zip` dan `ui-manifest.json` (skema 1):
+`version` (angka naik), `file`, `size`, `sha256`, `min_app_version`, dan
+`commit`. Saat startup dan tiap 6 jam, core mengambil manifest, menolak versi
+yang tidak kompatibel dengan versi aplikasi, mengunduh zip dengan retry/resume,
+memeriksa ukuran + SHA-256, mengekstraknya dengan aman ke
+`<base_dir>/ui/<version>/`, lalu menulis `active.json` secara atomik. Versi
+aktif disajikan lebih dulu; bila belum ada atau rusak, core kembali ke
+`dist_dir` lalu aset ter-embed. UI tetap berasal dari origin loopback yang
+sama sehingga token app-only, localStorage, API same-origin, mode offline, dan
+jembatan native tidak berubah.
+
+`/api/ui/status` melaporkan versi aktif dan progres pemeriksaan. Halaman
+`index.html` yang disajikan menyisipkan meta `toonamora-ui-version`; frontend
+memakainya untuk memuat ulang sekali setelah pembaruan selesai terpasang.
 
 ## Frontend ter-embed
 
 Di Android dan build desktop terpaket, `dist` berada di dalam binary aplikasi
 dan tidak bisa dibaca lewat `tokio::fs`. Shell Tauri mengisi
 `CoreConfig::assets` dengan resolver dari `tauri::AssetResolver`; handler
-statis mencoba disk lebih dulu, lalu resolver. Standalone server tidak mengisi
-field itu dan tetap membaca `dist_dir`.
+statis mencoba UI aktif di folder data, lalu disk `dist_dir`, lalu resolver.
+Standalone server tidak mengisi field `assets` dan tetap membaca `dist_dir`.
 
 Build desktop wajib mengaktifkan fitur `custom-protocol` supaya `dist` ikut
 ter-embed:

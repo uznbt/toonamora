@@ -15,6 +15,7 @@ pub mod pdf;
 pub mod promo;
 pub mod root_guard;
 pub mod state;
+pub mod ui_sync;
 pub mod update;
 pub mod util;
 
@@ -2132,6 +2133,9 @@ const SHARE_IMAGE_WIDTH: u32 = 1200;
 const SHARE_IMAGE_HEIGHT: u32 = 630;
 
 fn read_dist_asset(path: &str) -> Option<Vec<u8>> {
+    if let Some(bytes) = ui_sync::read_active_asset(path) {
+        return Some(bytes);
+    }
     let file = util::dist_dir().join(path.trim_start_matches('/'));
     std::fs::read(file)
         .ok()
@@ -3125,6 +3129,10 @@ async fn api_catalog_status() -> Response {
     ok(catalog::status_json())
 }
 
+async fn api_ui_status() -> Response {
+    ok(ui_sync::status_json())
+}
+
 async fn api_catalog_download() -> Response {
     if !catalog::is_ready() {
         catalog::ensure_download_started();
@@ -3136,7 +3144,9 @@ async fn api_catalog_download() -> Response {
 /// one-time catalog download has been installed and the database is open.
 async fn catalog_gate(request: Request, next: Next) -> Response {
     let path = request.uri().path();
-    let allowed = path == "/api/catalog/status" || path == "/api/catalog/download";
+    let allowed = path == "/api/catalog/status"
+        || path == "/api/catalog/download"
+        || path == "/api/ui/status";
     if !allowed
         && request.method() != Method::OPTIONS
         && path.starts_with("/api/")
@@ -3449,22 +3459,41 @@ fn index_response(bytes: Vec<u8>) -> Response {
     response
 }
 
-async fn index_bytes() -> Option<Vec<u8>> {
+async fn index_bytes() -> Option<(Vec<u8>, u64)> {
+    if let Some((version, bytes)) = ui_sync::active_index() {
+        return Some((bytes, version));
+    }
     let path = util::dist_dir().join("index.html");
     match tokio::fs::read(path).await {
-        Ok(bytes) => Some(bytes),
-        Err(_) => util::embedded_asset("index.html"),
+        Ok(bytes) => Some((bytes, 0)),
+        Err(_) => util::embedded_asset("index.html").map(|bytes| (bytes, 0)),
     }
+}
+
+fn inject_ui_version_meta(html: &str, version: u64) -> String {
+    let Some(position) = html.find("</head>") else {
+        return html.to_string();
+    };
+    let mut output = html.to_string();
+    output.insert_str(
+        position,
+        &format!("\n    <meta name=\"toonamora-ui-version\" content=\"{version}\" />\n"),
+    );
+    output
 }
 
 async fn serve_index_with_meta(meta: Option<ShareMeta>) -> Response {
     match index_bytes().await {
-        Some(bytes) => match meta {
-            Some(meta) => match std::str::from_utf8(&bytes) {
-                Ok(html) => index_response(inject_share_meta(html, &meta).into_bytes()),
-                Err(_) => index_response(bytes),
-            },
-            None => index_response(bytes),
+        Some((bytes, ui_version)) => match std::str::from_utf8(&bytes) {
+            Ok(html) => {
+                let html = match meta {
+                    Some(meta) => inject_share_meta(html, &meta),
+                    None => html.to_string(),
+                };
+                let html = inject_ui_version_meta(&html, ui_version);
+                index_response(html.into_bytes())
+            }
+            Err(_) => index_response(bytes),
         },
         None => error(StatusCode::NOT_FOUND, "Frontend build not found"),
     }
@@ -3544,6 +3573,9 @@ async fn serve_catchall(uri: axum::http::Uri) -> Response {
     let Some(relative) = safe_dist_path(&path) else {
         return error(StatusCode::NOT_FOUND, "Not found");
     };
+    if let Some(bytes) = ui_sync::read_active_asset(&path) {
+        return static_asset_response(&path, bytes);
+    }
     let dist = util::dist_dir();
     let candidate = dist.join(&relative);
     if candidate.is_file() {
@@ -3762,6 +3794,7 @@ pub fn init(config: CoreConfig) -> Result<(), String> {
         .map_err(|err| format!("gagal membuat folder cache: {err}"))?;
     std::fs::create_dir_all(base.join("cache").join("images"))
         .map_err(|err| format!("gagal membuat folder cache gambar: {err}"))?;
+    ui_sync::init();
 
     let db_path = util::db_path();
     if let Some(parent) = db_path.parent() {
@@ -3831,6 +3864,7 @@ pub fn start_background_tasks() {
     } else {
         catalog::ensure_download_started();
     }
+    ui_sync::start_background_updates();
 }
 
 async fn local_only(
@@ -3904,6 +3938,7 @@ pub fn router() -> Router {
         .route("/api/apk", get(api_apk))
         .route("/api/catalog/status", get(api_catalog_status))
         .route("/api/catalog/download", post(api_catalog_download))
+        .route("/api/ui/status", get(api_ui_status))
         .route("/api/update", get(api_update))
         .route("/api/update/apk", get(api_update_apk))
         .route("/api/update/prepare", post(api_update_prepare))

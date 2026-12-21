@@ -1,0 +1,141 @@
+name: Build UI
+
+# Rilis UI ToonAmora terpisah dari APK/desktop. Workflow ini hanya membangun
+# frontend Vite lalu mempublikasikan ui.zip + ui-manifest.json ke rilis
+# `ui-data`. APK, Gradle, dan Rust native tidak dibangun ulang di sini.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Nomor versi UI, kosong = timestamp Unix saat ini"
+        required: false
+        default: ""
+      min_app_version:
+        description: "Versi aplikasi minimum, contoh 1.0.88 (kosong = versi package.json)"
+        required: false
+        default: ""
+      publish:
+        description: "Publikasikan ke rilis ui-data"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: toonamora-ui-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Bangun dan publikasikan UI
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          lfs: false
+
+      - name: Siapkan Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: komiku-reader/package-lock.json
+
+      - name: Instal dependensi frontend
+        working-directory: komiku-reader
+        run: npm ci --no-audit --no-fund
+
+      - name: Build frontend
+        working-directory: komiku-reader
+        run: npm run build
+
+      - name: Kemas UI dan manifest
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_MIN_APP_VERSION: ${{ inputs.min_app_version }}
+        run: |
+          set -euo pipefail
+          test -s komiku-reader/dist/index.html
+          VERSION="${INPUT_VERSION:-$(date +%s)}"
+          MIN_APP_VERSION="${INPUT_MIN_APP_VERSION:-$(node -p "require('./komiku-reader/package.json').version")}"
+          rm -f ui.zip ui-manifest.json
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          root = Path('komiku-reader/dist')
+          with ZipFile('ui.zip', 'w', ZIP_DEFLATED, compresslevel=9) as archive:
+              for path in sorted(root.rglob('*')):
+                  if path.is_file():
+                      archive.write(path, path.relative_to(root).as_posix())
+          PY
+          test -s ui.zip
+          node .github/scripts/build-ui-manifest.mjs \
+            --file ui.zip \
+            --version "$VERSION" \
+            --min-app-version "$MIN_APP_VERSION" \
+            --commit "$GITHUB_SHA" \
+            --out ui-manifest.json
+          test -s ui-manifest.json
+          cat ui-manifest.json
+          ls -lh ui.zip ui-manifest.json
+
+      - name: Unggah ke rilis ui-data
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ui-data
+        run: |
+          set -euo pipefail
+          ASSETS=(ui.zip ui-manifest.json)
+          cat > ui-notes.md <<EOF
+          UI ToonAmora
+
+          Bundel tampilan frontend (ui.zip) dan ui-manifest.json berisi versi,
+          ukuran, SHA-256, commit, serta versi aplikasi minimum. Aplikasi
+          mengunduh dan memasang pembaruan ini secara otomatis tanpa membangun
+          ulang APK atau binary desktop.
+
+          Versi UI: $(jq -r .version ui-manifest.json)
+          Aplikasi minimum: $(jq -r .min_app_version ui-manifest.json)
+          Commit: $(jq -r .commit ui-manifest.json)
+          EOF
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --repo "$REPO" --clobber
+            gh release edit "$TAG" --repo "$REPO" --title "UI ToonAmora" \
+              --notes-file ui-notes.md --latest=false
+          else
+            gh release create "$TAG" "${ASSETS[@]}" --repo "$REPO" \
+              --title "UI ToonAmora" --notes-file ui-notes.md --latest=false
+          fi
+          # `gh release upload` can return success while an asset is still
+          # missing. Verify every name and, when GitHub exposes it, the digest.
+          for asset in "${ASSETS[@]}"; do
+            name="$(basename "$asset")"
+            expected="$(sha256sum "$asset" | cut -d' ' -f1)"
+            found=""
+            remote_digest=""
+            for attempt in 1 2 3 4 5; do
+              release_json="$(gh api "repos/$REPO/releases/tags/$TAG")"
+              found="$(jq -r --arg name "$name" \
+                '.assets[] | select(.name == $name) | .name' <<<"$release_json")"
+              if [ -n "$found" ]; then
+                remote_digest="$(jq -r --arg name "$name" \
+                  '.assets[] | select(.name == $name) | (.digest // "")' <<<"$release_json" \
+                  | sed 's/^sha256://')"
+                break
+              fi
+              sleep 2
+            done
+            test -n "$found" || { echo "::error::Aset $name tidak ditemukan di rilis $TAG."; exit 1; }
+            if [ -n "$remote_digest" ] && [ "$remote_digest" != "$expected" ]; then
+              echo "::error::SHA-256 aset $name tidak cocok."
+              exit 1
+            fi
+          done
+          gh release view "$TAG" --repo "$REPO" --json tagName,isDraft,isPrerelease,url --jq '.'

@@ -46,6 +46,7 @@
 | 🖼️ | **Proxy gambar** | Cover dan halaman dimuat lewat backend sendiri agar tidak kena hotlink. |
 | ⚡ | **Backend Rust** | Server lokal ringan, cepat, dan tidak butuh server terpisah. |
 | 🔄 | **Pembaruan terverifikasi** | Unduhan APK bisa dilanjutkan, dicek SHA-256, lalu dipasang dari cache lokal. |
+| 🎨 | **UI terpisah dari APK** | Perubahan tampilan dirilis lewat `ui-data` (zip + SHA-256) dan dipasang otomatis tanpa membangun ulang APK. |
 | 🌐 | **Mirror opsional** | Bagikan rak bacaan lewat Cloudflare Tunnel langsung dari HP atau desktop. |
 | 🔋 | **Tetap hidup** | Foreground service menjaga aplikasi Android tetap berjalan setelah keluar atau di-swipe dari Recent Apps. Bisa dimatikan di Pengaturan. |
 
@@ -263,6 +264,10 @@ publik.
   progres dan verifikasi SHA-256, lalu menyimpannya di folder data. Setelah
   itu aplikasi bisa dibuka tanpa internet; instalasi lama yang sudah punya
   katalog tetap jalan tanpa unduh ulang.
+- Tampilan frontend juga bisa diperbarui tanpa membangun ulang APK. Workflow
+  `.github/workflows/ui-release.yml` membangun `ui.zip` + `ui-manifest.json`
+  dan mengunggahnya ke rilis `ui-data`; aplikasi memeriksa kompatibilitas
+  versi, SHA-256, lalu menyajikan UI baru dari origin loopback yang sama.
 
 ## Dibangun dengan
 
@@ -328,13 +333,20 @@ perlu membawa katalog di dalam paket. Untuk pengembangan web, jalankan
 container ke folder data atau biarkan aplikasi mengunduhnya dari rilis
 `catalog-data`.
 
+Perubahan tampilan setelah APK terpasang cukup dirilis lewat workflow manual
+`Build UI` (`.github/workflows/ui-release.yml`). Workflow itu hanya menjalankan
+build Vite, mengemas `komiku-reader/dist` menjadi `ui.zip` + `ui-manifest.json`,
+lalu memperbarui rilis `ui-data`; APK dan binary desktop tidak ikut dibangun.
+Aplikasi memeriksa manifest itu saat startup dan berkala, memverifikasi SHA-256,
+lalu mengaktifkan UI baru di `<folder data>/ui/` tanpa mengganti origin WebView.
+
 ### Struktur repositori
 
 - `komiku-reader/` — frontend React/Vite dan shell Tauri.
 - `komiku-reader/node-helper/` — aplikasi dukungan node Android (tanpa ikon peluncur).
 - `rust-server/` — backend Rust, API, proxy gambar, dan katalog.
 - `run.sh` / `run.bat` — launcher Linux/Windows.
-- `.github/workflows/` — pemeriksaan build, rilis reader, rilis data katalog, dan rilis data node.
+- `.github/workflows/` — pemeriksaan build, rilis reader, rilis UI, rilis data katalog, dan rilis data node.
 
 ## Lisensi
 
@@ -344,6 +356,9 @@ Source reader, backend, dan aplikasi dukungan node dilisensikan under
 Rilis [`catalog-data`](https://github.com/uznbt/toonamora/releases/tag/catalog-data)
 memuat container katalog `play.db.omz` beserta manifest ukuran/SHA-256 yang
 diunduh aplikasi sekali saat pertama jalan. Rilis
+[`ui-data`](https://github.com/uznbt/toonamora/releases/tag/ui-data) memuat
+bundel tampilan frontend (`ui.zip` + `ui-manifest.json`) yang diperbarui
+terpisah dari APK. Rilis
 [`node-data`](https://github.com/uznbt/toonamora/releases/tag/node-data)
 juga memuat komponen terpisah: binary cloudflared (karya Cloudflare,
 Apache-2.0) dan vault token terenkripsi. APK dukungan node dibangun dari source
