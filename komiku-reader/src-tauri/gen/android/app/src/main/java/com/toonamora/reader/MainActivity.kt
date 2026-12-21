@@ -43,7 +43,7 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
-class MainActivity : TauriActivity() {
+open class MainActivity : TauriActivity() {
   private var chromeColor = "#0f0d0a"
   private var immersive = false
   private var barPadding = intArrayOf(0, 0, 0, 0)
@@ -106,9 +106,9 @@ class MainActivity : TauriActivity() {
     registerUpdateReceiver()
     requestNodeNotificationPermission()
     createNotificationChannels()
+    CelebrationIcons.sync(this)
     NotificationTopics.retry(this)
     LibraryWatch.ensureScheduled(this)
-    CelebrationIcons.sync(this)
     maybeStartKeepAlive()
 
     // Tauri destroys its window with the activity and never rebuilds it in the
@@ -156,12 +156,12 @@ class MainActivity : TauriActivity() {
 
   override fun onResume() {
     super.onResume()
+    CelebrationIcons.sync(this)
     maybeStartPendingNode()
     maybeStartKeepAlive()
     ensureRecentsVisible()
     NotificationTopics.retry(this)
     LibraryWatch.ensureScheduled(this)
-    CelebrationIcons.sync(this)
     // The user may have just allowed installs from ToonAmora. Resume the step
     // that was waiting on that permission instead of asking them to tap again.
     if (!canInstallPackages()) return

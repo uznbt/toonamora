@@ -13,9 +13,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Switches the launcher activity-alias to the artwork for today's celebration.
- * The calendar comes from src/shared/celebration-schedule.json, the same file
- * the web UI imports, and the next transition is queued as one-time work.
+ * Switches the concrete launcher activity to the artwork for today's
+ * celebration. The calendar comes from src/shared/celebration-schedule.json,
+ * the same file the web UI imports, and the next transition is queued as
+ * one-time work.
  */
 object CelebrationIcons {
   private const val TAG = "ToonAmoraCelebration"
@@ -23,7 +24,7 @@ object CelebrationIcons {
   private const val UNIQUE_WORK = "toonamora-celebration-icon-next"
   private const val MAX_SCAN_DAYS = 800
 
-  private val ALIASES = linkedMapOf(
+  private val THEME_COMPONENTS = linkedMapOf(
     "default" to "MainActivityDefault",
     "natal" to "MainActivityNatal",
     "tahun_baru" to "MainActivityTahunBaru",
@@ -83,9 +84,9 @@ object CelebrationIcons {
     } ?: "default"
 
     try {
-      applyAlias(app, theme)
+      applyTheme(app, theme)
     } catch (error: Throwable) {
-      Log.w(TAG, "Gagal mengganti alias ikon launcher", error)
+      Log.w(TAG, "Gagal mengganti activity ikon launcher", error)
     }
     if (schedule != null) {
       try {
@@ -108,10 +109,10 @@ object CelebrationIcons {
     for (index in 0 until themes.length()) {
       val item = themes.optJSONObject(index) ?: continue
       val id = item.optString("id").trim()
-      if (id in ALIASES) priorities[id] = item.optInt("priority", 0)
+      if (id in THEME_COMPONENTS) priorities[id] = item.optInt("priority", 0)
     }
     val requestedDefault = root.optString("defaultTheme", "default").trim()
-    val defaultTheme = if (requestedDefault in ALIASES) requestedDefault else "default"
+    val defaultTheme = if (requestedDefault in THEME_COMPONENTS) requestedDefault else "default"
     if (defaultTheme !in priorities) priorities[defaultTheme] = 0
 
     val dated = mutableListOf<DatedWindow>()
@@ -119,7 +120,7 @@ object CelebrationIcons {
     for (index in 0 until datedArray.length()) {
       val item = datedArray.optJSONObject(index) ?: continue
       val theme = item.optString("theme").trim()
-      if (theme !in ALIASES) continue
+      if (theme !in THEME_COMPONENTS) continue
       val start = parseIsoDay(item.optString("start")) ?: continue
       val end = parseIsoDay(item.optString("end")) ?: continue
       if (end < start) continue
@@ -131,7 +132,7 @@ object CelebrationIcons {
     for (index in 0 until annualArray.length()) {
       val item = annualArray.optJSONObject(index) ?: continue
       val theme = item.optString("theme").trim()
-      if (theme !in ALIASES) continue
+      if (theme !in THEME_COMPONENTS) continue
       val start = parseMonthDay(item.optString("start")) ?: continue
       val end = parseMonthDay(item.optString("end")) ?: continue
       annual.add(
@@ -253,10 +254,29 @@ object CelebrationIcons {
     return null
   }
 
-  private fun applyAlias(context: Context, theme: String) {
-    val wanted = if (theme in ALIASES) theme else "default"
+  /**
+   * Activity component that can be started by notifications and other
+   * in-app intents. MainActivity itself is not declared in the manifest, so
+   * an explicit Intent must name whichever concrete theme entry is enabled.
+   */
+  fun activeComponent(context: Context): ComponentName {
+    val app = context.applicationContext
+    val manager = app.packageManager
+    for ((id, activity) in THEME_COMPONENTS) {
+      val component = componentFor(app, activity)
+      if (isEnabled(manager, component, id in DEFAULT_MANIFEST_ENABLED)) {
+        return component
+      }
+    }
+    val fallback = componentFor(app, THEME_COMPONENTS.getValue("default"))
+    runCatching { applyTheme(app, "default") }
+    return fallback
+  }
+
+  private fun applyTheme(context: Context, theme: String) {
+    val wanted = if (theme in THEME_COMPONENTS) theme else "default"
     val manager = context.packageManager
-    val desired = componentFor(context, ALIASES.getValue(wanted))
+    val desired = componentFor(context, THEME_COMPONENTS.getValue(wanted))
     if (!isEnabled(manager, desired, wanted in DEFAULT_MANIFEST_ENABLED)) {
       manager.setComponentEnabledSetting(
         desired,
@@ -264,9 +284,9 @@ object CelebrationIcons {
         PackageManager.DONT_KILL_APP,
       )
     }
-    for ((id, alias) in ALIASES) {
+    for ((id, activity) in THEME_COMPONENTS) {
       if (id == wanted) continue
-      val component = componentFor(context, alias)
+      val component = componentFor(context, activity)
       if (isEnabled(manager, component, id in DEFAULT_MANIFEST_ENABLED)) {
         manager.setComponentEnabledSetting(
           component,
@@ -289,8 +309,8 @@ object CelebrationIcons {
     }
   }
 
-  private fun componentFor(context: Context, alias: String): ComponentName {
-    return ComponentName(context.packageName, "${context.packageName}.$alias")
+  private fun componentFor(context: Context, activity: String): ComponentName {
+    return ComponentName(context.packageName, "${context.packageName}.$activity")
   }
 
   private fun scheduleNext(context: Context, nextMillis: Long, nowMillis: Long) {

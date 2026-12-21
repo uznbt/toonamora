@@ -227,4 +227,6 @@ export const PROMO_SIGNATURES = [
   'LSlYYnaMTUtwUFZlR05nO0toJDJGLigqLCkxWjt/r3+6lWOxLDI8QEZPNDlDbE5QbEVCVTs6RU53cV6SaFaELjdAZGxyLjdATCc1eUlLc09aPVJwTFRkTFdyT1RZkJacSk9VoGiAeVdUUTxWRFFwTDpJLi9TRnOZPmCHSW+TZGaTgIumfH2hYXGYjJmuhoukSnOkZXKMR2eMd3GAmZOSjn1/l5W2oLLQr8PWQmiFYWyuPFN2oYt3eGZhU0tPaHCUdH2ldH+sNFWARl2HRVeDiHJaeGFORjw7',
   // s2 wurmz:Manhwa#6 p18 (720x1151)
   '////vLu7paavoqSxoKKsz8TAwrazs7e/////////npqVe3RqhH51bGdkm4qEvLCskouH////////0tHQvr7Bvb7DubvAxcPDwsLEy8vO////////i4qJa2t3ZGV2X2FvqJSNmoaAhoqU////////o5+Zgnpvj4qDdHJvrKSixL+8l46J////////xsbGra+yr7G1rrC0tLKyvbq9xsjO////////kY+Nb29zaWhxbWx0rp+ZpZCJkpOS////////xsTBrqqjv7u1w7++xcXG5OHfw7+9////',
+  // s2 wurmz:Manhwa#2 p15 banner softkomik 2172x724 (redirect cdn4.wurmz.net)
+  'AStqARAoAQ4hAA4jAREpAA8kAQ0gAQkZAQgYAhY5BxgzBRs7BCBIBUB/AyZTBRw+BhcyAg0iBhUwAA4iARAnARApARMxARItAA8nAA4iBRczDiFBWmJuXWRwYWhzJ0hgIGKGD0t4CDtqBypZCho2WV1mTlNeSlBbGjpaBjBcBC5iAyheBCBTBhIoAQ4lARIvARg+ASBQARc6ARIuAQ4kAxErAgscBQ4hAxMrAh1BBDFiAhg4AxEnBRAlAhg8AQkYAQobAQscAAwfAA4iAQwfAQ0iAiVaASRb',
 ];

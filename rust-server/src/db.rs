@@ -976,8 +976,8 @@ pub fn read_chapter_pages(url: &str) -> Option<(String, Vec<String>)> {
         )
         .optional()
         .ok()?;
-    let (title, pages) = row?;
-    let pages: Vec<String> = serde_json::from_str(&pages).unwrap_or_default();
+    let (title, raw_pages) = row?;
+    let pages: Vec<String> = serde_json::from_str(&raw_pages).unwrap_or_default();
     // Older builds cached empty page lists when the upstream markup changed.
     // Treat those rows as a miss so the parser gets another chance.
     if pages.is_empty() {
@@ -985,12 +985,25 @@ pub fn read_chapter_pages(url: &str) -> Option<(String, Vec<String>)> {
     }
     // Rows written before Komiku retired its old image CDN still point at
     // `img.komiku.*`, whose DNS no longer resolves. Rewrite on read so every
-    // reader and download path hits the current mirror.
-    let pages: Vec<String> = pages
+    // reader and download path hits the current mirror. Rows saved before the
+    // promo filter also lose their banner URLs here and are persisted clean.
+    let cleaned: Vec<String> = pages
         .iter()
         .map(|page| util::normalize_legacy_image_url(page))
+        .filter(|page| !crate::promo::is_promo_url(page))
         .collect();
-    Some((title, pages))
+    if cleaned.is_empty() {
+        return None;
+    }
+    if cleaned != pages {
+        if let Ok(encoded) = serde_json::to_string(&cleaned) {
+            let _ = conn.execute(
+                "UPDATE web_chapter_pages SET pages=? WHERE chapter_url=?",
+                params![encoded, url],
+            );
+        }
+    }
+    Some((title, cleaned))
 }
 
 pub fn write_chapter_pages(url: &str, title: &str, pages: &[String]) -> Result<(), String> {
@@ -998,6 +1011,7 @@ pub fn write_chapter_pages(url: &str, title: &str, pages: &[String]) -> Result<(
     let pages: Vec<String> = pages
         .iter()
         .map(|page| util::normalize_legacy_image_url(page))
+        .filter(|page| !crate::promo::is_promo_url(page))
         .collect();
     let pages = serde_json::to_string(&pages).map_err(|err| err.to_string())?;
     conn.execute(

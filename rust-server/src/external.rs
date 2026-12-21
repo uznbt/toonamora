@@ -510,6 +510,7 @@ pub async fn wurmz_chapter(url: &str) -> Result<Value, String> {
                 .collect(),
         );
     }
+    pages.retain(|page| !crate::promo::is_promo_url(page));
     let value = json!({
         "title": if title.is_empty() { "Chapter".to_string() } else { title },
         "pages": pages,
@@ -1403,6 +1404,7 @@ pub async fn cgbum_chapter(url: &str) -> Result<Value, String> {
 
     let (page, pages) = cgbum_resource_pages(&url, source_slug).await?;
     let mut pages = dedupe(pages);
+    pages.retain(|page| !crate::promo::is_promo_url(page));
     if pages.is_empty() {
         return Err("Gambar CGBUM kosong".to_string());
     }

@@ -140,6 +140,10 @@ async fn read_from(root: &Path, url: &str, fresh_for: Duration) -> Option<Cached
     }
     let raw = tokio::fs::read(&path).await.ok()?;
     let cached = decode(raw)?;
+    if crate::promo::is_promo_file_bytes(&path, &cached.bytes) {
+        let _ = tokio::fs::remove_file(&path).await;
+        return None;
+    }
     touch(&path);
     Some(cached)
 }
@@ -153,6 +157,10 @@ async fn read_stale_from(root: &Path, url: &str) -> Option<CachedImage> {
     let path = cache_path_in(root, url);
     let raw = tokio::fs::read(&path).await.ok()?;
     let cached = decode(raw)?;
+    if crate::promo::is_promo_file_bytes(&path, &cached.bytes) {
+        let _ = tokio::fs::remove_file(&path).await;
+        return None;
+    }
     touch(&path);
     Some(cached)
 }
@@ -171,8 +179,42 @@ pub fn looks_like_image(content_type: &str, bytes: &[u8]) -> bool {
     cacheable_mime(content_type, bytes).is_some()
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum CacheWriteOutcome {
+    Stored,
+    /// Known promo/banner artwork; never written to disk or served.
+    Filtered,
+    Failed,
+}
+
+pub async fn write_checked(url: &str, bytes: &[u8], content_type: &str) -> CacheWriteOutcome {
+    write_to_checked(&cache_root(), url, bytes, content_type).await
+}
+
 pub async fn write(url: &str, bytes: &[u8], content_type: &str) -> Option<()> {
-    write_to(&cache_root(), url, bytes, content_type).await
+    (write_checked(url, bytes, content_type).await == CacheWriteOutcome::Stored).then_some(())
+}
+
+async fn write_to_checked(
+    root: &Path,
+    url: &str,
+    bytes: &[u8],
+    content_type: &str,
+) -> CacheWriteOutcome {
+    if crate::promo::is_promo_image_bytes(bytes) {
+        return CacheWriteOutcome::Filtered;
+    }
+    if write_to(root, url, bytes, content_type).await.is_some() {
+        CacheWriteOutcome::Stored
+    } else {
+        CacheWriteOutcome::Failed
+    }
+}
+
+/// Drop one cached image, used when a URL is identified as a banner source so
+/// an old poisoned copy cannot come back as the stale offline fallback.
+pub async fn remove(url: &str) {
+    let _ = tokio::fs::remove_file(cache_path_in(&cache_root(), url)).await;
 }
 
 async fn write_to(root: &Path, url: &str, bytes: &[u8], content_type: &str) -> Option<()> {
@@ -396,6 +438,35 @@ mod tests {
         // keep them while the cache is inside its size budget.
         cleanup_in(&root, 1024 * 1024).await;
         assert!(read_stale_from(&root, url).await.is_some());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn promo_payload_is_never_written() {
+        let root = temp_dir("promo-write");
+        let url = "https://cdn4.wurmz.net/img/x.webp";
+        let bytes = crate::promo::synthetic_promo_jpeg(0);
+        assert_eq!(
+            write_to_checked(&root, url, &bytes, "image/jpeg").await,
+            CacheWriteOutcome::Filtered
+        );
+        assert!(!cache_path_in(&root, url).exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn poisoned_cache_entry_is_deleted_on_read() {
+        let root = temp_dir("promo-read");
+        let fresh = "https://cdn-2.uqni.net/fresh.png";
+        let stale = "https://cdn-2.uqni.net/stale.png";
+        let bytes = crate::promo::synthetic_promo_jpeg(0);
+        write_to(&root, fresh, &bytes, "image/jpeg").await.unwrap();
+        write_to(&root, stale, &bytes, "image/jpeg").await.unwrap();
+
+        assert!(read_from(&root, fresh, Duration::from_secs(60)).await.is_none());
+        assert!(!cache_path_in(&root, fresh).exists());
+        assert!(read_stale_from(&root, stale).await.is_none());
+        assert!(!cache_path_in(&root, stale).exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 

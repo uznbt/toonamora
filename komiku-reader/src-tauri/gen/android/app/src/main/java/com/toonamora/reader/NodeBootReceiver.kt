@@ -13,8 +13,8 @@ class NodeBootReceiver : BroadcastReceiver() {
     when (intent?.action) {
       Intent.ACTION_BOOT_COMPLETED,
       Intent.ACTION_MY_PACKAGE_REPLACED -> {
-        NodeService.startKeepAliveOnly(context)
         runCatching { CelebrationIcons.sync(context) }
+        NodeService.startKeepAliveOnly(context)
       }
     }
   }

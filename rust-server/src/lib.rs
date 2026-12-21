@@ -12,6 +12,7 @@ pub mod install_channel;
 pub mod komiku;
 pub mod models;
 pub mod pdf;
+pub mod promo;
 pub mod root_guard;
 pub mod state;
 pub mod update;
@@ -733,6 +734,7 @@ async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, Stri
 fn proxify_pages(pages: &[String]) -> Vec<String> {
     pages
         .iter()
+        .filter(|page| !promo::is_promo_url(page))
         .filter_map(|page| {
             let proxied = util::to_proxy_image_url(page);
             (!proxied.is_empty()).then_some(proxied)
@@ -853,13 +855,24 @@ async fn api_chapter(
     }
 }
 
-async fn download_image(url: &str) -> Option<Vec<u8>> {
-    let parsed = Url::parse(url).ok()?;
+enum ImageDownload {
+    Image(Vec<u8>),
+    Promo,
+    Failed,
+}
+
+async fn download_page_image(url: &str) -> ImageDownload {
+    if promo::is_promo_url(url) {
+        return ImageDownload::Promo;
+    }
+    let Ok(parsed) = Url::parse(url) else {
+        return ImageDownload::Failed;
+    };
     let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
     if !util::is_allowed_image_host(&host) {
-        return None;
+        return ImageDownload::Failed;
     }
-    let response = state()
+    let Ok(response) = state()
         .client
         .get(url)
         .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
@@ -867,11 +880,40 @@ async fn download_image(url: &str) -> Option<Vec<u8>> {
         .timeout(std::time::Duration::from_secs(15))
         .send()
         .await
-        .ok()?;
+    else {
+        return ImageDownload::Failed;
+    };
     if !response.status().is_success() {
-        return None;
+        return ImageDownload::Failed;
     }
-    response.bytes().await.ok().map(|bytes| bytes.to_vec())
+    let final_url = response.url().clone();
+    if promo::is_promo_url(final_url.as_str()) {
+        return ImageDownload::Promo;
+    }
+    let final_host = final_url
+        .host_str()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if final_host.is_empty() || !util::is_allowed_image_host(&final_host) {
+        return ImageDownload::Failed;
+    }
+    let Ok(bytes) = response.bytes().await else {
+        return ImageDownload::Failed;
+    };
+    if bytes.is_empty() {
+        return ImageDownload::Failed;
+    }
+    if promo::is_promo_image_bytes(&bytes) {
+        return ImageDownload::Promo;
+    }
+    ImageDownload::Image(bytes.to_vec())
+}
+
+async fn download_image(url: &str) -> Option<Vec<u8>> {
+    match download_page_image(url).await {
+        ImageDownload::Image(bytes) => Some(bytes),
+        _ => None,
+    }
 }
 
 fn safe_component(raw: &str) -> String {
@@ -1239,7 +1281,7 @@ async fn offline_page_data(item: &db::OfflineDownload) -> OfflinePageData {
     let mut files = Vec::new();
     while let Ok(Some(entry)) = entries.next_entry().await {
         let name = entry.file_name().to_string_lossy().to_string();
-        if is_image_filename(&name) {
+        if is_image_filename(&name) && !promo::is_promo_file(&entry.path()) {
             files.push(name);
         }
     }
@@ -1311,6 +1353,7 @@ fn chapter_value_parts(value: &Value) -> Result<(String, Vec<String>), String> {
             pages
                 .iter()
                 .filter_map(Value::as_str)
+                .filter(|page| !promo::is_promo_url(page))
                 .map(str::to_string)
                 .collect()
         })
@@ -1382,23 +1425,18 @@ impl Drop for DownloadProgressGuard {
 }
 
 async fn fetch_all_pages(pages: &[String], progress_url: &str) -> Result<Vec<Vec<u8>>, String> {
-    let mut results: Vec<(usize, Option<Vec<u8>>)> = Vec::with_capacity(pages.len());
+    let mut results: Vec<(usize, ImageDownload)> = Vec::with_capacity(pages.len());
     let mut downloaded = 0usize;
     let mut pending = stream::iter(
         pages
             .iter()
             .cloned()
             .enumerate()
-            .map(|(index, page)| async move { (index, download_image(&page).await) }),
+            .map(|(index, page)| async move { (index, download_page_image(&page).await) }),
     )
     .buffer_unordered(8);
     while let Some(item) = pending.next().await {
-        if item
-            .1
-            .as_ref()
-            .map(|bytes| !bytes.is_empty())
-            .unwrap_or(false)
-        {
+        if !matches!(&item.1, ImageDownload::Failed) {
             downloaded += 1;
         }
         update_download_progress(progress_url, "downloading", downloaded, pages.len());
@@ -1407,17 +1445,9 @@ async fn fetch_all_pages(pages: &[String], progress_url: &str) -> Result<Vec<Vec
     results.sort_by_key(|(index, _)| *index);
 
     for (index, slot) in results.iter_mut() {
-        let failed = slot
-            .as_ref()
-            .map(|bytes| bytes.is_empty())
-            .unwrap_or(true);
-        if failed {
-            *slot = download_image(&pages[*index]).await;
-            if slot
-                .as_ref()
-                .map(|bytes| !bytes.is_empty())
-                .unwrap_or(false)
-            {
+        if matches!(&*slot, ImageDownload::Failed) {
+            *slot = download_page_image(&pages[*index]).await;
+            if !matches!(&*slot, ImageDownload::Failed) {
                 downloaded += 1;
                 update_download_progress(progress_url, "downloading", downloaded, pages.len());
             }
@@ -1427,9 +1457,14 @@ async fn fetch_all_pages(pages: &[String], progress_url: &str) -> Result<Vec<Vec
     let mut images = Vec::with_capacity(results.len());
     for (index, image) in results {
         match image {
-            Some(bytes) if !bytes.is_empty() => images.push(bytes),
+            ImageDownload::Image(bytes) if !bytes.is_empty() => images.push(bytes),
+            // Promo pages are dropped without failing the whole chapter.
+            ImageDownload::Promo => continue,
             _ => return Err(format!("Halaman {} gagal diunduh.", index + 1)),
         }
+    }
+    if images.is_empty() {
+        return Err("Tidak ada halaman yang bisa diunduh setelah menyaring halaman promo.".to_string());
     }
     Ok(images)
 }
@@ -1558,7 +1593,11 @@ async fn api_downloads_save(Query(params): Query<HashMap<String, String>>) -> Re
             return error(StatusCode::BAD_GATEWAY, err);
         }
     };
-    let pages: Vec<String> = pages.into_iter().take(300).collect();
+    let pages: Vec<String> = pages
+        .into_iter()
+        .filter(|page| !promo::is_promo_url(page))
+        .take(300)
+        .collect();
     if pages.is_empty() {
         return error(StatusCode::NOT_FOUND, "Chapter tidak punya halaman.");
     }
@@ -1721,6 +1760,11 @@ async fn api_offline_image(Query(params): Query<HashMap<String, String>>) -> Res
         .join("downloads")
         .join(&manga_slug)
         .join(&chapter_slug);
+    // Downloads saved by older builds can still hold a promo banner on disk;
+    // never serve it, even when its filename is requested directly.
+    if promo::is_promo_file(&base.join(&raw_file)) {
+        return error(StatusCode::NOT_FOUND, "Halaman offline tidak ditemukan");
+    }
     let path = match tile_index {
         Some(index) => {
             let extension = offline_tile_extension(&raw_file);
@@ -1737,6 +1781,9 @@ async fn api_offline_image(Query(params): Query<HashMap<String, String>>) -> Res
     let Ok(bytes) = tokio::fs::read(&path).await else {
         return error(StatusCode::NOT_FOUND, "Halaman offline tidak ditemukan");
     };
+    if promo::is_promo_file_bytes(&path, &bytes) {
+        return error(StatusCode::NOT_FOUND, "Halaman offline tidak ditemukan");
+    }
     let (_, content_type) = image_kind(&bytes);
 
     let mut response = Response::new(Body::from(bytes));
@@ -1827,6 +1874,7 @@ async fn api_download_chapter(Query(params): Query<HashMap<String, String>>) -> 
             pages
                 .iter()
                 .filter_map(Value::as_str)
+                .filter(|page| !promo::is_promo_url(page))
                 .take(300)
                 .map(str::to_string)
                 .collect()
@@ -1926,9 +1974,14 @@ async fn api_proxy_image(Query(params): Query<HashMap<String, String>>) -> Respo
             "Domain not allowed (SSRF Protection)",
         );
     }
+    if promo::is_promo_url(&img_url) {
+        image_cache::remove(&img_url).await;
+        return error(StatusCode::NOT_FOUND, "Halaman promo tidak tersedia");
+    }
 
     // Serve from the local TTL cache first so relaunching the app never has to
-    // download the same covers or chapter pages again.
+    // download the same covers or chapter pages again. The cache rejects and
+    // removes any promo entry left over from an older build.
     if let Some(cached) = image_cache::read(&img_url).await {
         return image_response(cached.bytes, &cached.content_type);
     }
@@ -1947,16 +2000,34 @@ async fn api_proxy_image(Query(params): Query<HashMap<String, String>>) -> Respo
                     "Upstream bukan gambar yang valid",
                 );
             }
-            let _ = image_cache::write(&img_url, &bytes, &content_type).await;
-            image_response(bytes, &content_type)
+            match image_cache::write_checked(&img_url, &bytes, &content_type).await {
+                image_cache::CacheWriteOutcome::Filtered => {
+                    if let Some(stale) = image_cache::read_stale(&img_url).await {
+                        return image_response(stale.bytes, &stale.content_type);
+                    }
+                    return error(StatusCode::NOT_FOUND, "Halaman promo tidak tersedia");
+                }
+                _ => image_response(bytes, &content_type),
+            }
         }
-        Err(err) => {
+        Err(RemoteImageError::Promo) => {
+            if let Some(stale) = image_cache::read_stale(&img_url).await {
+                return image_response(stale.bytes, &stale.content_type);
+            }
+            error(StatusCode::NOT_FOUND, "Halaman promo tidak tersedia")
+        }
+        Err(RemoteImageError::Failed(err)) => {
             if let Some(stale) = image_cache::read_stale(&img_url).await {
                 return image_response(stale.bytes, &stale.content_type);
             }
             error(StatusCode::BAD_GATEWAY, err)
         }
     }
+}
+
+enum RemoteImageError {
+    Promo,
+    Failed(String),
 }
 
 /// Fetch an image from the upstream CDN.
@@ -1966,7 +2037,10 @@ async fn api_proxy_image(Query(params): Query<HashMap<String, String>>) -> Respo
 /// through `state().image_slots`, timeouts are wide enough for a slow mobile
 /// link, and transient resets/5xx responses are retried with a short jittered
 /// backoff before the reader has to show its manual retry button.
-async fn fetch_remote_image(url: &str, host: &str) -> Result<(Vec<u8>, String), String> {
+async fn fetch_remote_image(
+    url: &str,
+    host: &str,
+) -> Result<(Vec<u8>, String), RemoteImageError> {
     const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
     const ATTEMPTS: usize = 3;
 
@@ -1974,7 +2048,7 @@ async fn fetch_remote_image(url: &str, host: &str) -> Result<(Vec<u8>, String), 
         .image_slots
         .acquire()
         .await
-        .map_err(|err| format!("antrean gambar ditutup: {err}"))?;
+        .map_err(|err| RemoteImageError::Failed(format!("antrean gambar ditutup: {err}")))?;
 
     let mut last_error = String::from("Upstream tidak merespons");
     for attempt in 0..ATTEMPTS {
@@ -2020,6 +2094,20 @@ async fn fetch_remote_image(url: &str, host: &str) -> Result<(Vec<u8>, String), 
             break;
         }
 
+        let final_url = response.url().clone();
+        if promo::is_promo_url(final_url.as_str()) {
+            return Err(RemoteImageError::Promo);
+        }
+        let final_host = final_url
+            .host_str()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if final_host.is_empty() || !util::is_allowed_image_host(&final_host) {
+            return Err(RemoteImageError::Failed(
+                "Host gambar tujuan tidak diizinkan".to_string(),
+            ));
+        }
+
         let content_type = response
             .headers()
             .get(header::CONTENT_TYPE)
@@ -2037,7 +2125,7 @@ async fn fetch_remote_image(url: &str, host: &str) -> Result<(Vec<u8>, String), 
             }
         }
     }
-    Err(last_error)
+    Err(RemoteImageError::Failed(last_error))
 }
 
 const SHARE_IMAGE_WIDTH: u32 = 1200;
@@ -2443,7 +2531,8 @@ async fn api_share_image(Query(params): Query<HashMap<String, String>>) -> Respo
     }
     let chapter = truncate_text(&decode_text(&param(&params, "chapter")), 48);
     let is_chapter = !chapter.trim().is_empty();
-    let cache_key = format!("share-card:v9:{slug}:{chapter}");
+    // v10 drops share cards rendered from a promo cover in older builds.
+    let cache_key = format!("share-card:v10:{slug}:{chapter}");
     if let Some(cached) = image_cache::read(&cache_key).await {
         return image_response(cached.bytes, &cached.content_type);
     }

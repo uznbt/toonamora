@@ -134,7 +134,7 @@ class ToonAmoraMessagingService : FirebaseMessagingService() {
       if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
 
       val target = absoluteUrl(url)
-      val intent = Intent(context, MainActivity::class.java).apply {
+      val intent = Intent().setComponent(CelebrationIcons.activeComponent(context)).apply {
         action = Intent.ACTION_VIEW
         data = Uri.parse(target)
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
