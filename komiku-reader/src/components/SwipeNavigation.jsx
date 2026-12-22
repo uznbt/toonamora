@@ -1,11 +1,14 @@
 import { useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { activeMobileTab, mobileTabsForDevice } from '../lib/mobileTabs';
 
 const MIN_SWIPE_PX = 56;
 const EDGE_GUARD_PX = 18;
-const PAGE_OUT_MS = 170;
-const PAGE_IN_MS = 210;
+const DRAG_RATIO = 0.16;
+const MAX_DRAG_PX = 14;
+const SNAP_MS = 140;
+const TRANSITION_MS = 260;
 const SWIPE_EASING = 'cubic-bezier(0.22, 0.72, 0.2, 1)';
 
 function isBlockedTarget(target) {
@@ -22,7 +25,7 @@ function isBlockedTarget(target) {
   return false;
 }
 
-function resetStage(stage) {
+function clearStage(stage) {
   if (!stage) return;
   stage.style.transition = '';
   stage.style.transform = '';
@@ -34,45 +37,20 @@ export default function SwipeNavigation({ children }) {
   const location = useLocation();
   const locationRef = useRef(location);
   const stageRef = useRef(null);
-  const animatingRef = useRef(false);
-  const pendingEntryRef = useRef(null);
+  const transitioningRef = useRef(false);
   const timerRef = useRef(0);
-  const routeKey = `${location.pathname}${location.search}`;
-  const prevRouteKeyRef = useRef(routeKey);
 
   useEffect(() => {
     locationRef.current = location;
   }, [location]);
 
-  useEffect(() => {
-    if (prevRouteKeyRef.current === routeKey) return;
-    prevRouteKeyRef.current = routeKey;
-    const stage = stageRef.current;
-    if (!stage) return;
-    const entry = pendingEntryRef.current;
-    pendingEntryRef.current = null;
+  useEffect(() => () => {
     window.clearTimeout(timerRef.current);
     timerRef.current = 0;
-
-    if (!entry) {
-      animatingRef.current = false;
-      resetStage(stage);
-      return;
+    if (document.documentElement.dataset.swipeDir) {
+      delete document.documentElement.dataset.swipeDir;
     }
-
-    const width = stage.clientWidth || window.innerWidth;
-    const fromX = entry.direction > 0 ? width : -width;
-    stage.style.transition = 'none';
-    stage.style.transform = `translate3d(${fromX}px, 0, 0)`;
-    void stage.offsetWidth;
-    stage.style.transition = `transform ${PAGE_IN_MS}ms ${SWIPE_EASING}`;
-    stage.style.transform = 'translate3d(0, 0, 0)';
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = 0;
-      animatingRef.current = false;
-      resetStage(stageRef.current);
-    }, PAGE_IN_MS + 40);
-  }, [routeKey]);
+  }, []);
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 767px)');
@@ -82,17 +60,53 @@ export default function SwipeNavigation({ children }) {
 
     const snapBack = (stage) => {
       if (!stage) return;
-      stage.style.transition = `transform 160ms ${SWIPE_EASING}`;
+      window.clearTimeout(timerRef.current);
+      stage.style.transition = `transform ${SNAP_MS}ms ${SWIPE_EASING}`;
       stage.style.transform = 'translate3d(0, 0, 0)';
       timerRef.current = window.setTimeout(() => {
         timerRef.current = 0;
-        resetStage(stageRef.current);
-      }, 200);
+        clearStage(stageRef.current);
+      }, SNAP_MS + 30);
+    };
+
+    const commitNavigation = (to, direction) => {
+      if (transitioningRef.current) return;
+      const stage = stageRef.current;
+      window.clearTimeout(timerRef.current);
+      timerRef.current = 0;
+      clearStage(stage);
+
+      const run = () => {
+        flushSync(() => navigate(to));
+      };
+
+      if (reducedMotion.matches || typeof document.startViewTransition !== 'function') {
+        run();
+        return;
+      }
+
+      transitioningRef.current = true;
+      const root = document.documentElement;
+      root.dataset.swipeDir = direction > 0 ? 'next' : 'prev';
+      let transition;
+      try {
+        transition = document.startViewTransition(run);
+      } catch {
+        delete root.dataset.swipeDir;
+        transitioningRef.current = false;
+        run();
+        return;
+      }
+      const done = () => {
+        transitioningRef.current = false;
+        delete root.dataset.swipeDir;
+      };
+      transition.finished.then(done, done);
     };
 
     const onTouchStart = (event) => {
       start = null;
-      if (!media.matches || animatingRef.current || event.touches.length !== 1) return;
+      if (!media.matches || transitioningRef.current || event.touches.length !== 1) return;
       const stage = stageRef.current;
       if (!stage) return;
       const touch = event.touches[0];
@@ -105,21 +119,16 @@ export default function SwipeNavigation({ children }) {
       const index = tabs.findIndex((tab) => tab.key === active);
       if (index === -1) return;
 
-      if (timerRef.current) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = 0;
-        resetStage(stage);
-      }
-
       start = {
         x: touch.clientX,
         y: touch.clientY,
-        width: stage.clientWidth || window.innerWidth,
         index,
         tabs,
         pathname: current.pathname,
         search: current.search,
         started: false,
+        direction: 0,
+        next: null,
       };
     };
 
@@ -144,7 +153,20 @@ export default function SwipeNavigation({ children }) {
           start = null;
           return;
         }
+        const direction = dx < 0 ? 1 : -1;
+        const next = start.tabs[start.index + direction];
+        if (!next) {
+          start = null;
+          return;
+        }
         start.started = true;
+        start.direction = direction;
+        start.next = next;
+        if (timerRef.current) {
+          window.clearTimeout(timerRef.current);
+          timerRef.current = 0;
+          clearStage(stage);
+        }
         stage.style.transition = 'none';
         stage.classList.add('is-swiping');
       } else if (Math.abs(dy) > 30 && Math.abs(dy) > Math.abs(dx) * 1.5) {
@@ -153,10 +175,8 @@ export default function SwipeNavigation({ children }) {
         return;
       }
 
-      const direction = dx < 0 ? 1 : -1;
-      const next = start.tabs[start.index + direction];
-      const offset = next ? dx : dx * 0.22;
-      stage.style.transform = `translate3d(${offset}px, 0, 0)`;
+      const pull = Math.max(-MAX_DRAG_PX, Math.min(MAX_DRAG_PX, dx * DRAG_RATIO));
+      stage.style.transform = `translate3d(${pull}px, 0, 0)`;
     };
 
     const onTouchEnd = (event) => {
@@ -167,14 +187,9 @@ export default function SwipeNavigation({ children }) {
       const stage = stageRef.current;
       if (!stage) return;
       const touch = event.changedTouches?.[0];
-      if (!touch) {
-        snapBack(stage);
-        return;
-      }
-
       const current = locationRef.current;
-      if (current.pathname !== state.pathname || current.search !== state.search) {
-        resetStage(stage);
+      if (!touch || current.pathname !== state.pathname || current.search !== state.search) {
+        snapBack(stage);
         return;
       }
 
@@ -183,30 +198,16 @@ export default function SwipeNavigation({ children }) {
       const direction = dx < 0 ? 1 : -1;
       const next = state.tabs[state.index + direction];
       const distance = Math.abs(dx);
-      const threshold = Math.min(84, Math.max(48, state.width * 0.18));
-      const committed = distance >= MIN_SWIPE_PX
-        && distance >= threshold
-        && distance >= Math.abs(dy) * 1.25;
+      const committed = direction === state.direction
+        && distance >= MIN_SWIPE_PX
+        && distance >= Math.abs(dy) * 1.25
+        && next;
 
-      if (committed && next) {
+      if (committed) {
         suppressClickUntil = performance.now() + 400;
-        if (reducedMotion.matches) {
-          resetStage(stage);
-          navigate(next.to);
-          return;
-        }
-        animatingRef.current = true;
-        const targetX = direction > 0 ? -state.width : state.width;
-        stage.style.transition = `transform ${PAGE_OUT_MS}ms cubic-bezier(0.4, 0, 0.2, 1)`;
-        stage.style.transform = `translate3d(${targetX}px, 0, 0)`;
-        timerRef.current = window.setTimeout(() => {
-          timerRef.current = 0;
-          pendingEntryRef.current = { direction };
-          navigate(next.to);
-        }, PAGE_OUT_MS);
+        commitNavigation(next.to, direction);
         return;
       }
-
       snapBack(stage);
     };
 
@@ -235,8 +236,11 @@ export default function SwipeNavigation({ children }) {
       window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('touchcancel', onTouchCancel);
       document.removeEventListener('click', onClickCapture, true);
+      clearStage(stageRef.current);
       window.clearTimeout(timerRef.current);
       timerRef.current = 0;
+      delete document.documentElement.dataset.swipeDir;
+      transitioningRef.current = false;
     };
   }, [navigate]);
 

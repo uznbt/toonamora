@@ -264,6 +264,45 @@ img { max-width: 100%; }
   will-change: transform;
 }
 
+@keyframes swipe-old-next {
+  to { transform: translate3d(-100%, 0, 0); }
+}
+@keyframes swipe-new-next {
+  from { transform: translate3d(100%, 0, 0); }
+}
+@keyframes swipe-old-prev {
+  to { transform: translate3d(100%, 0, 0); }
+}
+@keyframes swipe-new-prev {
+  from { transform: translate3d(-100%, 0, 0); }
+}
+
+::view-transition {
+  background: var(--ui-bg);
+}
+::view-transition-group(root) {
+  animation: none;
+}
+html[data-swipe-dir]::view-transition-old(root),
+html[data-swipe-dir]::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation-duration: 260ms;
+  animation-timing-function: cubic-bezier(0.22, 0.72, 0.2, 1);
+  animation-fill-mode: both;
+}
+html[data-swipe-dir="next"]::view-transition-old(root) {
+  animation-name: swipe-old-next;
+}
+html[data-swipe-dir="next"]::view-transition-new(root) {
+  animation-name: swipe-new-next;
+}
+html[data-swipe-dir="prev"]::view-transition-old(root) {
+  animation-name: swipe-old-prev;
+}
+html[data-swipe-dir="prev"]::view-transition-new(root) {
+  animation-name: swipe-new-prev;
+}
+
 @media (max-width: 767px) {
   html,
   body {
