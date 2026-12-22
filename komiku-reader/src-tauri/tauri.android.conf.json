@@ -1,0 +1,6 @@
+{
+  "build": {
+    "beforeBuildCommand": "",
+    "frontendDist": "http://127.0.0.1:47821/"
+  }
+}

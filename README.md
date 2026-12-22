@@ -100,8 +100,9 @@ dan mengisi variable GitHub Actions ada di [`docs/SUPABASE.md`](docs/SUPABASE.md
 | [ToonAmora-armeabi-v7a.apk](https://github.com/uznbt/toonamora/releases/latest/download/ToonAmora-armeabi-v7a.apk) | HP Android 32-bit ARM yang lebih lama. |
 | [ToonAmora-x86_64.apk](https://github.com/uznbt/toonamora/releases/latest/download/ToonAmora-x86_64.apk) | Emulator x86_64. Statusnya eksperimental. |
 
-Ukuran APK lebih kecil karena katalog `play.db.omz` tidak lagi tertanam dan
-diunduh sekali saat aplikasi pertama dibuka. Minimal Android 7.0 (`minSdk 24`).
+Ukuran APK lebih kecil karena katalog `play.db.omz` dan UI tidak lagi
+tertanam. Katalog dan UI diunduh sekali saat aplikasi pertama dibuka; selama
+UI belum siap, splash hanya menampilkan logo. Minimal Android 7.0 (`minSdk 24`).
 APK dipasang di luar Play Store, jadi Android akan meminta izin pemasangan
 sekali.
 
@@ -264,10 +265,12 @@ publik.
   progres dan verifikasi SHA-256, lalu menyimpannya di folder data. Setelah
   itu aplikasi bisa dibuka tanpa internet; instalasi lama yang sudah punya
   katalog tetap jalan tanpa unduh ulang.
-- Tampilan frontend juga bisa diperbarui tanpa membangun ulang APK. Workflow
+- Tampilan frontend terpisah sepenuhnya dari APK: workflow
   `.github/workflows/ui-release.yml` membangun `ui.zip` + `ui-manifest.json`
-  dan mengunggahnya ke rilis `ui-data`; aplikasi memeriksa kompatibilitas
-  versi, SHA-256, lalu menyajikan UI baru dari origin loopback yang sama.
+  dan mengunggahnya ke rilis `ui-data`. APK tidak membawa salinan UI; saat
+  pertama jalan aplikasi mengunduh UI, memeriksa kompatibilitas versi dan
+  SHA-256, lalu menyajikannya dari origin loopback yang sama. Memperbarui UI
+  tidak perlu memasang ulang APK.
 
 ## Dibangun dengan
 

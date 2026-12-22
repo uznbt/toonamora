@@ -39,6 +39,8 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
@@ -50,7 +52,8 @@ open class MainActivity : TauriActivity() {
   private var webView: WebView? = null
   private var jsReady = false
   @Volatile private var splashReady = false
-  private val splashTimeout = Runnable { splashReady = true }
+  @Volatile private var uiWatchCancelled = false
+  private var uiWatchThread: Thread? = null
   private var pendingLink: String? = null
   private var readerBackActive = false
   private var pendingUpdate: UpdateRequest? = null
@@ -77,10 +80,10 @@ open class MainActivity : TauriActivity() {
     val recreated = activityWasDestroyed
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
-    // Hold the system splash until the bundled web app reports ready, with a
-    // timeout so a failed WebView load never leaves the splash stuck.
+    // Hold the system splash until the downloaded web UI reports ready. There
+    // is no fixed timeout: a fresh APK has no embedded frontend, so the logo
+    // stays on screen while the core downloads and installs the UI bundle.
     splashScreen.setKeepOnScreenCondition { !splashReady }
-    updateHandler.postDelayed(splashTimeout, SPLASH_TIMEOUT_MS)
     TokenVault.restore(this)
     publishApkPath()
 
@@ -124,7 +127,9 @@ open class MainActivity : TauriActivity() {
   }
 
   override fun onDestroy() {
-    updateHandler.removeCallbacks(splashTimeout)
+    uiWatchCancelled = true
+    uiWatchThread?.interrupt()
+    uiWatchThread = null
     stopProgressPolling()
     unregisterUpdateReceiver()
     // A configuration change keeps the Tauri window. A real destroy leaves the
@@ -392,9 +397,61 @@ open class MainActivity : TauriActivity() {
     }
     setContentView(view)
     configureWebView(view)
+    loadFallbackWhenUiReady(view)
+  }
+
+  private fun loadFallbackWhenUiReady(view: WebView) {
+    uiWatchCancelled = false
+    uiWatchThread?.interrupt()
+    uiWatchThread = Thread {
+      while (!uiWatchCancelled && !isFinishing && !isDestroyed) {
+        if (isUiActive()) {
+          runOnUiThread {
+            if (uiWatchCancelled || isFinishing || isDestroyed) return@runOnUiThread
+            val token = coreToken()
+            val bootstrap = if (token.isNotEmpty()) "?token=$token" else ""
+            view.loadUrl("http://127.0.0.1:${corePort()}/$bootstrap")
+          }
+          break
+        }
+        try {
+          Thread.sleep(250)
+        } catch (_: InterruptedException) {
+          break
+        }
+      }
+    }.also {
+      it.isDaemon = true
+      it.start()
+    }
+  }
+
+  private fun isUiActive(): Boolean {
     val token = coreToken()
-    val bootstrap = if (token.isNotEmpty()) "?token=$token" else ""
-    view.loadUrl("http://127.0.0.1:${corePort()}/$bootstrap")
+    val connection = try {
+      (URL("http://127.0.0.1:${corePort()}/api/ui/status").openConnection() as HttpURLConnection).apply {
+        connectTimeout = 800
+        readTimeout = 800
+        requestMethod = "GET"
+        useCaches = false
+        if (token.isNotEmpty()) setRequestProperty("X-ToonAmora-Token", token)
+      }
+    } catch (_: Exception) {
+      return false
+    }
+    return try {
+      if (connection.responseCode !in 200..299) {
+        false
+      } else {
+        val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val json = JSONObject(body)
+        json.optBoolean("active", false) && json.optLong("version", 0) > 0
+      }
+    } catch (_: Exception) {
+      false
+    } finally {
+      connection.disconnect()
+    }
   }
 
   private fun corePort(): Int = try {
@@ -481,14 +538,15 @@ open class MainActivity : TauriActivity() {
           }
         }
 
-        // The web app calls this once its deep-link handler is registered, so a
-        // cold start can deliver the link that launched the activity.
+        // The downloaded web app calls this once its first catalog check is
+        // done and its deep-link handler is registered. Releasing the splash
+        // here (without a fixed timeout) keeps only the logo visible while a
+        // fresh install is still downloading the UI.
         @JavascriptInterface
         fun ready() {
           runOnUiThread {
             jsReady = true
             splashReady = true
-            updateHandler.removeCallbacks(splashTimeout)
             deliverPendingLink()
           }
         }
@@ -1507,7 +1565,6 @@ open class MainActivity : TauriActivity() {
 
   companion object {
     private const val NOTIFICATION_REQUEST = 47822
-    private const val SPLASH_TIMEOUT_MS = 3000L
     private const val REMINDER_WORK = "toonamora-reminder"
     private const val UPDATE_PREFS = "toonamora_update"
     private const val UPDATE_KIND_READER = "reader"

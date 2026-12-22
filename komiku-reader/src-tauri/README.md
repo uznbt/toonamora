@@ -16,21 +16,27 @@ Port tetap dipakai agar origin WebView (localStorage bookmark, histori, tema)
 bertahan antar peluncuran. Bila `47821` sedang terpakai, aplikasi memakai port
 acak. Port lokal tidak pernah dibuka ke jaringan dan tidak terlihat pengguna.
 
-Frontend di-embed ke binary lewat fitur `custom-protocol`. Shell juga tetap
-membaca folder `dist` di samping executable atau resource bundle, sehingga
-build portabel Windows bisa diperbarui tanpa kompilasi ulang.
+Di desktop, frontend di-embed ke binary lewat fitur `custom-protocol`. Shell
+juga tetap membaca folder `dist` di samping executable atau resource bundle,
+sehingga build portabel Windows bisa diperbarui tanpa kompilasi ulang.
 
 ## UI terpisah dari APK
 
-Frontend hasil build Vite tetap di-embed ke binary sebagai cadangan pertama
-kali/offline, tetapi tidak perlu ikut membangun ulang APK untuk perubahan
-tampilan. Core mengambil `ui-manifest.json` dari rilis GitHub `ui-data` saat
-startup dan berkala, memeriksa `min_app_version` terhadap versi aplikasi,
-memverifikasi ukuran + SHA-256 `ui.zip`, lalu mengekstraknya ke
-`<data app>/ui/<versi>/`. UI aktif disajikan dari origin loopback yang sama
-(`http://127.0.0.1:47821`), jadi token app-only, localStorage, API, mode
-offline, dan `window.ToonAmoraNative` tetap bekerja seperti biasa. Jika unduhan
-gagal atau belum ada rilis UI, aplikasi memakai UI ter-embed.
+Perubahan tampilan tidak perlu ikut membangun ulang APK. Core mengambil
+`ui-manifest.json` dari rilis GitHub `ui-data` saat startup dan berkala,
+memeriksa `min_app_version` terhadap versi aplikasi, memverifikasi ukuran +
+SHA-256 `ui.zip`, lalu mengekstraknya ke `<data app>/ui/<versi>/`. UI aktif
+disajikan dari origin loopback yang sama (`http://127.0.0.1:47821`), jadi
+token app-only, localStorage, API, mode offline, dan `window.ToonAmoraNative`
+tetap bekerja seperti biasa.
+
+APK Android **tidak membawa salinan frontend/UI sama sekali**:
+`tauri.android.conf.json` memakai `frontendDist` URL dan mengosongkan
+`beforeBuildCommand`, sementara shell mengaktifkan `CoreConfig::ui_only` agar
+core hanya menyajikan UI dari folder unduhan. Saat pertama dibuka, splash logo
+Android tetap tampil tanpa timeout tetap sampai UI selesai diunduh lalu
+halaman siap; bila unduhan gagal, core mencoba ulang dengan jeda pendek.
+Desktop masih memakai UI ter-embed sebagai cadangan offline.
 
 Rilis UI dibuat lewat workflow manual `.github/workflows/ui-release.yml`
 (`Build UI`). Workflow itu hanya menjalankan build Vite lalu mengunggah
@@ -158,9 +164,10 @@ APK debug:
 src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
 ```
 
-Frontend Android ikut ter-embed di `libtoonamora_desktop_lib.so`; tidak ada
-folder `dist` di perangkat. Build ini sudah diuji di Redmi Note 9 Pro
-(Android 12): beranda, detail komik, tema terang/gelap, dan status bar.
+Frontend Android tidak di-embed ke `libtoonamora_desktop_lib.so`; UI diunduh
+dari rilis `ui-data` saat pertama jalan dan splash logo tetap tampil sampai UI
+siap. Build ini sudah diuji di Redmi Note 9 Pro (Android 12): beranda, detail
+komik, tema terang/gelap, dan status bar.
 
 ### Catatan jaringan
 

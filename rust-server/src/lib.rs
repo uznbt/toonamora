@@ -2148,6 +2148,9 @@ fn read_dist_asset(path: &str) -> Option<Vec<u8>> {
     if let Some(bytes) = ui_sync::read_active_asset(path) {
         return Some(bytes);
     }
+    if ui_only() {
+        return None;
+    }
     let file = util::dist_dir().join(path.trim_start_matches('/'));
     std::fs::read(file)
         .ok()
@@ -2996,6 +2999,15 @@ const PROXY_MARKERS: [&str; 3] = ["cf-ray", "cf-connecting-ip", "x-forwarded-for
 /// passes it to its WebView once; browsers on the same device never see it.
 static APP_TOKEN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
+/// APK Android tidak membawa salinan frontend sama sekali. Saat mode ini aktif,
+/// core hanya menyajikan UI dari folder unduhan `ui_sync` dan menolak fallback
+/// ke `dist_dir` lokal maupun aset ter-embed.
+static UI_ONLY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn ui_only() -> bool {
+    UI_ONLY.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Token for the current app-only session, if app-only mode was enabled during
 /// [`init`]. Shells use this to open the WebView at `/?token=...`.
 pub fn app_token() -> Option<String> {
@@ -3475,6 +3487,9 @@ async fn index_bytes() -> Option<(Vec<u8>, u64)> {
     if let Some((version, bytes)) = ui_sync::active_index() {
         return Some((bytes, version));
     }
+    if ui_only() {
+        return None;
+    }
     let path = util::dist_dir().join("index.html");
     match tokio::fs::read(path).await {
         Ok(bytes) => Some((bytes, 0)),
@@ -3507,6 +3522,7 @@ async fn serve_index_with_meta(meta: Option<ShareMeta>) -> Response {
             }
             Err(_) => index_response(bytes),
         },
+        None if ui_only() => error(StatusCode::SERVICE_UNAVAILABLE, "UI belum tersedia"),
         None => error(StatusCode::NOT_FOUND, "Frontend build not found"),
     }
 }
@@ -3588,17 +3604,19 @@ async fn serve_catchall(uri: axum::http::Uri) -> Response {
     if let Some(bytes) = ui_sync::read_active_asset(&path) {
         return static_asset_response(&path, bytes);
     }
-    let dist = util::dist_dir();
-    let candidate = dist.join(&relative);
-    if candidate.is_file() {
-        if let Ok(bytes) = tokio::fs::read(&candidate).await {
+    if !ui_only() {
+        let dist = util::dist_dir();
+        let candidate = dist.join(&relative);
+        if candidate.is_file() {
+            if let Ok(bytes) = tokio::fs::read(&candidate).await {
+                return static_asset_response(&path, bytes);
+            }
+        }
+        // Bundled desktop builds keep `dist` inside the app binary, so a
+        // filesystem miss is expected there.
+        if let Some(bytes) = util::embedded_asset(&path) {
             return static_asset_response(&path, bytes);
         }
-    }
-    // Android and bundled desktop builds keep `dist` inside the app binary,
-    // so a filesystem miss is expected there.
-    if let Some(bytes) = util::embedded_asset(&path) {
-        return static_asset_response(&path, bytes);
     }
     if path.starts_with("assets/") {
         return (StatusCode::NOT_FOUND, "Asset not found").into_response();
@@ -3710,7 +3728,7 @@ pub struct CoreConfig {
     pub base_dir: Option<PathBuf>,
     pub db_path: Option<PathBuf>,
     pub dist_dir: Option<PathBuf>,
-    /// Frontend files embedded in a shell binary (Tauri desktop/Android).
+    /// Frontend files embedded in a desktop shell binary.
     pub assets: Option<util::AssetProvider>,
     /// Version of the shell app that embeds the core. The update check compares
     /// releases against this value instead of the core crate's own version.
@@ -3718,6 +3736,9 @@ pub struct CoreConfig {
     /// Require a per-launch token on every HTTP request. Shells enable this so
     /// browsers on the same machine (and LAN clients) cannot open the reader.
     pub app_only: bool,
+    /// Jangan pernah menyajikan `dist_dir` lokal atau aset ter-embed. Dipakai
+    /// APK Android yang hanya memuat UI hasil unduhan `ui_sync`.
+    pub ui_only: bool,
 }
 
 impl std::fmt::Debug for CoreConfig {
@@ -3729,6 +3750,7 @@ impl std::fmt::Debug for CoreConfig {
             .field("assets", &self.assets.as_ref().map(|_| "embedded"))
             .field("app_version", &self.app_version)
             .field("app_only", &self.app_only)
+            .field("ui_only", &self.ui_only)
             .finish()
     }
 }
@@ -3751,6 +3773,7 @@ impl CoreConfig {
             assets: None,
             app_version: None,
             app_only: env_flag(&["MANGATERMUX_APP_ONLY", "TOONAMORA_APP_ONLY"]),
+            ui_only: false,
         }
     }
 }
@@ -3783,6 +3806,7 @@ fn env_flag(keys: &[&str]) -> bool {
 pub fn init(config: CoreConfig) -> Result<(), String> {
     root_guard::relaunch_without_root()?;
     let app_only = config.app_only;
+    UI_ONLY.store(config.ui_only, std::sync::atomic::Ordering::SeqCst);
     if let Some(base) = config.base_dir {
         util::set_base_dir(base)?;
     }

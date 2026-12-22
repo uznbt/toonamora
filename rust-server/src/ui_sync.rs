@@ -445,6 +445,10 @@ fn auto_update_enabled() -> bool {
             return true;
         }
     }
+    // APK Android tidak membawa UI ter-embed, termasuk build debug.
+    if cfg!(target_os = "android") {
+        return true;
+    }
     !cfg!(debug_assertions)
 }
 
@@ -962,17 +966,32 @@ pub async fn check_now() -> Result<(), String> {
     }
 }
 
+fn retry_without_ui_delay(attempt: u32) -> Duration {
+    let seconds = (5u64 << attempt.min(4)).min(60);
+    Duration::from_secs(seconds)
+}
+
 /// Jalankan pemeriksaan UI di latar belakang: sekali saat startup lalu berkala.
+/// Selama belum ada UI aktif (misalnya APK baru tanpa UI ter-embed), kegagalan
+/// dicoba ulang dengan jeda pendek supaya splash logo tidak macet sampai 6 jam.
 pub fn start_background_updates() {
     if !auto_update_enabled() {
         return;
     }
     tokio::spawn(async {
+        let mut retry_without_ui = 0u32;
         loop {
             if let Err(err) = check_now().await {
                 eprintln!("[toonamora] ui: {err}");
             }
-            tokio::time::sleep(CHECK_INTERVAL).await;
+            if active_version().is_none() {
+                let delay = retry_without_ui_delay(retry_without_ui);
+                retry_without_ui = retry_without_ui.saturating_add(1);
+                tokio::time::sleep(delay).await;
+            } else {
+                retry_without_ui = 0;
+                tokio::time::sleep(CHECK_INTERVAL).await;
+            }
         }
     });
 }
@@ -1152,6 +1171,16 @@ mod tests {
         assert!(!ui_root.join(".tmp-1").exists());
         assert!(!ui_root.join("download").join("ui.zip.part").exists());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn retries_ui_download_with_short_backoff() {
+        assert_eq!(retry_without_ui_delay(0), Duration::from_secs(5));
+        assert_eq!(retry_without_ui_delay(1), Duration::from_secs(10));
+        assert_eq!(retry_without_ui_delay(2), Duration::from_secs(20));
+        assert_eq!(retry_without_ui_delay(3), Duration::from_secs(40));
+        assert_eq!(retry_without_ui_delay(4), Duration::from_secs(60));
+        assert_eq!(retry_without_ui_delay(99), Duration::from_secs(60));
     }
 
     #[test]

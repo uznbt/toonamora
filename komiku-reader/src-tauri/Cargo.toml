@@ -1,6 +1,6 @@
 [package]
 name = "toonamora-desktop"
-version = "1.0.91"
+version = "1.0.92"
 description = "ToonAmora desktop"
 edition = "2021"
 license = "GPL-3.0-only"
@@ -32,9 +32,10 @@ sha2 = "0.10"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 [features]
-# Production builds embed `frontendDist` into the binary. Android always gets
-# this feature from `tauri android build`; desktop needs it explicitly so the
-# loopback server can serve the UI without a `dist` folder on disk.
+# Production desktop builds embed `frontendDist` into the binary so the
+# loopback server can serve the UI without a `dist` folder on disk. Android
+# enables this feature too, but `tauri.android.conf.json` points `frontendDist`
+# at a URL so `generate_context!` embeds no frontend assets into the APK.
 custom-protocol = ["tauri/custom-protocol"]
 
 # Android debug builds balloon past the free disk when every dependency

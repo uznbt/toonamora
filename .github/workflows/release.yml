@@ -316,14 +316,24 @@ jobs:
               echo "::error::APK dasar $apk masih membawa katalog play.db.omz."
               exit 1
             fi
+            if unzip -Z1 "$apk" | grep -qE '^assets/(index\.html$|dist/|assets/|.*\.(js|css)$)'; then
+              echo "::error::APK dasar $apk masih membawa aset UI ter-embed."
+              exit 1
+            fi
             for abi in "$@"; do
-              local so_size
-              so_size="$(unzip -p "$apk" "lib/$abi/libtoonamora_desktop_lib.so" | wc -c)"
+              local so_file so_size
+              so_file="$RUNNER_TEMP/libtoonamora-$abi.so"
+              unzip -p "$apk" "lib/$abi/libtoonamora_desktop_lib.so" > "$so_file"
+              so_size="$(wc -c < "$so_file")"
               echo "libtoonamora_desktop_lib.so $abi: $so_size byte"
               test "$so_size" -gt 1000000 \
                 || { echo "::error::$apk tidak memuat pustaka inti $abi."; exit 1; }
               test "$so_size" -lt 25000000 \
                 || { echo "::error::$apk $abi masih membawa katalog tertanam ($so_size byte)."; exit 1; }
+              if LC_ALL=C grep -aqE 'assets/[A-Za-z0-9_-]+-[A-Za-z0-9_-]+\.(js|css)' "$so_file"; then
+                echo "::error::$apk $abi masih membawa aset UI ter-embed."
+                exit 1
+              fi
             done
           }
 

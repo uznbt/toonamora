@@ -1,6 +1,8 @@
+#[cfg(not(target_os = "android"))]
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::mpsc;
+#[cfg(not(target_os = "android"))]
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -111,6 +113,7 @@ async fn bind_loopback(port: u16) -> std::io::Result<tokio::net::TcpListener> {
 
 /// The built frontend lives next to `src-tauri` during development and in
 /// `$RESOURCE/dist` after bundling. Keep both paths working.
+#[cfg(not(target_os = "android"))]
 fn resolve_dist_dir(app: &tauri::AppHandle) -> PathBuf {
     if let Ok(resource) = app
         .path()
@@ -135,10 +138,11 @@ fn resolve_dist_dir(app: &tauri::AppHandle) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("dist"))
 }
 
-/// Android (and bundled desktop builds) keep the frontend inside the app
-/// binary, unreachable through `tokio::fs`. Expose the embedded files lazily
-/// through the Tauri asset resolver so startup only decompresses the files
-/// the loopback server and WebView actually request.
+/// Bundled desktop builds keep the frontend inside the app binary, unreachable
+/// through `tokio::fs`. Expose the embedded files lazily through the Tauri asset
+/// resolver so startup only decompresses the files the loopback server and
+/// WebView actually request. Android deliberately has no embedded UI.
+#[cfg(not(target_os = "android"))]
 fn embedded_assets(app: &tauri::AppHandle) -> toonamora::util::AssetProvider {
     let resolver = app.asset_resolver();
     // Hanya kumpulkan nama berkas (tanpa dekompresi) supaya lookup tetap
@@ -172,8 +176,16 @@ fn start_core(app: &tauri::App) -> Result<u16, String> {
         .path()
         .app_data_dir()
         .map_err(|err| format!("gagal menentukan folder data: {err}"))?;
-    let dist_dir = resolve_dist_dir(app.handle());
-    let assets = embedded_assets(app.handle());
+    #[cfg(not(target_os = "android"))]
+    let dist_dir = Some(resolve_dist_dir(app.handle()));
+    #[cfg(not(target_os = "android"))]
+    let assets = Some(embedded_assets(app.handle()));
+    // APK Android tidak membawa UI sama sekali; core hanya menyajikan UI yang
+    // sudah diunduh ke folder data oleh `ui_sync`.
+    #[cfg(target_os = "android")]
+    let dist_dir: Option<PathBuf> = None;
+    #[cfg(target_os = "android")]
+    let assets = None;
     // Android recreates the activity after the task is swiped. The new
     // activity cannot rebuild the Tauri window, so Kotlin reads this file and
     // attaches a plain WebView to the still-running core instead.
@@ -184,10 +196,11 @@ fn start_core(app: &tauri::App) -> Result<u16, String> {
 
     let config = CoreConfig {
         base_dir: Some(data_dir),
-        dist_dir: Some(dist_dir),
-        assets: Some(assets),
+        dist_dir,
+        assets,
         app_version: Some(app.package_info().version.to_string()),
         app_only: true,
+        ui_only: cfg!(target_os = "android"),
         ..Default::default()
     };
     toonamora::init(config)?;
@@ -381,29 +394,52 @@ pub fn run() {
             // Jendela sengaja dibuat dengan about:blank: sebelum core siap,
             // WebView tidak boleh meminta `/` tanpa token karena retry
             // ERR_CONNECTION_REFUSED bisa menimpa navigasi bootstrap.
-            window.navigate(url.parse()?)?;
-            window.show()?;
-
-            // The window config already points at the preferred loopback
-            // origin, but the core can fall back to a random port. Keep
-            // nudging the WebView until it is on the port the core bound.
-            // Compare origins only: the bootstrap URL redirects to `/`.
-            let retry_window = window.clone();
-            let target = url.clone();
-            let origin_check = origin;
-            std::thread::spawn(move || {
-                for _ in 0..6 {
-                    std::thread::sleep(Duration::from_millis(400));
-                    let current = retry_window
-                        .url()
-                        .map(|value| value.to_string())
-                        .unwrap_or_default();
-                    if current.starts_with(&origin_check) {
-                        return;
-                    }
-                    let _ = retry_window.navigate(target.parse().unwrap());
+            #[cfg(target_os = "android")]
+            {
+                // APK tidak punya UI ter-embed. Jangan pernah navigasi ke core
+                // sebelum UI hasil unduhan aktif, supaya splash logo tidak
+                // menampilkan halaman kosong/error saat unduhan pertama.
+                if toonamora::ui_sync::active_version().is_some() {
+                    window.navigate(url.parse()?)?;
+                } else {
+                    let ready_window = window.clone();
+                    let ready_url = url.clone();
+                    std::thread::spawn(move || loop {
+                        if toonamora::ui_sync::active_version().is_some() {
+                            let _ = ready_window.navigate(ready_url.parse().unwrap());
+                            return;
+                        }
+                        std::thread::sleep(Duration::from_millis(250));
+                    });
                 }
-            });
+                window.show()?;
+            }
+            #[cfg(not(target_os = "android"))]
+            {
+                window.navigate(url.parse()?)?;
+                window.show()?;
+
+                // The window config already points at the preferred loopback
+                // origin, but the core can fall back to a random port. Keep
+                // nudging the WebView until it is on the port the core bound.
+                // Compare origins only: the bootstrap URL redirects to `/`.
+                let retry_window = window.clone();
+                let target = url.clone();
+                let origin_check = origin;
+                std::thread::spawn(move || {
+                    for _ in 0..6 {
+                        std::thread::sleep(Duration::from_millis(400));
+                        let current = retry_window
+                            .url()
+                            .map(|value| value.to_string())
+                            .unwrap_or_default();
+                        if current.starts_with(&origin_check) {
+                            return;
+                        }
+                        let _ = retry_window.navigate(target.parse().unwrap());
+                    }
+                });
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
