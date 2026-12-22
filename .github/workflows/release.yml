@@ -746,6 +746,13 @@ jobs:
           kunci orientasi (otomatis, potret, lanskap) di Android. Keduanya
           berlaku selama halaman baca terbuka dan tidak mengubah halaman lain.
 
+          Reader juga mendapat pintasan keyboard lengkap: Spasi untuk mulai
+          atau menjeda scroll otomatis, + / - untuk zoom, 0 untuk zoom 100%,
+          A/D atau panah kiri/kanan untuk pindah chapter, F untuk layar penuh,
+          dan ? untuk membuka bantuan pintasan. Saat scroll otomatis aktif,
+          menyentuh, menyeret, atau menggulir layar hanya menjeda sebentar lalu
+          scroll lanjut sendiri.
+
           Android (Android 7.0+, minSdk 24):
           - APK ditandatangani release key ToonAmora. Jika memperbarui dari
             v0.1.8 atau lebih lama, uninstall sekali dulu karena sertifikat
