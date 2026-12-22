@@ -13,6 +13,7 @@ import { buildProfileSignature, readRecommendationCache, writeRecommendationCach
 import { coverFullSize, coverHeroSize, coverUrl } from '../lib/covers';
 import { isGenreHidden, readHiddenGenres } from '../lib/genreFilters';
 import { writeHomeCache } from '../lib/homeCache';
+import { collectionTabFromParams } from '../lib/collectionTab';
 import useMediaQuery from '../lib/useMediaQuery';
 import '../HomeLayout.css';
 
@@ -79,7 +80,7 @@ const formatCompactCount = (value) => {
 };
 
 export default function Home() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const query = searchParams.get('s') || searchParams.get('q') || '';
   const tipe = searchParams.get('tipe') || '';
@@ -100,13 +101,7 @@ export default function Home() {
   const [activeRankTab, setActiveRankTab] = useState('mingguan');
   const [activeBaruTab, setActiveBaruTab] = useState('Semua');
   const [activeDesktopGenre, setActiveDesktopGenre] = useState('');
-  const [activeLibraryTab, setActiveLibraryTab] = useState(() => {
-    const mv = window.location.pathname === '/bookmark' ? 'bookmark'
-      : new URLSearchParams(window.location.search).get('mobile_view') || '';
-    if (mv === 'bookmark') return 'bookmark';
-    if (mv === 'history') return 'histori';
-    return 'lanjut';
-  });
+  const libraryTab = collectionTabFromParams(searchParams, mobileView);
   const [heroToast, setHeroToast] = useState(null);
   const [heroIndex, setHeroIndex] = useState(0);
   const isPhone = useMediaQuery('(max-width: 767px)');
@@ -164,10 +159,11 @@ export default function Home() {
     return () => { cancelled = true; };
   }, []);
 
-  useEffect(() => {
-    if (mobileView === 'bookmark') setActiveLibraryTab('bookmark');
-    else if (mobileView === 'history') setActiveLibraryTab('histori');
-  }, [mobileView]);
+  const selectLibraryTab = (next) => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', next);
+    setSearchParams(nextParams, { replace: true });
+  };
 
   // Sinkronisasi latar belakang menulis langsung ke localStorage. Muat ulang
   // state rak saat data berubah supaya daftar tidak menampilkan versi basi.
@@ -817,7 +813,6 @@ export default function Home() {
   const isHomeView = mobileView === '';
   const isLibraryView = mobileView === 'bookmark' || mobileView === 'history';
   const isSettingsView = mobileView === 'settings';
-  const libraryTab = activeLibraryTab;
 
   const inactiveList = JSON.parse(localStorage.getItem('hidden_genres') || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]');
   const isMangaAllowed = (m) => {
@@ -1222,13 +1217,13 @@ export default function Home() {
           {/* Tabs */}
           <div className="mb-6">
             <div className="segmented" role="group" aria-label="Filter perpustakaan">
-              <button type="button" aria-pressed={libraryTab === 'lanjut'} onClick={() => setActiveLibraryTab('lanjut')}>
+              <button type="button" aria-pressed={libraryTab === 'lanjut'} onClick={() => selectLibraryTab('lanjut')}>
                 Lanjutkan
               </button>
-              <button type="button" aria-pressed={libraryTab === 'histori'} onClick={() => setActiveLibraryTab('histori')}>
+              <button type="button" aria-pressed={libraryTab === 'histori'} onClick={() => selectLibraryTab('histori')}>
                 Riwayat
               </button>
-              <button type="button" aria-pressed={libraryTab === 'bookmark'} onClick={() => setActiveLibraryTab('bookmark')}>
+              <button type="button" aria-pressed={libraryTab === 'bookmark'} onClick={() => selectLibraryTab('bookmark')}>
                 Bookmark
               </button>
             </div>

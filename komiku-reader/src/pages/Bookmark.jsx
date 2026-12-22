@@ -1,23 +1,33 @@
 import { useState, useEffect } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import MangaCard from '../components/MangaCard';
 import LibraryTile from '../components/LibraryTile';
 import { removeHistoryItem } from '../lib/history';
+import { collectionTabFromParams } from '../lib/collectionTab';
 import { readRecommendationCache } from '../lib/recommendations';
 import { readHomeCache } from '../lib/homeCache';
 
 export default function Bookmark() {
+  const location = useLocation();
   if (window.innerWidth < 768) {
-    return <Navigate to="/?mobile_view=bookmark" replace />;
+    const params = new URLSearchParams(location.search);
+    params.set('mobile_view', 'bookmark');
+    return <Navigate to={`/?${params.toString()}`} replace />;
   }
   return <BookmarkDesktop />;
 }
 
 function BookmarkDesktop() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [bookmarks, setBookmarks] = useState([]);
   const [history, setHistory] = useState([]);
   const [recommendations, setRecommendations] = useState(null);
-  const [tab, setTab] = useState('bookmark');
+  const tab = collectionTabFromParams(searchParams);
+  const setTab = (next) => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', next);
+    setSearchParams(nextParams, { replace: true });
+  };
 
   useEffect(() => {
     const refreshLists = () => {
@@ -96,14 +106,14 @@ function BookmarkDesktop() {
 
       <div className="mb-6">
         <div className="segmented" role="group" aria-label="Filter koleksi">
-          <button type="button" aria-pressed={tab === 'bookmark'} onClick={() => setTab('bookmark')}>
-            Bookmark
+          <button type="button" aria-pressed={tab === 'lanjut'} onClick={() => setTab('lanjut')}>
+            Lanjutkan
           </button>
           <button type="button" aria-pressed={tab === 'histori'} onClick={() => setTab('histori')}>
             Riwayat
           </button>
-          <button type="button" aria-pressed={tab === 'lanjut'} onClick={() => setTab('lanjut')}>
-            Lanjutkan
+          <button type="button" aria-pressed={tab === 'bookmark'} onClick={() => setTab('bookmark')}>
+            Bookmark
           </button>
         </div>
       </div>
