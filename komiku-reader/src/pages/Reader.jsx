@@ -1,6 +1,6 @@
 import { Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw, Lock, LockOpen, Sun, SunDim } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw, Lock, LockOpen, Sun, SunDim, Keyboard } from 'lucide-react';
 import { sourceFor } from '../lib/format';
 import { markChapterRead } from '../lib/readChapters';
 import {
@@ -32,6 +32,8 @@ import ReaderLoadingSkeleton from '../components/ReaderLoadingSkeleton';
 
 const AUTO_SCROLL_SPEEDS = [30, 45, 60, 90, 120];
 const AUTO_SCROLL_LABELS = ['0.5x', '0.75x', '1x', '1.5x', '2x'];
+const AUTO_SCROLL_RESUME_DELAY_MS = 2500;
+const READER_ZOOM_STEP = 0.25;
 const ORIENTATION_LABELS = {
   auto: 'Otomatis',
   portrait: 'Potret',
@@ -307,7 +309,9 @@ export default function Reader() {
   const [downloadNote, setDownloadNote] = useState(null);
   const noteTimerRef = useRef(null);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const [isAutoScrolling, setIsAutoScrolling] = useState(false);
+  const [autoScrollHeld, setAutoScrollHeld] = useState(false);
   const [readProgress, setReadProgress] = useState(0);
   const [promoFilterOn, setPromoFilterOn] = useState(() => isPromoFilterEnabled());
   const [hiddenPromoPages, setHiddenPromoPages] = useState(() => new Set());
@@ -326,6 +330,8 @@ export default function Reader() {
   const gateCommittingRef = useRef(false);
   const gateCommitCountRef = useRef(0);
   const isAutoScrollingRef = useRef(false);
+  const autoScrollResumeTimerRef = useRef(null);
+  const autoScrollHeldRef = useRef(false);
   const wakeLockRef = useRef(null);
   const videoRef = useRef(null);
   const stageRef = useRef(null);
@@ -436,6 +442,9 @@ export default function Reader() {
     (READER_ORIENTATIONS.indexOf(readerOrientation) + 1) % READER_ORIENTATIONS.length
   ];
   const nextOrientationLabel = ORIENTATION_LABELS[nextOrientation];
+  const autoScrollLabel = isAutoScrolling
+    ? (autoScrollHeld ? 'Scroll otomatis dijeda sementara' : 'Jeda scroll otomatis')
+    : 'Mulai scroll otomatis';
 
   // Keep the next few chapters ready offline when the reader advances. The
   // queue dedupes by URL, so repeated renders never enqueue the same chapter.
@@ -459,18 +468,46 @@ export default function Reader() {
     })));
   }, [mangaInfo, mangaChapters, currentChapterIndex, savedDownloads, slug, offlineDownloads]);
 
-  const handleNavigateChapter = (chapter) => {
+  const handleNavigateChapter = useCallback((chapter) => {
     if (!chapter) return;
     setIsAutoScrolling(false);
     const urlPart = chapter.url.split('/').filter(Boolean).pop();
     // Replace instead of push: pindah chapter bukan halaman baru. Kalau
     // di-push, tombol kembali HP akan berjalan mundur lewat chapter lama.
     navigate(`/read/${encodeURIComponent(slug)}/${urlPart}`, { replace: true, state: location.state });
-  };
+  }, [slug, navigate, location.state]);
 
   const toggleAutoScroll = useCallback(() => {
     setIsAutoScrolling(prev => !prev);
   }, []);
+
+  // Auto-scroll mode stays on while the reader touches, wheels, or drags the
+  // page. Those gestures only hold it; the timer resumes scrolling by itself.
+  const pauseAutoScroll = useCallback(() => {
+    if (!isAutoScrollingRef.current) return;
+    window.clearTimeout(autoScrollResumeTimerRef.current);
+    autoScrollResumeTimerRef.current = null;
+    if (!autoScrollHeldRef.current) {
+      autoScrollHeldRef.current = true;
+      setAutoScrollHeld(true);
+    }
+  }, []);
+
+  const resumeAutoScrollAfter = useCallback((delay = AUTO_SCROLL_RESUME_DELAY_MS) => {
+    if (!isAutoScrollingRef.current) return;
+    window.clearTimeout(autoScrollResumeTimerRef.current);
+    autoScrollResumeTimerRef.current = window.setTimeout(() => {
+      autoScrollResumeTimerRef.current = null;
+      if (!isAutoScrollingRef.current) return;
+      autoScrollHeldRef.current = false;
+      setAutoScrollHeld(false);
+    }, delay);
+  }, []);
+
+  const holdAutoScroll = useCallback(() => {
+    pauseAutoScroll();
+    resumeAutoScrollAfter();
+  }, [pauseAutoScroll, resumeAutoScrollAfter]);
 
   // Preferensi bisa datang dari sinkronisasi saat reader sedang terbuka.
   // Ambil ulang kecepatan autoscroll tanpa memuat ulang halaman.
@@ -531,7 +568,7 @@ export default function Reader() {
     selectReaderOrientation(next);
   }, [readerOrientation, selectReaderOrientation]);
 
-  const toggleFullscreen = () => {
+  const toggleFullscreen = useCallback(() => {
     // Android WebView does not implement the Fullscreen API. The native shell
     // exposes an immersive-mode bridge instead.
     const nativeBridge = window.ToonAmoraNative;
@@ -558,11 +595,15 @@ export default function Reader() {
         });
       }
     }
-  };
+  }, [isFullscreen]);
 
   // Keep the latest back behaviour available to the native bridge without
   // re-registering it on every render.
   readerBackHandlerRef.current = () => {
+    if (showShortcuts) {
+      setShowShortcuts(false);
+      return;
+    }
     if (showMobileMenu) {
       setShowMobileMenu(false);
       return;
@@ -636,7 +677,6 @@ export default function Reader() {
       const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
       if (distance < 12) return;
       pinchRef.current = { distance, zoom: zoomRef.current };
-      setIsAutoScrolling(false);
       setShowNav(false);
       event.preventDefault();
     };
@@ -678,7 +718,6 @@ export default function Reader() {
         event.clientX,
         event.clientY,
       );
-      setIsAutoScrolling(false);
     };
 
     // Di PC yang sudah di-zoom, geser halaman dengan drag mouse. Tanpa ini
@@ -710,7 +749,6 @@ export default function Reader() {
         // Pointer capture can be unavailable on older WebViews; window
         // listeners below keep the drag working.
       }
-      setIsAutoScrolling(false);
       event.preventDefault();
     };
 
@@ -765,6 +803,8 @@ export default function Reader() {
     if (nativeBridge && typeof nativeBridge.setImmersive === 'function') {
       nativeBridge.setImmersive(false);
     }
+    window.clearTimeout(autoScrollResumeTimerRef.current);
+    autoScrollResumeTimerRef.current = null;
     pinchRef.current = null;
     zoomRef.current = 1;
     document.documentElement.classList.remove('reader-zoomed');
@@ -914,9 +954,10 @@ export default function Reader() {
     };
   }, [lastScrollY, navHovered]);
 
-  // Auto-scroll while reading
+  // Auto-scroll while reading. A temporary hold or an open reader dialog
+  // freezes the loop without leaving auto-scroll mode.
   useEffect(() => {
-    if (!isAutoScrolling) return;
+    if (!isAutoScrolling || autoScrollHeld || showMobileMenu || showShortcuts) return undefined;
 
     let frameId = null;
     let lastTime = null;
@@ -957,36 +998,70 @@ export default function Reader() {
     return () => {
       if (frameId !== null) window.cancelAnimationFrame(frameId);
     };
-  }, [isAutoScrolling, autoScrollSpeedIndex]);
+  }, [isAutoScrolling, autoScrollHeld, showMobileMenu, showShortcuts, autoScrollSpeedIndex]);
 
-  // Pause auto-scroll when the reader is dragged or wheeled manually
+  // Manual reading gestures temporarily hold auto-scroll. Touch and pointer
+  // holds last until release; wheel keeps resetting a short resume timer.
   useEffect(() => {
-    if (!isAutoScrolling) return;
+    if (!isAutoScrolling) return undefined;
 
-    let touchStartY = null;
-    const stop = () => setIsAutoScrolling(false);
-    const handleWheel = (event) => {
-      if (event.deltaY !== 0) stop();
+    let touching = false;
+    let pointerHeld = false;
+
+    const onTouchStart = (event) => {
+      if (!event.touches.length) return;
+      touching = true;
+      pauseAutoScroll();
     };
-    const handleTouchStart = (event) => {
-      touchStartY = event.touches[0]?.clientY ?? null;
+    const onTouchMove = () => {
+      if (touching) pauseAutoScroll();
     };
-    const handleTouchMove = (event) => {
-      const currentY = event.touches[0]?.clientY;
-      if (touchStartY !== null && typeof currentY === 'number' && Math.abs(currentY - touchStartY) > 12) {
-        stop();
-      }
+    const onTouchEnd = (event) => {
+      if (event.touches.length > 0 || !touching) return;
+      touching = false;
+      if (!pointerHeld) resumeAutoScrollAfter();
+    };
+    const onWheel = (event) => {
+      if (event.deltaY !== 0 || event.deltaX !== 0) holdAutoScroll();
+    };
+    const onPointerDown = (event) => {
+      if (event.pointerType === 'touch') return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      pointerHeld = true;
+      pauseAutoScroll();
+    };
+    const onPointerEnd = (event) => {
+      if (event.pointerType === 'touch' || !pointerHeld) return;
+      pointerHeld = false;
+      if (!touching) resumeAutoScrollAfter();
+    };
+    const onWindowBlur = () => {
+      touching = false;
+      pointerHeld = false;
+      resumeAutoScrollAfter();
     };
 
-    window.addEventListener('wheel', handleWheel, { passive: true });
-    window.addEventListener('touchstart', handleTouchStart, { passive: true });
-    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    window.addEventListener('wheel', onWheel, { passive: true });
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    window.addEventListener('pointerup', onPointerEnd, { passive: true });
+    window.addEventListener('pointercancel', onPointerEnd, { passive: true });
+    window.addEventListener('blur', onWindowBlur);
     return () => {
-      window.removeEventListener('wheel', handleWheel);
-      window.removeEventListener('touchstart', handleTouchStart);
-      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointerup', onPointerEnd);
+      window.removeEventListener('pointercancel', onPointerEnd);
+      window.removeEventListener('blur', onWindowBlur);
     };
-  }, [isAutoScrolling]);
+  }, [isAutoScrolling, holdAutoScroll, pauseAutoScroll, resumeAutoScrollAfter]);
 
   useEffect(() => {
     setIsAutoScrolling(false);
@@ -1013,11 +1088,77 @@ export default function Reader() {
   // Keyboard Shortcuts for Reader
   useEffect(() => {
     const handleKeyDown = (e) => {
-      // Jangan trigger jika user sedang mengetik di input/textarea
-      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+      const active = document.activeElement;
+      const activeTag = active?.tagName;
+      // Jangan trigger jika user sedang mengetik di input/textarea.
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag) || active?.isContentEditable) return;
 
-      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) {
-        setIsAutoScrolling(false);
+      if (e.key === 'Escape') {
+        if (showShortcuts) {
+          e.preventDefault();
+          setShowShortcuts(false);
+          return;
+        }
+        if (showMobileMenu) {
+          e.preventDefault();
+          setShowMobileMenu(false);
+          return;
+        }
+        if (isFullscreen) {
+          e.preventDefault();
+          toggleFullscreen();
+        }
+        return;
+      }
+
+      if (showShortcuts) {
+        if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+          e.preventDefault();
+          setShowShortcuts(false);
+        }
+        return;
+      }
+
+      if (showMobileMenu) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === ' ' || e.code === 'Space') {
+        e.preventDefault();
+        toggleAutoScroll();
+        return;
+      }
+
+      if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+        e.preventDefault();
+        holdAutoScroll();
+        setShowShortcuts(true);
+        return;
+      }
+
+      if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
+        e.preventDefault();
+        holdAutoScroll();
+        applyReaderZoom(zoomRef.current + READER_ZOOM_STEP, window.innerWidth / 2, window.innerHeight / 2);
+        return;
+      }
+
+      if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') {
+        e.preventDefault();
+        holdAutoScroll();
+        applyReaderZoom(zoomRef.current - READER_ZOOM_STEP, window.innerWidth / 2, window.innerHeight / 2);
+        return;
+      }
+
+      if (e.key === '0' || e.code === 'Numpad0') {
+        e.preventDefault();
+        holdAutoScroll();
+        applyReaderZoom(1, window.innerWidth / 2, window.innerHeight / 2);
+        return;
+      }
+
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) {
+        holdAutoScroll();
+        return;
       }
 
       switch (e.key) {
@@ -1046,7 +1187,18 @@ export default function Reader() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [prevChapter, nextChapter, slug]);
+  }, [
+    prevChapter,
+    nextChapter,
+    handleNavigateChapter,
+    toggleFullscreen,
+    toggleAutoScroll,
+    holdAutoScroll,
+    applyReaderZoom,
+    showShortcuts,
+    showMobileMenu,
+    isFullscreen,
+  ]);
 
   // 1. Fetch Manga Details to get the chapter list
   useEffect(() => {
@@ -1394,6 +1546,14 @@ export default function Reader() {
 
   useEffect(() => {
     isAutoScrollingRef.current = isAutoScrolling;
+    if (!isAutoScrolling) {
+      window.clearTimeout(autoScrollResumeTimerRef.current);
+      autoScrollResumeTimerRef.current = null;
+      if (autoScrollHeldRef.current) {
+        autoScrollHeldRef.current = false;
+        setAutoScrollHeld(false);
+      }
+    }
   }, [isAutoScrolling]);
 
   // Browser tidak boleh mengambil alih tarikan di dasar chapter sebagai
@@ -1946,8 +2106,8 @@ export default function Reader() {
                 type="button"
                 onClick={toggleAutoScroll}
                 aria-pressed={isAutoScrolling}
-                aria-label={isAutoScrolling ? 'Jeda scroll otomatis' : 'Mulai scroll otomatis'}
-                title={isAutoScrolling ? 'Jeda scroll otomatis' : 'Mulai scroll otomatis'}
+                aria-label={autoScrollLabel}
+                title={autoScrollLabel}
               >
                 {isAutoScrolling ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
                 <span>{isAutoScrolling ? 'Jeda' : 'Auto'}</span>
@@ -2031,6 +2191,16 @@ export default function Reader() {
                 <Download aria-hidden="true" />
               )}
             </button>
+
+            <button
+              type="button"
+              onClick={() => setShowShortcuts(true)}
+              className="reader-icon-btn"
+              title="Pintasan keyboard (?)"
+              aria-label="Buka bantuan pintasan keyboard"
+            >
+              <Keyboard aria-hidden="true" />
+            </button>
           </div>
         </div>
         <div className="reader-progress" aria-hidden="true">
@@ -2055,7 +2225,8 @@ export default function Reader() {
           type="button"
           onClick={toggleAutoScroll}
           aria-pressed={isAutoScrolling}
-          aria-label={isAutoScrolling ? 'Jeda scroll otomatis' : 'Mulai scroll otomatis'}
+          aria-label={autoScrollLabel}
+          title={autoScrollLabel}
           className="reader-mobile-icon"
         >
           {isAutoScrolling ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
@@ -2156,6 +2327,18 @@ export default function Reader() {
 
           <button
             type="button"
+            onClick={() => { setShowMobileMenu(false); setShowShortcuts(true); }}
+            className="mobile-reader-row"
+          >
+            <Keyboard aria-hidden="true" />
+            <span>
+              <span className="mobile-reader-row-label">Pintasan &amp; bantuan</span>
+              <span className="mobile-reader-row-meta">Daftar tombol pintas dan cara kerja scroll otomatis.</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => { handleShareChapter(); setShowMobileMenu(false); }}
             className="mobile-reader-row"
           >
@@ -2205,7 +2388,11 @@ export default function Reader() {
             <div className="mobile-reader-auto-head">
               <div className="min-w-0">
                 <p>Scroll otomatis</p>
-                <small>Ikuti bacaan tanpa perlu geser layar.</small>
+                <small>
+                  {isAutoScrolling && autoScrollHeld
+                    ? 'Dijeda sebentar, scroll akan lanjut sendiri.'
+                    : 'Ikuti bacaan tanpa perlu geser layar. Sentuh atau gulir untuk jeda sebentar.'}
+                </small>
               </div>
               <button
                 type="button"
@@ -2302,13 +2489,86 @@ export default function Reader() {
         </div>
       </div>
 
+      {showShortcuts && (
+        <div
+          className="reader-help-overlay"
+          role="presentation"
+          onClick={() => setShowShortcuts(false)}
+        >
+          <section
+            className="reader-help-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reader-shortcuts-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="reader-help-head">
+              <div>
+                <p className="kicker">Bantuan</p>
+                <h2 id="reader-shortcuts-title">Pintasan reader</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowShortcuts(false)}
+                aria-label="Tutup bantuan pintasan"
+                className="icon-btn"
+                autoFocus
+              >
+                <X aria-hidden="true" />
+              </button>
+            </header>
+
+            <dl className="reader-help-list">
+              <div className="reader-help-row">
+                <dt><kbd>Spasi</kbd></dt>
+                <dd>Mulai atau jeda scroll otomatis</dd>
+              </div>
+              <div className="reader-help-row">
+                <dt>
+                  <kbd>←</kbd><kbd>→</kbd>
+                  <span className="reader-help-slash">/</span>
+                  <kbd>A</kbd><kbd>D</kbd>
+                </dt>
+                <dd>Chapter sebelumnya / berikutnya</dd>
+              </div>
+              <div className="reader-help-row">
+                <dt><kbd>+</kbd><kbd>-</kbd></dt>
+                <dd>Perbesar / perkecil halaman</dd>
+              </div>
+              <div className="reader-help-row">
+                <dt><kbd>0</kbd></dt>
+                <dd>Kembalikan zoom ke 100%</dd>
+              </div>
+              <div className="reader-help-row">
+                <dt><kbd>F</kbd></dt>
+                <dd>Masuk atau keluar layar penuh</dd>
+              </div>
+              <div className="reader-help-row">
+                <dt><kbd>?</kbd></dt>
+                <dd>Buka atau tutup bantuan ini</dd>
+              </div>
+              <div className="reader-help-row">
+                <dt><kbd>Esc</kbd></dt>
+                <dd>Tutup bantuan atau keluar layar penuh</dd>
+              </div>
+            </dl>
+
+            <p className="reader-help-note">
+              Saat scroll otomatis aktif, menyentuh atau menggulir layar hanya menjeda sebentar
+              lalu scroll lanjut sendiri. Cubit layar untuk zoom dan ketuk layar untuk menampilkan
+              kontrol.
+            </p>
+          </section>
+        </div>
+      )}
+
       <div
         ref={stageRef}
         className="reader-stage"
         onClick={() => {
           stopVideoFallback();
           if (isAutoScrolling) {
-            setIsAutoScrolling(false);
+            holdAutoScroll();
             setShowNav(true);
             return;
           }

@@ -40,7 +40,7 @@
 | 📚 | **Satu rak, banyak sumber** | Katalog Komiku, Wurmz, dan CGBUM dalam satu antarmuka. |
 | 🗂️ | **Pustaka terkurasi** | 34 genre pilihan dengan tab Manga, Manhwa, dan Manhua. Bukan daftar tag mentah seperti situs sumber. |
 | 🛡️ | **Filter orang tua** | Umur di bawah 18 otomatis menyembunyikan genre sensitif. Genre dewasa dipisah di Pengaturan dan bisa dinyalakan sendiri. |
-| 📖 | **Reader yang nyaman** | Mode baca vertikal, riwayat chapter, dan bookmark tersimpan lokal. Layar bisa dijaga tetap menyala dan orientasi dikunci di Android. Di akhir chapter ada batas dengan meter gulir; chapter berikutnya baru dimuat setelah batas itu ditarik dan dilepas. |
+| 📖 | **Reader yang nyaman** | Mode baca vertikal, riwayat chapter, dan bookmark tersimpan lokal. Scroll otomatis berhenti sebentar saat disentuh lalu lanjut sendiri, dengan pintasan keyboard lengkap (`Spasi`, `+`/`-`, `F`, `?`). Layar bisa dijaga tetap menyala dan orientasi dikunci di Android. Di akhir chapter ada batas dengan meter gulir; chapter berikutnya baru dimuat setelah batas itu ditarik dan dilepas. |
 | 🔐 | **Akun opsional** | Daftar dan masuk dengan username dan kata sandi untuk menyinkronkan bookmark, riwayat, dan pengaturan. Reader tetap bisa dipakai tanpa akun. |
 | 📥 | **Baca tanpa internet** | Di aplikasi, chapter offline ditandai centang, unduhan massal berjalan berurutan dengan progres halaman, dan simpan manual diprioritaskan. Di browser, tombol unduh langsung menghasilkan PDF. |
 | 🖼️ | **Proxy gambar** | Cover dan halaman dimuat lewat backend sendiri agar tidak kena hotlink. |
