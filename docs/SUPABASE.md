@@ -95,8 +95,10 @@ Actions → Variables** dan tambahkan:
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Publishable/anon key |
 
 Workflow release membaca kedua variable itu saat build Android, Linux, macOS,
-dan Windows. Kalau variable belum diisi, build tetap berhasil dan halaman login
-menampilkan catatan "Login belum aktif di build ini".
+dan Windows. Workflow **Build UI** juga memakai variable yang sama supaya
+bundel `ui-data` tidak mematikan login saat menggantikan UI bawaan aplikasi.
+Kalau variable belum diisi, build tetap berhasil dan halaman login menampilkan
+catatan "Login belum aktif di build ini".
 
 ## 4. Cara kerja sinkronisasi
 
