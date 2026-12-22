@@ -5,7 +5,7 @@ import SiteFooter from './components/SiteFooter';
 import MobileNav from './components/MobileNav';
 import SideRail from './components/SideRail';
 import NotificationCenter from './components/NotificationCenter';
-import SwipeNavigation from './components/SwipeNavigation';
+import MobileTabPager from './components/MobileTabPager';
 import WindowControls from './components/WindowControls';
 import { readHomeCache } from './lib/homeCache';
 import CatalogGate from './components/CatalogGate';
@@ -201,7 +201,10 @@ export default function App() {
           <DeepLinkBridge />
           <GlobalShortcuts />
           {!isBarePage && <RailChrome />}
-          <SwipeNavigation>
+          <MobileTabPager
+            pages={{ Home, SearchMobile, Pustaka, Downloads }}
+            fallback={pageFallback}
+          >
             <Suspense fallback={pageFallback}>
               <Routes>
                 <Route path="/" element={<Home />} />
@@ -218,7 +221,7 @@ export default function App() {
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
-          </SwipeNavigation>
+          </MobileTabPager>
           {!isReaderPage && !isAuthPage && <SiteFooter />}
           {!isBarePage && <MobileNav />}
           <NotificationCenter />

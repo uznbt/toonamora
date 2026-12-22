@@ -253,54 +253,35 @@ img { max-width: 100%; }
   background: var(--ui-bg);
 }
 
-.swipe-stage {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
+.tab-pager {
   width: 100%;
-  min-width: 0;
-}
-.swipe-stage.is-swiping {
-  will-change: transform;
-}
-
-@keyframes swipe-old-next {
-  to { transform: translate3d(-100%, 0, 0); }
-}
-@keyframes swipe-new-next {
-  from { transform: translate3d(100%, 0, 0); }
-}
-@keyframes swipe-old-prev {
-  to { transform: translate3d(100%, 0, 0); }
-}
-@keyframes swipe-new-prev {
-  from { transform: translate3d(-100%, 0, 0); }
-}
-
-::view-transition {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
   background: var(--ui-bg);
 }
-::view-transition-group(root) {
-  animation: none;
+.tab-pager::-webkit-scrollbar {
+  display: none;
 }
-html[data-swipe-dir]::view-transition-old(root),
-html[data-swipe-dir]::view-transition-new(root) {
-  mix-blend-mode: normal;
-  animation-duration: 260ms;
-  animation-timing-function: cubic-bezier(0.22, 0.72, 0.2, 1);
-  animation-fill-mode: both;
+.tab-pager-track {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
 }
-html[data-swipe-dir="next"]::view-transition-old(root) {
-  animation-name: swipe-old-next;
+.tab-pane {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
 }
-html[data-swipe-dir="next"]::view-transition-new(root) {
-  animation-name: swipe-new-next;
-}
-html[data-swipe-dir="prev"]::view-transition-old(root) {
-  animation-name: swipe-old-prev;
-}
-html[data-swipe-dir="prev"]::view-transition-new(root) {
-  animation-name: swipe-new-prev;
+.tab-pane .manga-rail,
+.tab-pane .segmented,
+.tab-pane #ranking-section,
+.tab-pane .detail-tabs {
+  overscroll-behavior-x: contain;
 }
 
 @media (max-width: 767px) {
