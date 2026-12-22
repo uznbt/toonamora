@@ -84,7 +84,14 @@ window.addEventListener('toonamora:catalog-ready', runGenreMigration);
 // Android keeps the WebView clear of the system bars and paints the strip with
 // this colour. Follow the in-app theme so dark/paper stay consistent.
 const nativeShell = Boolean(window.ToonAmoraNative);
-if (nativeShell) document.documentElement.classList.add('native-shell');
+if (nativeShell) {
+  document.documentElement.classList.add('native-shell');
+  // Reader-only window flags do not survive a WebView reload through React
+  // cleanup, so clear them when a fresh page boots. The reader reapplies its
+  // own preference if the reload happened on a reading route.
+  try { window.ToonAmoraNative.setOrientationLock?.('auto'); } catch (e) {}
+  try { window.ToonAmoraNative.setKeepScreenOn?.(false); } catch (e) {}
+}
 const syncNativeChrome = () => {
   const bridge = window.ToonAmoraNative;
   if (!bridge || typeof bridge.setChromeColor !== 'function') return;

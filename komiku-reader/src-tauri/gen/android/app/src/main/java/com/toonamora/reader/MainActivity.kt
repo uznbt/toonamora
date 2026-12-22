@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
@@ -20,6 +21,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -843,6 +845,36 @@ open class MainActivity : TauriActivity() {
         @JavascriptInterface
         fun setReaderBack(active: Boolean) {
           runOnUiThread { readerBackActive = active }
+        }
+
+        // Reader-only orientation lock. "auto" hands rotation back to Android;
+        // portrait/landscape keep the reading surface in that orientation.
+        @JavascriptInterface
+        fun setOrientationLock(mode: String) {
+          val target = when (mode) {
+            "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+          }
+          runOnUiThread {
+            try {
+              if (requestedOrientation != target) requestedOrientation = target
+            } catch (_: Exception) {
+            }
+          }
+        }
+
+        // FLAG_KEEP_SCREEN_ON works in every Android WebView build, unlike the
+        // browser Screen Wake Lock API. The reader clears it when it unmounts.
+        @JavascriptInterface
+        fun setKeepScreenOn(enabled: Boolean) {
+          runOnUiThread {
+            if (enabled) {
+              window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+              window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+          }
         }
 
         // The web app sends the full desired topic set plus bookmarked slugs.

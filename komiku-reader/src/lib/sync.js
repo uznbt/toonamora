@@ -1,5 +1,10 @@
 import { SUPABASE_TABLE, getSupabase, isSupabaseConfigured } from './supabase';
 import {
+  READER_KEEP_AWAKE_KEY,
+  READER_ORIENTATION_KEY,
+  normalizeReaderOrientation,
+} from './readerControls';
+import {
   SYNC_COLLECTIONS,
   diffAgainstBaseline,
   hashSnapshot,
@@ -85,6 +90,18 @@ const SETTINGS = {
       return Number.isFinite(parsed) ? parsed : 2;
     },
     write: (value) => writeRaw('komiku_autoscroll_speed', String(Number(value) || 2)),
+  },
+  readerKeepAwake: {
+    storageKey: READER_KEEP_AWAKE_KEY,
+    defaultValue: true,
+    read: (raw) => raw !== 'false',
+    write: (value) => writeRaw(READER_KEEP_AWAKE_KEY, value === false ? 'false' : 'true'),
+  },
+  readerOrientation: {
+    storageKey: READER_ORIENTATION_KEY,
+    defaultValue: 'auto',
+    read: (raw) => normalizeReaderOrientation(raw),
+    write: (value) => writeRaw(READER_ORIENTATION_KEY, normalizeReaderOrientation(value)),
   },
   notifyPrefs: {
     storageKey: 'toonamora_notify_prefs_v1',

@@ -742,6 +742,10 @@ jobs:
           ToonAmora 1.0 adalah rilis stabil pertama: katalog lengkap, indeks
           genre Pustaka, dan gambar pratinjau tautan yang baru.
 
+          Reader kini punya pilihan layar tetap menyala di semua platform dan
+          kunci orientasi (otomatis, potret, lanskap) di Android. Keduanya
+          berlaku selama halaman baca terbuka dan tidak mengubah halaman lain.
+
           Android (Android 7.0+, minSdk 24):
           - APK ditandatangani release key ToonAmora. Jika memperbarui dari
             v0.1.8 atau lebih lama, uninstall sekali dulu karena sertifikat

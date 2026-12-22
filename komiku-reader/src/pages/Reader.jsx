@@ -1,6 +1,6 @@
 import { Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw, Lock, LockOpen, Sun, SunDim } from 'lucide-react';
 import { sourceFor } from '../lib/format';
 import { markChapterRead } from '../lib/readChapters';
 import {
@@ -12,6 +12,18 @@ import {
   formatDuration,
 } from '../lib/downloadQueue';
 import { readReaderPosition, saveReaderPosition, readPageSizes, savePageSizes, clearReaderPosition } from '../lib/readerScroll';
+import {
+  READER_ORIENTATIONS,
+  applyNativeKeepScreenOn,
+  applyReaderOrientation,
+  hasNativeKeepScreenOn,
+  hasNativeOrientationLock,
+  readReaderKeepAwake,
+  readReaderOrientation,
+  supportsReaderKeepAwake,
+  writeReaderKeepAwake,
+  writeReaderOrientation,
+} from '../lib/readerControls';
 import { isPromoFilterEnabled, isPromoImage, isPromoTiles } from '../lib/promoFilter';
 import { useReaderBack } from '../lib/navigation';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
@@ -20,6 +32,11 @@ import ReaderLoadingSkeleton from '../components/ReaderLoadingSkeleton';
 
 const AUTO_SCROLL_SPEEDS = [30, 45, 60, 90, 120];
 const AUTO_SCROLL_LABELS = ['0.5x', '0.75x', '1x', '1.5x', '2x'];
+const ORIENTATION_LABELS = {
+  auto: 'Otomatis',
+  portrait: 'Potret',
+  landscape: 'Lanskap',
+};
 
 // Panel batas chapter baru muncul setelah pembaca menarik melewati dasar
 // halaman. Jarak tarik menentukan tinggi panel; ambangnya membuka chapter
@@ -298,6 +315,10 @@ export default function Reader() {
     const saved = parseInt(localStorage.getItem('komiku_autoscroll_speed') || '2', 10);
     return Number.isInteger(saved) && saved >= 0 && saved < AUTO_SCROLL_SPEEDS.length ? saved : 2;
   });
+  const [readerKeepAwake, setReaderKeepAwake] = useState(() => readReaderKeepAwake());
+  const [readerOrientation, setReaderOrientation] = useState(() => readReaderOrientation());
+  const [keepAwakeSupported] = useState(() => supportsReaderKeepAwake());
+  const [orientationLockSupported] = useState(() => hasNativeOrientationLock());
   const gateRef = useRef(null);
   const gatePullRef = useRef(0);
   const gateSpringRafRef = useRef(0);
@@ -410,6 +431,11 @@ export default function Reader() {
   // Kilau di dalam meter bergerak makin cepat saat tarikan mendekati penuh.
   const gateGlintDuration = (2.2 - (gatePercent / 100) * 1.5).toFixed(2);
   const gateGlintOpacity = (0.45 + (gatePercent / 100) * 0.35).toFixed(2);
+  const orientationLabel = ORIENTATION_LABELS[readerOrientation] || ORIENTATION_LABELS.auto;
+  const nextOrientation = READER_ORIENTATIONS[
+    (READER_ORIENTATIONS.indexOf(readerOrientation) + 1) % READER_ORIENTATIONS.length
+  ];
+  const nextOrientationLabel = ORIENTATION_LABELS[nextOrientation];
 
   // Keep the next few chapters ready offline when the reader advances. The
   // queue dedupes by URL, so repeated renders never enqueue the same chapter.
@@ -455,6 +481,8 @@ export default function Reader() {
         setAutoScrollSpeedIndex(saved);
       }
       setPromoFilterOn(isPromoFilterEnabled());
+      setReaderKeepAwake(readReaderKeepAwake());
+      setReaderOrientation(readReaderOrientation());
     };
     window.addEventListener('toonamora:settings', refreshSettings);
     return () => window.removeEventListener('toonamora:settings', refreshSettings);
@@ -482,6 +510,26 @@ export default function Reader() {
     localStorage.setItem('komiku_autoscroll_speed', String(next));
     window.dispatchEvent(new Event('toonamora:settings'));
   }, [autoScrollSpeedIndex]);
+
+  const toggleReaderKeepAwake = useCallback(() => {
+    const next = !readerKeepAwake;
+    setReaderKeepAwake(next);
+    writeReaderKeepAwake(next);
+    window.dispatchEvent(new Event('toonamora:settings'));
+  }, [readerKeepAwake]);
+
+  const selectReaderOrientation = useCallback((mode) => {
+    const next = READER_ORIENTATIONS.includes(mode) ? mode : 'auto';
+    setReaderOrientation(next);
+    writeReaderOrientation(next);
+    window.dispatchEvent(new Event('toonamora:settings'));
+  }, []);
+
+  const cycleReaderOrientation = useCallback(() => {
+    const index = READER_ORIENTATIONS.indexOf(readerOrientation);
+    const next = READER_ORIENTATIONS[(index + 1) % READER_ORIENTATIONS.length];
+    selectReaderOrientation(next);
+  }, [readerOrientation, selectReaderOrientation]);
 
   const toggleFullscreen = () => {
     // Android WebView does not implement the Fullscreen API. The native shell
@@ -728,37 +776,71 @@ export default function Reader() {
     window.scrollTo(0, window.scrollY);
   }, []);
 
-  // Screen Wake Lock API
+  // Keep the reading surface awake: the Android bridge uses the native window
+  // flag, while desktop browsers use the Screen Wake Lock API.
   useEffect(() => {
+    if (hasNativeKeepScreenOn()) {
+      applyNativeKeepScreenOn(readerKeepAwake);
+      return () => {
+        applyNativeKeepScreenOn(false);
+      };
+    }
+
+    const stale = wakeLockRef.current;
+    wakeLockRef.current = null;
+    if (!readerKeepAwake || typeof navigator === 'undefined' || !navigator.wakeLock) {
+      if (stale) stale.release().catch(() => {});
+      return undefined;
+    }
+    if (stale) stale.release().catch(() => {});
+
+    let cancelled = false;
     const requestWakeLock = async () => {
+      if (cancelled || document.visibilityState !== 'visible' || wakeLockRef.current) return;
       try {
-        if ('wakeLock' in navigator) {
-          wakeLockRef.current = await navigator.wakeLock.request('screen');
+        const lock = await navigator.wakeLock.request('screen');
+        if (cancelled) {
+          lock.release().catch(() => {});
+          return;
         }
-      } catch (err) {
-        console.error('Wake Lock error:', err.message);
+        wakeLockRef.current = lock;
+        lock.addEventListener?.('release', () => {
+          if (wakeLockRef.current === lock) wakeLockRef.current = null;
+        });
+      } catch {
+        // Browser bisa menolak saat mode hemat daya; coba lagi ketika tab terlihat.
       }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') requestWakeLock();
     };
 
     requestWakeLock();
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        requestWakeLock();
-      }
-    };
-
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
+      cancelled = true;
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      if (wakeLockRef.current !== null) {
-        wakeLockRef.current.release().then(() => {
-          wakeLockRef.current = null;
-        }).catch(() => { });
-      }
+      const current = wakeLockRef.current;
+      wakeLockRef.current = null;
+      if (current) current.release().catch(() => {});
     };
-  }, []);
+  }, [readerKeepAwake]);
+
+  // Android orientation lock follows the reader setting and releases when the
+  // reader closes so the rest of the app keeps rotating normally.
+  useEffect(() => {
+    if (!orientationLockSupported) return;
+    applyReaderOrientation(readerOrientation);
+  }, [orientationLockSupported, readerOrientation]);
+
+  useEffect(() => {
+    if (!orientationLockSupported) return undefined;
+    return () => {
+      applyReaderOrientation('auto');
+    };
+  }, [orientationLockSupported]);
 
   // Auto-hide nav on scroll. Phones start with a clean reading surface; tap
   // the page to bring the controls back.
@@ -1882,6 +1964,32 @@ export default function Reader() {
               </button>
             </div>
 
+            {keepAwakeSupported && (
+              <button
+                type="button"
+                onClick={toggleReaderKeepAwake}
+                className="reader-icon-btn"
+                aria-pressed={readerKeepAwake}
+                title={readerKeepAwake ? 'Layar tetap menyala: aktif' : 'Layar tetap menyala: mati'}
+                aria-label={readerKeepAwake ? 'Matikan layar tetap menyala' : 'Aktifkan layar tetap menyala'}
+              >
+                {readerKeepAwake ? <Sun aria-hidden="true" /> : <SunDim aria-hidden="true" />}
+              </button>
+            )}
+
+            {orientationLockSupported && (
+              <button
+                type="button"
+                onClick={cycleReaderOrientation}
+                className="reader-icon-btn"
+                aria-pressed={readerOrientation !== 'auto'}
+                title={`Orientasi: ${orientationLabel}. Klik untuk ${nextOrientationLabel}`}
+                aria-label={`Kunci orientasi ${orientationLabel}. Ganti ke ${nextOrientationLabel}`}
+              >
+                {readerOrientation === 'auto' ? <LockOpen aria-hidden="true" /> : <Lock aria-hidden="true" />}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={toggleFullscreen}
@@ -2129,6 +2237,68 @@ export default function Reader() {
               </div>
             </div>
           </div>
+
+          {(keepAwakeSupported || orientationLockSupported) && (
+            <div className="mobile-reader-comfort">
+              <div className="mobile-reader-comfort-head">
+                <div className="min-w-0">
+                  <p>Kenyamanan layar</p>
+                  <small>
+                    {orientationLockSupported
+                      ? 'Jaga layar tetap menyala dan kunci arah bacaan.'
+                      : 'Jaga layar tetap menyala selama membaca.'}
+                  </small>
+                </div>
+              </div>
+
+              {keepAwakeSupported && (
+                <button
+                  type="button"
+                  onClick={toggleReaderKeepAwake}
+                  className="mobile-reader-row mobile-reader-toggle-row"
+                  aria-pressed={readerKeepAwake}
+                >
+                  {readerKeepAwake ? <Sun aria-hidden="true" /> : <SunDim aria-hidden="true" />}
+                  <span className="mobile-reader-row-copy">
+                    <span className="mobile-reader-row-label">Layar tetap menyala</span>
+                    <span className="mobile-reader-row-meta">
+                      {readerKeepAwake
+                        ? 'Layar tidak meredup saat membaca.'
+                        : 'Layar mengikuti pengaturan perangkat.'}
+                    </span>
+                  </span>
+                  <span className="mobile-reader-toggle-state" aria-hidden="true">
+                    {readerKeepAwake ? 'Aktif' : 'Mati'}
+                  </span>
+                </button>
+              )}
+
+              {orientationLockSupported && (
+                <div className="mobile-reader-orientation">
+                  <div className="mobile-reader-speed-head">
+                    <span>Kunci orientasi</span>
+                    <span>{orientationLabel}</span>
+                  </div>
+                  <div
+                    className="mobile-reader-speed-grid mobile-reader-orientation-grid"
+                    role="group"
+                    aria-label="Kunci orientasi"
+                  >
+                    {READER_ORIENTATIONS.map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => selectReaderOrientation(mode)}
+                        aria-pressed={readerOrientation === mode}
+                      >
+                        {ORIENTATION_LABELS[mode]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

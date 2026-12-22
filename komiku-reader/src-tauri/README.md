@@ -169,6 +169,12 @@ dari rilis `ui-data` saat pertama jalan dan splash logo tetap tampil sampai UI
 siap. Build ini sudah diuji di Redmi Note 9 Pro (Android 12): beranda, detail
 komik, tema terang/gelap, dan status bar.
 
+Bridge `ToonAmoraNative` juga menyediakan `setOrientationLock` (otomatis,
+potret, lanskap) dan `setKeepScreenOn` untuk kontrol reader. Keduanya hanya
+berlaku selama halaman reader terbuka, direset saat reader ditutup, dan
+dibersihkan lagi saat halaman dimuat ulang. Preferensi pengguna disimpan di
+localStorage dan ikut tersinkron bersama pengaturan lain.
+
 ### Catatan jaringan
 
 Beberapa jaringan memblokir IPv4 ke Google/Maven/Gradle sementara IPv6 lancar.
