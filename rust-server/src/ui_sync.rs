@@ -299,7 +299,8 @@ static ACTIVE: RwLock<Option<ActiveUi>> = RwLock::new(None);
 #[derive(Serialize, Deserialize)]
 struct ActivePointer {
     version: u64,
-    app_version: String,
+    #[serde(default)]
+    min_app_version: String,
 }
 
 fn lock_status() -> std::sync::MutexGuard<'static, StatusData> {
@@ -780,10 +781,10 @@ fn extract_archive_into(
     Ok(target)
 }
 
-fn write_active_pointer(ui_root: &Path, version: u64, app_version: &str) -> Result<(), String> {
+fn write_active_pointer(ui_root: &Path, version: u64, min_app_version: &str) -> Result<(), String> {
     let pointer = ActivePointer {
         version,
-        app_version: app_version.to_string(),
+        min_app_version: min_app_version.to_string(),
     };
     let bytes = serde_json::to_vec(&pointer)
         .map_err(|err| format!("gagal membuat penanda UI aktif: {err}"))?;
@@ -796,11 +797,17 @@ fn write_active_pointer(ui_root: &Path, version: u64, app_version: &str) -> Resu
     Ok(())
 }
 
-fn load_active_from(ui_root: &Path, app_version: &str) -> Option<ActiveUi> {
+fn load_active_from(ui_root: &Path, app_version: Option<&str>) -> Option<ActiveUi> {
     let bytes = std::fs::read(ui_root.join("active.json")).ok()?;
     let pointer: ActivePointer = serde_json::from_slice(&bytes).ok()?;
-    if pointer.version == 0 || pointer.app_version != app_version {
+    if pointer.version == 0 {
         return None;
+    }
+    let minimum = pointer.min_app_version.trim();
+    if let Some(current) = app_version {
+        if !minimum.is_empty() && !version_at_least(current, minimum) {
+            return None;
+        }
     }
     let dir = ui_root.join(pointer.version.to_string());
     if !dir.join("index.html").is_file() {
@@ -812,10 +819,9 @@ fn load_active_from(ui_root: &Path, app_version: &str) -> Option<ActiveUi> {
     })
 }
 
-fn activate_version(version: u64, target: PathBuf) -> Result<(), String> {
+fn activate_version(version: u64, target: PathBuf, min_app_version: &str) -> Result<(), String> {
     let ui_root = ui_dir();
-    let app_version = crate::update::app_version();
-    write_active_pointer(&ui_root, version, &app_version)?;
+    write_active_pointer(&ui_root, version, min_app_version)?;
     let previous = active_version();
     *ACTIVE
         .write()
@@ -833,13 +839,15 @@ fn activate_version(version: u64, target: PathBuf) -> Result<(), String> {
     Ok(())
 }
 
-/// Muat UI yang pernah diunduh untuk versi aplikasi ini dan bersihkan sisa
-/// unduhan lama. Dipanggil dari [`crate::init`].
+/// Muat UI yang pernah diunduh selama masih kompatibel dengan versi aplikasi
+/// ini dan bersihkan sisa unduhan lama. UI aktif sengaja tidak diikat ke versi
+/// aplikasi yang mengunduhnya agar pembaruan APK tidak memicu unduh ulang dan
+/// muat ulang halaman. Dipanggil dari [`crate::init`].
 pub fn init() {
     let ui_root = ui_dir();
     let _ = std::fs::create_dir_all(&ui_root);
-    let app_version = crate::update::app_version();
-    let active = load_active_from(&ui_root, &app_version);
+    let app_version = crate::update::explicit_app_version();
+    let active = load_active_from(&ui_root, app_version.as_deref());
     let keep = active
         .as_ref()
         .map(|item| vec![item.version])
@@ -900,7 +908,7 @@ async fn run_pipeline() -> Result<Outcome, String> {
     })
     .await
     .map_err(|err| format!("gagal memasang UI: {err}"))??;
-    activate_version(manifest.version, target)?;
+    activate_version(manifest.version, target, &manifest.min_app_version)?;
     let _ = tokio::fs::remove_file(&part).await;
     Ok(Outcome::Installed(manifest.version))
 }
@@ -1147,14 +1155,27 @@ mod tests {
     }
 
     #[test]
-    fn active_pointer_is_scoped_to_app_version() {
+    fn active_pointer_survives_app_upgrade_and_checks_min_version() {
         let root = temp_dir("pointer");
         let ui_root = root.join("ui");
         std::fs::create_dir_all(ui_root.join("7")).unwrap();
         std::fs::write(ui_root.join("7/index.html"), b"<html>v7</html>").unwrap();
         write_active_pointer(&ui_root, 7, "1.0.88").unwrap();
-        assert_eq!(load_active_from(&ui_root, "1.0.88").unwrap().version, 7);
-        assert!(load_active_from(&ui_root, "1.0.89").is_none());
+        assert_eq!(load_active_from(&ui_root, Some("1.0.88")).unwrap().version, 7);
+        assert_eq!(load_active_from(&ui_root, Some("1.0.89")).unwrap().version, 7);
+        assert_eq!(load_active_from(&ui_root, None).unwrap().version, 7);
+
+        write_active_pointer(&ui_root, 7, "1.0.90").unwrap();
+        assert!(load_active_from(&ui_root, Some("1.0.89")).is_none());
+        assert_eq!(load_active_from(&ui_root, Some("1.0.90")).unwrap().version, 7);
+
+        // Penanda lama yang belum menyimpan min_app_version tetap kompatibel.
+        std::fs::write(
+            ui_root.join("active.json"),
+            br#"{"version":7,"app_version":"1.0.88"}"#,
+        )
+        .unwrap();
+        assert_eq!(load_active_from(&ui_root, Some("1.0.91")).unwrap().version, 7);
         let _ = std::fs::remove_dir_all(&root);
     }
 }
