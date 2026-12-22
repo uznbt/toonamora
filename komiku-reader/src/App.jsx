@@ -5,6 +5,7 @@ import SiteFooter from './components/SiteFooter';
 import MobileNav from './components/MobileNav';
 import SideRail from './components/SideRail';
 import NotificationCenter from './components/NotificationCenter';
+import SwipeNavigation from './components/SwipeNavigation';
 import WindowControls from './components/WindowControls';
 import { readHomeCache } from './lib/homeCache';
 import CatalogGate from './components/CatalogGate';
@@ -199,6 +200,7 @@ export default function App() {
           <ScrollToTop />
           <DeepLinkBridge />
           <GlobalShortcuts />
+          <SwipeNavigation />
           {!isBarePage && <RailChrome />}
           <Suspense fallback={pageFallback}>
             <Routes>

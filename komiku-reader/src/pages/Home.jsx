@@ -13,7 +13,12 @@ import { buildProfileSignature, readRecommendationCache, writeRecommendationCach
 import { coverFullSize, coverHeroSize, coverUrl } from '../lib/covers';
 import { isGenreHidden, readHiddenGenres } from '../lib/genreFilters';
 import { writeHomeCache } from '../lib/homeCache';
-import { collectionTabFromParams } from '../lib/collectionTab';
+import {
+  collectionTabFromParams,
+  readStoredCollectionTab,
+  rememberCollectionTab,
+  resolveCollectionTab,
+} from '../lib/collectionTab';
 import useMediaQuery from '../lib/useMediaQuery';
 import '../HomeLayout.css';
 
@@ -101,7 +106,6 @@ export default function Home() {
   const [activeRankTab, setActiveRankTab] = useState('mingguan');
   const [activeBaruTab, setActiveBaruTab] = useState('Semua');
   const [activeDesktopGenre, setActiveDesktopGenre] = useState('');
-  const libraryTab = collectionTabFromParams(searchParams, mobileView);
   const [heroToast, setHeroToast] = useState(null);
   const [heroIndex, setHeroIndex] = useState(0);
   const isPhone = useMediaQuery('(max-width: 767px)');
@@ -119,6 +123,14 @@ export default function Home() {
     } catch {
       return [];
     }
+  });
+  const explicitLibraryTab = collectionTabFromParams(searchParams, mobileView);
+  const libraryTab = resolveCollectionTab({
+    explicit: explicitLibraryTab,
+    stored: readStoredCollectionTab(),
+    hasContinue: history.some((item) => (Number(item.progress) || 0) < 100),
+    hasHistory: history.length > 0,
+    hasBookmarks: bookmarks.length > 0,
   });
   const [genreModalOpen, setGenreModalOpen] = useState(false);
   const [genreCovers, setGenreCovers] = useState({});
@@ -160,6 +172,7 @@ export default function Home() {
   }, []);
 
   const selectLibraryTab = (next) => {
+    rememberCollectionTab(next);
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('tab', next);
     setSearchParams(nextParams, { replace: true });

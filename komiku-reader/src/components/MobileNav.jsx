@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { Bookmark, Download, House, LibraryBig, Search } from 'lucide-react';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
+import { activeMobileTab } from '../lib/mobileTabs';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Beranda', icon: House, match: 'home' },
@@ -20,18 +21,7 @@ export default function MobileNav() {
   const navItems = NAV_ITEMS.filter(
     (item) => item.to !== '/unduhan' || supportsOfflineDownloads(),
   );
-  const mobileView = new URLSearchParams(location.search).get('mobile_view');
-  const activeMatch = location.pathname === '/unduhan'
-    ? 'unduhan'
-    : location.pathname === '/bookmark' || mobileView === 'bookmark' || mobileView === 'history'
-      ? 'koleksi'
-      : location.pathname === '/cari'
-        ? 'cari'
-        : location.pathname === '/pustaka'
-          ? 'pustaka'
-          : location.pathname === '/' && mobileView !== 'settings'
-            ? 'home'
-            : '';
+  const activeMatch = activeMobileTab(location.pathname, location.search);
 
   return (
     <nav className="mobile-nav md:hidden" aria-label="Navigasi utama">

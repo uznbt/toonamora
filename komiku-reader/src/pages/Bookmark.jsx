@@ -3,7 +3,12 @@ import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import MangaCard from '../components/MangaCard';
 import LibraryTile from '../components/LibraryTile';
 import { removeHistoryItem } from '../lib/history';
-import { collectionTabFromParams } from '../lib/collectionTab';
+import {
+  collectionTabFromParams,
+  readStoredCollectionTab,
+  rememberCollectionTab,
+  resolveCollectionTab,
+} from '../lib/collectionTab';
 import { readRecommendationCache } from '../lib/recommendations';
 import { readHomeCache } from '../lib/homeCache';
 
@@ -22,12 +27,6 @@ function BookmarkDesktop() {
   const [bookmarks, setBookmarks] = useState([]);
   const [history, setHistory] = useState([]);
   const [recommendations, setRecommendations] = useState(null);
-  const tab = collectionTabFromParams(searchParams);
-  const setTab = (next) => {
-    const nextParams = new URLSearchParams(searchParams);
-    nextParams.set('tab', next);
-    setSearchParams(nextParams, { replace: true });
-  };
 
   useEffect(() => {
     const refreshLists = () => {
@@ -82,6 +81,20 @@ function BookmarkDesktop() {
 
   const orderedHistory = [...history].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
   const continueList = orderedHistory.filter(item => (item.progress || 0) < 100);
+  const explicitTab = collectionTabFromParams(searchParams);
+  const tab = resolveCollectionTab({
+    explicit: explicitTab,
+    stored: readStoredCollectionTab(),
+    hasContinue: continueList.length > 0,
+    hasHistory: orderedHistory.length > 0,
+    hasBookmarks: bookmarks.length > 0,
+  });
+  const setTab = (next) => {
+    rememberCollectionTab(next);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', next);
+    setSearchParams(nextParams, { replace: true });
+  };
   const list = tab === 'histori'
     ? orderedHistory
     : tab === 'lanjut'
