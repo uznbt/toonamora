@@ -424,6 +424,12 @@ open class MainActivity : TauriActivity() {
   private fun configureWebView(webView: WebView) {
     this.webView = webView
 
+    // Android WebView draws its own overlay scrollbars outside the CSS
+    // scrollbar rules, so disable them at the native view level.
+    webView.setVerticalScrollBarEnabled(false)
+    webView.setHorizontalScrollBarEnabled(false)
+    webView.overScrollMode = View.OVER_SCROLL_NEVER
+
     // The reader tells us when it is on screen and receives the back press
     // itself, so chapter changes never become browser history entries.
     // Everywhere else this walks the WebView history like the Tauri shell.
