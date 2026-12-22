@@ -786,15 +786,27 @@ async fn api_chapter(
     if matches!(host.as_str(), "wurmz.net" | "www.wurmz.net") {
         return match external::wurmz_chapter(&url).await {
             Ok(mut value) => {
-                if let Some(pages) = value.get("pages").and_then(Value::as_array) {
-                    let pages: Vec<String> = pages
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_string)
-                        .collect();
-                    if let Some(object) = value.as_object_mut() {
-                        object.insert("pages".to_string(), json!(proxify_pages(&pages)));
-                    }
+                let proxied = value
+                    .get("pages")
+                    .and_then(Value::as_array)
+                    .map(|pages| {
+                        let pages: Vec<String> = pages
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_string)
+                            .collect();
+                        proxify_pages(&pages)
+                    })
+                    .unwrap_or_default();
+                if proxied.is_empty() {
+                    eprintln!("[API CHAPTER] Wurmz tanpa halaman valid: {url}");
+                    return error(
+                        StatusCode::BAD_GATEWAY,
+                        "Chapter Wurmz tidak punya halaman yang bisa ditampilkan",
+                    );
+                }
+                if let Some(object) = value.as_object_mut() {
+                    object.insert("pages".to_string(), json!(proxied));
                 }
                 ok_no_store(value)
             }
@@ -4013,8 +4025,8 @@ mod tests {
         app_bootstrap_response, build_offline_tile_manifest, collect_allowed_pages, db,
         external_detail_from_value, freshness, is_local_request, is_loopback_request,
         is_tunnel_proxy_request, normalized_chapter_url, offline_json, parse_byte_range,
-        query_token, read_offline_tile_manifest, request_has_app_token, safe_dist_path,
-        serve_catchall, token_matches, util,
+        proxify_pages, query_token, read_offline_tile_manifest, request_has_app_token,
+        safe_dist_path, serve_catchall, token_matches, util,
     };
     use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
     use serde_json::json;
@@ -4037,6 +4049,24 @@ mod tests {
         ] {
             assert!(is_loopback_request(&headers(host)), "{host}");
         }
+    }
+
+    #[test]
+    fn wurmz_proxified_pages_keep_new_cdn_hosts() {
+        let pages = vec![
+            "https://i00.img00.org/_f/3b/page.webp".to_string(),
+            "https://cdn.kiryuu.io/D/series/1/1.jpg".to_string(),
+            "https://hwg.imgsvr.my.id/comic/series/chapter/001.webp".to_string(),
+            "https://img.klikcdn.com/data-manga/page/1.jpg".to_string(),
+            "https://cdn-2.uqni.net/users/588/2026/12/t4kmwztku-977353.png".to_string(),
+        ];
+        let proxied = proxify_pages(&pages);
+        assert_eq!(proxied.len(), 4);
+        assert!(
+            proxied
+                .iter()
+                .all(|page| page.starts_with("/api/proxy_image?url="))
+        );
     }
 
     #[test]

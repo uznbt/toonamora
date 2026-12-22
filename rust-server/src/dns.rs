@@ -15,11 +15,12 @@ use serde_json::Value;
 /// resolvers filter them even when the main site resolves fine.
 fn needs_doh(host: &str) -> bool {
     let host = host.to_ascii_lowercase();
+    if crate::util::is_wurmz_image_host(&host) {
+        return true;
+    }
     [
         "komiku",
         "mangaku.top",
-        "wurmz.net",
-        "uqni.net",
         "voratoon.com",
         "cgb.my.id",
         "cgbum.com",
@@ -145,7 +146,17 @@ mod tests {
         assert!(needs_doh("wurmz.net"));
         assert!(needs_doh("cgb.my.id"));
         assert!(needs_doh("img.cgbum.com"));
-        assert!(needs_doh("cdn-2.uqni.net"));
+        for host in [
+            "cdn-2.uqni.net",
+            "i00.img00.org",
+            "i09.img01.org",
+            "i03.img02.org",
+            "cdn.kiryuu.io",
+            "hwg.imgsvr.my.id",
+            "img.klikcdn.com",
+        ] {
+            assert!(needs_doh(host), "{host}");
+        }
         assert!(needs_doh("comicvine.gamespot.com"));
         assert!(!needs_doh("example.com"));
     }

@@ -27,6 +27,19 @@ pub fn embedded_asset(path: &str) -> Option<Vec<u8>> {
         .and_then(|provider| provider(path.trim_start_matches('/')))
 }
 
+/// Wurmz rotates chapter pages across several image CDNs. Keep them in one
+/// list so proxying, referer selection, and DoH fallback stay aligned.
+const WURMZ_IMAGE_HOST_SUFFIXES: &[&str] = &[
+    "wurmz.net",
+    "uqni.net",
+    "img00.org",
+    "img01.org",
+    "img02.org",
+    "cdn.kiryuu.io",
+    "hwg.imgsvr.my.id",
+    "img.klikcdn.com",
+];
+
 pub const ALLOWED_IMAGE_HOST_SUFFIXES: &[&str] = &[
     "komiku.org",
     "komiku.co.id",
@@ -35,8 +48,6 @@ pub const ALLOWED_IMAGE_HOST_SUFFIXES: &[&str] = &[
     "mangaku.top",
     "cgb.my.id",
     "cgbum.com",
-    "wurmz.net",
-    "uqni.net",
     "voratoon.com",
     "comicvine.gamespot.com",
 ];
@@ -302,8 +313,12 @@ pub fn host_matches(host: &str, suffixes: &[&str]) -> bool {
         .any(|suffix| host == *suffix || host.ends_with(&format!(".{suffix}")))
 }
 
+pub fn is_wurmz_image_host(host: &str) -> bool {
+    host_matches(host, WURMZ_IMAGE_HOST_SUFFIXES)
+}
+
 pub fn is_allowed_image_host(host: &str) -> bool {
-    host_matches(host, ALLOWED_IMAGE_HOST_SUFFIXES)
+    host_matches(host, ALLOWED_IMAGE_HOST_SUFFIXES) || is_wurmz_image_host(host)
 }
 
 pub fn is_allowed_chapter_url(raw: &str) -> bool {
@@ -322,7 +337,7 @@ pub fn image_referer_for_host(host: &str) -> &'static str {
     let host = host.to_ascii_lowercase();
     if host.ends_with("voratoon.com") {
         "https://cdn.voratoon.com/"
-    } else if host.ends_with("wurmz.net") || host.ends_with("uqni.net") {
+    } else if is_wurmz_image_host(&host) {
         "https://wurmz.net/"
     } else if host.ends_with("cgb.my.id") || host.ends_with("cgbum.com") {
         "https://cgbum.com/"
@@ -798,6 +813,27 @@ mod tests {
     }
 
     #[test]
+    fn wurmz_cdn_images_are_proxied() {
+        for raw in [
+            "https://i00.img00.org/_f/3b/page.webp",
+            "https://i09.img01.org/_f/3b/page.webp",
+            "https://i03.img02.org/_f/3b/page.webp",
+            "https://cdn.kiryuu.io/D/series/1/1.jpg",
+            "https://hwg.imgsvr.my.id/comic/series/chapter/001.webp",
+            "https://img.klikcdn.com/data-manga/page/1.jpg",
+        ] {
+            let parsed = Url::parse(raw).unwrap();
+            let host = parsed.host_str().unwrap();
+            assert!(is_allowed_image_host(host), "{host}");
+            let proxied = to_proxy_image_url(raw);
+            assert!(proxied.starts_with("/api/proxy_image?url="), "{raw}");
+            assert!(!proxied.contains("://"), "{raw}");
+        }
+        assert!(!is_allowed_image_host("img00.org.evil.example"));
+        assert!(!is_allowed_image_host("cdn.kiryuu.io.evil.example"));
+    }
+
+    #[test]
     fn translate_covers_clears_unknown_hosts() {
         let mut value = serde_json::json!({
             "cover": "https://tracker.example/pixel.png",
@@ -828,10 +864,17 @@ mod tests {
             image_referer_for_host("img.cgbum.com"),
             "https://cgbum.com/"
         );
-        assert_eq!(
-            image_referer_for_host("cdn-2.uqni.net"),
-            "https://wurmz.net/"
-        );
+        for host in [
+            "cdn-2.uqni.net",
+            "i00.img00.org",
+            "i09.img01.org",
+            "i03.img02.org",
+            "cdn.kiryuu.io",
+            "hwg.imgsvr.my.id",
+            "img.klikcdn.com",
+        ] {
+            assert_eq!(image_referer_for_host(host), "https://wurmz.net/", "{host}");
+        }
         assert_eq!(
             image_referer_for_host("comicvine.gamespot.com"),
             "https://comicvine.gamespot.com/"
