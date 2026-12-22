@@ -253,6 +253,25 @@ img { max-width: 100%; }
   background: var(--ui-bg);
 }
 
+.swipe-stage {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+}
+.swipe-stage.is-swiping {
+  will-change: transform;
+}
+
+@media (max-width: 767px) {
+  html,
+  body {
+    overflow-x: hidden;
+    overscroll-behavior-x: none;
+  }
+}
+
 .app-nav {
   background: var(--nav-bg);
   border-bottom: 1px solid var(--nav-border);

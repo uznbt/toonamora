@@ -200,24 +200,25 @@ export default function App() {
           <ScrollToTop />
           <DeepLinkBridge />
           <GlobalShortcuts />
-          <SwipeNavigation />
           {!isBarePage && <RailChrome />}
-          <Suspense fallback={pageFallback}>
-            <Routes>
-              <Route path="/" element={<Home />} />
-              <Route path="/pustaka" element={<Pustaka />} />
-              <Route path="/bookmark" element={<Bookmark />} />
-              <Route path="/masuk" element={<Login />} />
-              <Route path="/daftar" element={<Signup />} />
-              <Route path="/akun" element={<Account />} />
-              <Route path="/cari" element={<SearchMobile />} />
-              <Route path="/unduhan" element={<Downloads />} />
-              <Route path="/download" element={<DownloadApp />} />
-              <Route path="/manga/:slug" element={<MangaDetail />} />
-              <Route path="/read/:slug/:chapterUrl" element={<Reader />} />
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </Suspense>
+          <SwipeNavigation>
+            <Suspense fallback={pageFallback}>
+              <Routes>
+                <Route path="/" element={<Home />} />
+                <Route path="/pustaka" element={<Pustaka />} />
+                <Route path="/bookmark" element={<Bookmark />} />
+                <Route path="/masuk" element={<Login />} />
+                <Route path="/daftar" element={<Signup />} />
+                <Route path="/akun" element={<Account />} />
+                <Route path="/cari" element={<SearchMobile />} />
+                <Route path="/unduhan" element={<Downloads />} />
+                <Route path="/download" element={<DownloadApp />} />
+                <Route path="/manga/:slug" element={<MangaDetail />} />
+                <Route path="/read/:slug/:chapterUrl" element={<Reader />} />
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </Suspense>
+          </SwipeNavigation>
           {!isReaderPage && !isAuthPage && <SiteFooter />}
           {!isBarePage && <MobileNav />}
           <NotificationCenter />
