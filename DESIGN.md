@@ -349,7 +349,7 @@ Pustaka adalah halaman indeks, bukan feed kedua.
 
 ## Detail manga
 
-- `.detail-main` maks 1320 px. Top bar detail: tombol kembali ikon bulat 2.25rem tanpa label teks dengan panah bergeser 2 px saat hover, breadcrumb uppercase 0.58rem tracking 0.13em yang dipotong ellipsis, tombol share bulat 2.15rem, tanpa garis bawah. Di ponsel top bar diletakkan rapat di bawah navbar dengan padding atas 0.15rem.
+- `.detail-main` maks 1320 px. Top bar detail: tombol kembali ikon bulat 2.25rem tanpa label teks dengan panah kembali melengkung pekat yang bergeser 2 px saat hover, breadcrumb uppercase 0.58rem tracking 0.13em yang dipotong ellipsis, tombol share bulat 2.15rem, tanpa garis bawah. Di ponsel top bar diletakkan rapat di bawah navbar dengan padding atas 0.15rem.
 - Hero detail: satu kolom di ponsel, grid `235px minmax(0, 1fr)` mulai 768 px dengan gap 3rem, menjadi `270px` dengan gap 4rem mulai 1120 px.
 - Cover: rasio 4:5, radius 8 px, border garis. Batas tinggi dasar 54vh, tetapi pada media query ponsel (`<=767px`) aturan berikutnya menimpanya menjadi `max-height: 50vh` dengan lebar penuh. Mulai 768 px menjadi rasio 3:4 tanpa batas tinggi.
 - Aksi utama di bawah cover: tombol primary dan secondary sejajar dengan lebar sama (`flex: 1 1 0`), min-height 2.45rem, font 0.68rem, radius 8 px, label panjang dipotong ellipsis. Lebar tidak berubah saat tombol simpan berubah menjadi tersimpan; status aktif memakai border dan teks aksen.
@@ -368,7 +368,7 @@ Pustaka adalah halaman indeks, bukan feed kedua.
 - Menu utama: kicker "ToonAmora", h1 "Pengaturan" 1.65rem, lalu grup "Akun", "Preferensi", "Aplikasi", "Dukungan". Baris menu min-height 4.15rem, ikon berlian 2.25rem, judul 0.95rem 650, deskripsi 0.76rem, chevron 1rem. Hover mengubah teks dan wajah berlian menjadi aksen.
 - Grup "Akun" membuka `/akun`; baris akun memakai avatar berlian dan status sinkronisasi.
 - Grup "Preferensi": Tampilan, Konten & filter, Notifikasi, dan Penyimpanan (hanya bila unduhan offline didukung). Grup "Aplikasi" menyesuaikan kemampuan build: Pembaruan, Latar belakang, Mirror node, Buka tautan. "Dukungan": Traktir kopi dengan QR.
-- Subhalaman memakai query `?section=...`, judul detail 1.4rem (1.35rem di ponsel) dengan tombol kembali bulat 2.35rem. Posisi scroll menu diingat saat masuk dan keluar subhalaman.
+- Subhalaman memakai query `?section=...`, judul detail 1.4rem (1.35rem di ponsel) dengan tombol kembali bulat 2.35rem berisi panah kembali melengkung yang sama seperti halaman lain. Posisi scroll menu diingat saat masuk dan keluar subhalaman.
 - Label grup uppercase 0.64rem 800 tracking 0.08em (0.63rem di ponsel). Baris pengaturan min-height 3.5rem, teks 0.95rem, deskripsi 0.76rem. Disclosure min-height 3.4rem dengan chevron berputar 0.18s.
 - Switch, input umur, dan select mengikuti spesifikasi komponen. Tombol aksi kecil pengaturan (bersihkan cache, periksa pembaruan, tautan) memakai radius 6 px, min-height 2.4rem, font 0.78rem 700; aksi destruktif memakai border dan teks `--ui-danger`.
 - Panel "Terapkan perubahan" hanya muncul bila ada perubahan dan valid. Fixed di bawah, di ponsel di atas bottom nav (`bottom: calc(4.5rem + safe-area)`, native shell 4.5rem), mulai 768 px `bottom: 1.5rem`. Tombolnya lebar maksimal 560 px, min-height 3rem, radius 8 px, dengan animasi masuk 0.18s.
@@ -385,7 +385,7 @@ Pustaka adalah halaman indeks, bukan feed kedua.
 ### Ponsel (`<=900px`)
 
 - Showcase, glow fixed, dan kartu kaca dihapus. Latar halaman memakai radial `--ui-accent-soft` dari kanan atas.
-- Top bar auth sticky dengan grid `1fr auto 1fr`: tombol kembali kiri, wordmark tengah 1.35rem, padding aman atas (native shell tidak menggandakan inset), border bawah `--ui-line-soft`.
+- Top bar auth sticky dengan grid `1fr auto 1fr`: tombol kembali ikon kiri 2.75rem tanpa label teks dengan panah kembali melengkung, wordmark tengah 1.35rem, padding aman atas (native shell tidak menggandakan inset), border bawah `--ui-line-soft`.
 - Kartu transparan tanpa border, radius, atau bayangan. Konten form memakai lebar penuh maksimal 30rem, padding samping 1.1rem. Judul `clamp(2rem, 8.8vw, 2.55rem)` dengan `text-wrap: balance`.
 - Field tinggi 3.35rem, radius 8 px, latar `--ui-surface-raised`, input 1rem, label mengambang 1rem menjadi 0.7rem, reveal 2.75rem, submit min-height 3.4rem radius 8 px font 0.95rem.
 - Tautan bawah dan teks legal tidak memakai garis pemisah lagi; tautan memakai underline tipis. Di bawah 480 px padding bar dan konten mengecil.
@@ -411,10 +411,10 @@ Reader adalah shell sendiri: navbar, rail, footer, dan bottom nav tab disembunyi
 ### Halaman dan bingkai
 
 - Halaman mengalir vertikal dalam kolom maksimal 820 px (lebar penuh di ponsel). Latar halaman dan gambar memakai `--t-slate-950` (`#09090b` di Ink, `#e4e4e7` di Paper), sehingga Paper tetap netral terang tanpa membuat tepi gambar menyatu dengan putih murni.
-- Desktop: top bar fixed min-height 3.9rem, konten dalam maksimal 1180 px, padding 0.45rem 1.25rem. Berisi tombol kembali outline (min 2.1rem, uppercase 0.6rem), eyebrow 0.52rem uppercase di atas judul 0.78rem, lalu auto-scroll (play/pause + kecepatan), kontrol kenyamanan native, layar penuh, bagikan, unduh/PDF, dan bantuan `?`.
-- Bottom nav desktop fixed selebar layar dengan isi maks 820 px: tombol chapter sebelumnya/berikutnya dan posisi chapter, min-height 2.35rem, radius 8 px. Shadow atas hanya saat terlihat.
+- Desktop: top bar fixed min-height 3.9rem, konten dalam maksimal 1180 px, padding 0.45rem 1.25rem. Berisi tombol kembali ikon outline 2.1rem tanpa label teks dengan panah kembali melengkung, eyebrow 0.52rem uppercase di atas judul 0.78rem, lalu auto-scroll (play/pause + kecepatan), kontrol kenyamanan native, layar penuh, bagikan, unduh/PDF, dan bantuan `?`.
+- Bottom nav fixed selebar layar dengan isi maks 820 px: tombol ikon chapter sebelumnya/berikutnya 2.75rem berisi chevron tebal tanpa label teks di kiri dan kanan, posisi chapter di tengah, min-height 2.75rem, radius 8 px. Shadow atas hanya saat terlihat.
 - Progress bar 2 px di bawah top bar desktop (`width` bertransisi 0.12s linear). Di ponsel progress bar 2 px tetap menempel di tepi atas layar, `z-70`, tidak ikut tersembunyi.
-- Ponsel: top bar dan bottom nav fixed mengambang. Tombol ikon top bar berukuran 2.75rem, meta eyebrow 0.5rem, dan judul 0.7rem. Keduanya bersembunyi saat pengguna menggulir ke bawah atau setelah interaksi, dan muncul kembali saat layar diketuk atau menggulir ke atas; transisi transform 0.2s. Stage mengisi penuh tanpa reserve band atas/bawah.
+- Ponsel: top bar dan bottom nav fixed mengambang. Tombol ikon top bar berukuran 2.75rem dengan panah kembali melengkung yang sama, meta eyebrow 0.5rem, dan judul 0.7rem. Keduanya bersembunyi saat pengguna menggulir ke bawah atau setelah interaksi, dan muncul kembali saat layar diketuk atau menggulir ke atas; transisi transform 0.2s. Stage mengisi penuh tanpa reserve band atas/bawah.
 - Bar reader dan mobile memakai permukaan solid dan shadow karena benar-benar mengambang di atas halaman. Native shell dan mode immersive (`html.reader-immersive`) menyesuaikan padding safe area agar tidak dobel.
 
 ### Gambar, zoom, dan posisi

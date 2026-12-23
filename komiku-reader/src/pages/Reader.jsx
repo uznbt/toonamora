@@ -1,6 +1,6 @@
 import { Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback, memo } from 'react';
 import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw, Lock, LockOpen, Sun, SunDim, Keyboard, ListChecks, ListPlus, ListX } from 'lucide-react';
+import { ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw, Lock, LockOpen, Sun, SunDim, Keyboard, ListChecks, ListPlus, ListX } from 'lucide-react';
 import { sourceFor } from '../lib/format';
 import { markChapterRead } from '../lib/readChapters';
 import {
@@ -40,6 +40,7 @@ import { useReaderBack } from '../lib/navigation';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { chapterShareUrl, shareLink } from '../lib/shareLink';
 import ReaderLoadingSkeleton from '../components/ReaderLoadingSkeleton';
+import BackIcon from '../components/BackIcon';
 
 const AUTO_SCROLL_SPEEDS = [30, 45, 60, 90, 120];
 const AUTO_SCROLL_LABELS = ['0.5x', '0.75x', '1x', '1.5x', '2x'];
@@ -1930,7 +1931,7 @@ export default function Reader() {
         <p>{error || 'Halaman kosong atau diblokir oleh sumber.'}</p>
         <div className="reader-state-actions">
           <button type="button" onClick={goBackToDetail} className="btn-primary">
-            <ArrowLeft aria-hidden="true" />
+            <BackIcon />
             Kembali ke detail
           </button>
           {cgbumFallbackUrl && (
@@ -2203,10 +2204,10 @@ export default function Reader() {
             type="button"
             onClick={goBackToDetail}
             className="reader-back"
+            aria-label="Kembali ke daftar chapter"
             title="Kembali ke daftar chapter"
           >
-            <ArrowLeft aria-hidden="true" />
-            <span>Detail</span>
+            <BackIcon />
           </button>
 
           <div className="reader-meta" data-tauri-drag-region>
@@ -2342,8 +2343,9 @@ export default function Reader() {
           onClick={goBackToDetail}
           className="reader-mobile-back"
           aria-label="Kembali ke detail komik"
+          title="Kembali ke detail komik"
         >
-          <ArrowLeft aria-hidden="true" />
+          <BackIcon />
         </button>
         <div className="reader-mobile-meta">
           <p>{mangaInfo?.title || 'Reader'}</p>
@@ -2385,9 +2387,10 @@ export default function Reader() {
             onClick={() => handleNavigateChapter(prevChapter)}
             disabled={!prevChapter}
             className="reader-bottom-step"
+            aria-label="Chapter sebelumnya"
+            title="Chapter sebelumnya"
           >
-            <ChevronLeft aria-hidden="true" />
-            <span>Sebelumnya</span>
+            <ChevronLeft aria-hidden="true" strokeWidth={3.4} />
           </button>
           <button
             type="button"
@@ -2405,9 +2408,10 @@ export default function Reader() {
             onClick={() => handleNavigateChapter(nextChapter)}
             disabled={!nextChapter}
             className="reader-bottom-step"
+            aria-label="Chapter berikutnya"
+            title="Chapter berikutnya"
           >
-            <span>Selanjutnya</span>
-            <ChevronRight aria-hidden="true" />
+            <ChevronRight aria-hidden="true" strokeWidth={3.4} />
           </button>
         </div>
       </nav>

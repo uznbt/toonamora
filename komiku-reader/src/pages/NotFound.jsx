@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
+import BackIcon from '../components/BackIcon';
 
 export default function NotFound({ message }) {
   const navigate = useNavigate();
@@ -15,7 +16,7 @@ export default function NotFound({ message }) {
         </p>
         <div className="mt-7 flex flex-col gap-2 sm:flex-row">
           <button type="button" onClick={() => navigate('/')} className="btn-primary">
-            Kembali ke beranda <ArrowRight className="h-4 w-4" />
+            <BackIcon /> Kembali ke beranda
           </button>
           <button type="button" onClick={() => navigate('/cari')} className="btn-secondary">
             <Search className="h-4 w-4" /> Cari komik

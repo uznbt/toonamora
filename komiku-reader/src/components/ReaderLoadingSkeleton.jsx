@@ -1,5 +1,5 @@
-import { ArrowLeft } from 'lucide-react';
 import { useReaderBack } from '../lib/navigation';
+import BackIcon from './BackIcon';
 
 // Loading shell for the reader: skeleton panels plus a real way back, with no
 // loading copy. Used both by the lazy route fallback and by Reader itself.
@@ -17,7 +17,7 @@ export default function ReaderLoadingSkeleton({ slug }) {
           aria-label="Kembali ke detail"
           title="Kembali ke detail"
         >
-          <ArrowLeft aria-hidden="true" />
+          <BackIcon />
         </button>
         <div className="reader-loading-meta" aria-hidden="true">
           <span className="skeleton-shimmer" />

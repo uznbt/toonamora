@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef, useContext } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowDownUp, Bookmark, BookOpen, Check, CheckCircle2, ChevronRight, Download, ExternalLink, ListChecks, ListPlus, Loader2, Share2 } from 'lucide-react';
+import { ArrowDownUp, Bookmark, BookOpen, Check, CheckCircle2, ChevronRight, Download, ExternalLink, ListChecks, ListPlus, Loader2, Share2 } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
+import BackIcon from '../components/BackIcon';
 import NotFound from './NotFound';
 import { cleanChapterLabel, sourceFor, sourceLabelFor } from '../lib/format';
 import { readChapterSet, markChapterRead } from '../lib/readChapters';
@@ -991,7 +992,7 @@ export default function MangaDetail() {
     <main className="detail-main animate-fade-in">
       <div className="detail-topbar">
         <button type="button" onClick={goBack} className="detail-back" aria-label="Kembali" title="Kembali">
-          <ArrowLeft aria-hidden="true" />
+          <BackIcon />
         </button>
         <div className="detail-topbar-end">
           <p className="detail-breadcrumb">

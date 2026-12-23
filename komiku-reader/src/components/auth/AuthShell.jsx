@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import Wordmark from '../Wordmark';
+import BackIcon from '../BackIcon';
 import '../../Auth.css';
 
 export default function AuthShell({ children }) {
@@ -18,8 +19,7 @@ export default function AuthShell({ children }) {
 
           <div className="auth-mobile-bar">
             <Link to="/" className="auth-mobile-close" aria-label="Kembali ke beranda">
-              <ArrowLeft aria-hidden="true" />
-              <span>Kembali</span>
+              <BackIcon />
             </Link>
             <Link to="/" className="auth-mobile-brand" aria-label="ToonAmora, ke beranda">
               <span className="auth-mobile-brand-word">

@@ -11,6 +11,7 @@ import { useAuth } from '../lib/authContext';
 import { useSync } from '../lib/syncContext';
 import { SetupNotice } from '../components/auth/AuthFields';
 import DiamondAvatar from '../components/DiamondAvatar';
+import BackIcon from '../components/BackIcon';
 import '../Auth.css';
 
 const PHASE_LABEL = {
@@ -86,7 +87,7 @@ export default function Account() {
             Reader tetap bisa dipakai tanpa akun. Setelah kredensial Supabase
             diisi dan build ulang, halaman masuk dan sinkronisasi akan aktif.
           </p>
-          <Link to="/" className="btn-primary">Kembali ke beranda</Link>
+          <Link to="/" className="btn-primary"><BackIcon /> Kembali ke beranda</Link>
         </div>
       </main>
     );

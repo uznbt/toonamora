@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
-  ArrowLeft,
   BatteryCharging,
   Bell,
   Check,
@@ -26,6 +25,7 @@ import {
 import { useAuth } from '../lib/authContext';
 import { useSync } from '../lib/syncContext';
 import DiamondAvatar from './DiamondAvatar';
+import BackIcon from './BackIcon';
 import { isNativeShell, isLocalServer, supportsOfflineDownloads } from '../lib/mobileApp';
 import { readNotifyPrefs, writeNotifyPrefs } from '../lib/notifyPrefs';
 import { isPromoFilterEnabled, setPromoFilterEnabled } from '../lib/promoFilter';
@@ -1031,7 +1031,7 @@ export default function SettingsMobile() {
             onClick={backToMenu}
             aria-label="Kembali ke Pengaturan"
           >
-            <ArrowLeft aria-hidden="true" />
+            <BackIcon />
           </button>
           <div className="settings-detail-title">
             <h1>{sectionMeta.title}</h1>

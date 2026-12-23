@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft,
   CheckCircle2,
   ChevronRight,
   Download,
@@ -28,6 +27,7 @@ import {
   useDownloadQueue,
 } from '../lib/downloadQueue';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
+import BackIcon from '../components/BackIcon';
 
 const formatDate = (value) => {
   const date = new Date(value);
@@ -273,7 +273,7 @@ function DownloadsContent() {
             onClick={closeDetail}
             aria-label="Kembali ke daftar unduhan"
           >
-            <ArrowLeft aria-hidden="true" />
+            <BackIcon />
           </button>
           <div className="downloads-detail-title">
             <h1>{openGroup.title}</h1>

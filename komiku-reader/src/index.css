@@ -3719,20 +3719,18 @@ html.native-shell .mobile-nav {
 
 .reader-back {
   display: inline-flex;
+  width: 2.1rem;
+  height: 2.1rem;
   min-height: 2.1rem;
   flex: 0 0 auto;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0 0.5rem;
+  justify-content: center;
+  padding: 0;
   border: 1px solid var(--ui-line);
   border-radius: var(--ui-radius-sm);
   color: var(--ui-muted);
-  font-size: 0.6rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
-.reader-back svg { width: 0.9rem; height: 0.9rem; }
+.reader-back svg { width: 1.05rem; height: 1.05rem; }
 .reader-back:hover { color: var(--ui-text); border-color: var(--ui-muted); }
 
 .reader-meta {
@@ -3851,6 +3849,7 @@ html.native-shell .mobile-nav {
   display: flex;
   width: min(820px, 100%);
   align-items: stretch;
+  justify-content: space-between;
   gap: 0.35rem;
 }
 
@@ -3864,7 +3863,7 @@ html.native-shell .mobile-nav {
 .reader-bottom-step,
 .reader-bottom-position {
   display: inline-flex;
-  min-height: 2.35rem;
+  min-height: 2.75rem;
   align-items: center;
   justify-content: center;
   border: 1px solid var(--ui-line);
@@ -3874,15 +3873,14 @@ html.native-shell .mobile-nav {
 }
 
 .reader-bottom-step {
-  flex: 1;
-  gap: 0.2rem;
-  font-size: 0.62rem;
-  font-weight: 700;
+  width: 2.75rem;
+  flex: 0 0 auto;
+  padding: 0;
 }
 
 .reader-bottom-step:hover { background: var(--ui-surface); }
 .reader-bottom-step:disabled { opacity: 0.35; }
-.reader-bottom-step svg { width: 0.9rem; height: 0.9rem; }
+.reader-bottom-step svg { width: 1.25rem; height: 1.25rem; }
 
 .reader-bottom-position {
   min-width: 4rem;
@@ -6018,9 +6016,10 @@ html.light .window-control.is-close:active {
 }
 
 .window-frameless .reader-back {
+  width: 1.9rem;
+  height: 1.9rem;
   min-height: 1.9rem;
-  padding: 0 0.6rem;
-  font-size: 0.55rem;
+  padding: 0;
 }
 
 .window-frameless .reader-meta {
