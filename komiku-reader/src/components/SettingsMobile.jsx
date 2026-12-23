@@ -1219,6 +1219,10 @@ export default function SettingsMobile() {
               </div>
             </div>
             <div className="settings-notify-test">
+              <Link to="/notifikasi" className="settings-links-btn">
+                <Bell aria-hidden="true" />
+                Buka pusat notifikasi
+              </Link>
               <button
                 type="button"
                 className="settings-update-check"

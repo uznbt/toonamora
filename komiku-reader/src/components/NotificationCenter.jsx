@@ -3,6 +3,7 @@ import { isLocalServer, isNativeShell } from '../lib/mobileApp';
 import { notifySystem, notifyUpdate } from '../lib/systemNotify';
 import { readNotifyPrefs, onNotifyPrefsChange } from '../lib/notifyPrefs';
 import { syncNotificationTopics } from '../lib/notificationTopics';
+import { addNotification, addNotifications } from '../lib/notifications';
 
 const NOTIFIED_KEY = 'toonamora_update_notified_v1';
 const LAST_CHECK_KEY = 'toonamora_update_last_check_v1';
@@ -182,6 +183,15 @@ async function checkLibrary() {
   writeJson(COOLDOWN_KEY, cooldowns);
   if (!changed.length) return;
 
+  addNotifications(changed.map((item) => ({
+    id: `chapter:${item.slug}:${item.num ?? item.label}`,
+    category: 'komik',
+    type: 'chapter',
+    title: item.title || item.slug,
+    body: `${item.label || 'Chapter baru'} sudah terbit.`,
+    url: `/manga/${encodeURIComponent(item.slug)}`,
+  })));
+
   if (changed.length === 1) {
     const [item] = changed;
     await notifySystem({
@@ -268,6 +278,14 @@ async function checkNewSeries() {
   // One digest per day even when the OS permission is still missing, so the
   // same summary does not try to appear on every check.
   writeJson(NEW_LAST_KEY, { day, at: now });
+  addNotification({
+    id: `new-series:${day}`,
+    category: 'komik',
+    type: 'newSeries',
+    title,
+    body,
+    url,
+  });
   await notifySystem({ title, body, tag: 'new-series', url });
 }
 
@@ -372,6 +390,14 @@ function useReleaseWatch() {
         /* storage can be unavailable */
       }
       if (data.latest === notified) return;
+      addNotification({
+        id: `release:${data.latest}`,
+        category: 'akun',
+        type: 'release',
+        title: `ToonAmora v${data.latest} tersedia`,
+        body: `Versi baru sudah bisa dipasang. Kamu memakai v${data.current}.`,
+        url: '/?mobile_view=settings',
+      });
       notifyUpdate(data).then((shown) => {
         if (!shown) return;
         try {

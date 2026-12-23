@@ -24,6 +24,7 @@ const MangaDetail = lazy(() => import('./pages/MangaDetail'));
 const Reader = lazy(() => import('./pages/Reader'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 const Bookmark = lazy(() => import('./pages/Bookmark'));
+const Notifications = lazy(() => import('./pages/Notifications'));
 const SearchMobile = lazy(() => import('./pages/SearchMobile'));
 const Downloads = lazy(() => import('./pages/Downloads'));
 const DownloadApp = lazy(() => import('./pages/DownloadApp'));
@@ -247,6 +248,7 @@ export default function App() {
                 <Route path="/" element={<Home />} />
                 <Route path="/pustaka" element={<Pustaka />} />
                 <Route path="/bookmark" element={<Bookmark />} />
+                <Route path="/notifikasi" element={<Notifications />} />
                 <Route path="/masuk" element={<Login />} />
                 <Route path="/daftar" element={<Signup />} />
                 <Route path="/akun" element={<Account />} />

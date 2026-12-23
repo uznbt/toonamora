@@ -1,18 +1,24 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
-import { ArrowRight, Bookmark, LibraryBig, PanelLeftClose, PanelLeftOpen, Search, Settings, Moon, Sun, UserRound, X } from 'lucide-react';
+import { ArrowRight, Bell, Bookmark, LibraryBig, PanelLeftClose, PanelLeftOpen, Search, Settings, Moon, Sun, UserRound, X } from 'lucide-react';
 import Wordmark from './Wordmark';
 import DiamondAvatar from './DiamondAvatar';
 import RailDiamond from './RailDiamond';
 import { useAuth } from '../lib/authContext';
+import { useUnreadNotificationCount } from '../lib/notifications';
 import { isTunnelCommand, tunnelPassphrase, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
 
 const DEFAULT_INACTIVE = ['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'hentai', 'mature'];
+
+function notificationBadgeLabel(count) {
+  return count > 99 ? '99+' : String(count);
+}
 
 export default function Navbar({ railCollapsed = false, onToggleRail }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, initial } = useAuth();
+  const unreadNotifications = useUnreadNotificationCount();
   const mobileView = new URLSearchParams(location.search).get('mobile_view');
   const [searchQuery, setSearchQuery] = useState('');
   const [showRules, setShowRules] = useState(false);
@@ -165,6 +171,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
   const pustakaActive = location.pathname === '/pustaka';
   const cariActive = location.pathname === '/cari';
   const bookmarkActive = location.pathname === '/bookmark' || mobileView === 'bookmark' || mobileView === 'history';
+  const notifActive = location.pathname === '/notifikasi';
   const settingsActive = location.pathname === '/' && mobileView === 'settings';
 
   if (location.pathname.startsWith('/read') || location.pathname.startsWith('/local')) {
@@ -255,6 +262,22 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
             <span className="nav-mark" aria-hidden="true">
               <RailDiamond />
               <Bookmark />
+            </span>
+          </Link>
+
+          <Link
+            to="/notifikasi"
+            className={`nav-mark-btn nav-notif ${notifActive ? 'is-active' : ''}`}
+            aria-current={notifActive ? 'page' : undefined}
+            aria-label={unreadNotifications > 0 ? `Notifikasi, ${unreadNotifications} belum dibaca` : 'Notifikasi'}
+            title={unreadNotifications > 0 ? `Notifikasi (${unreadNotifications} belum dibaca)` : 'Notifikasi'}
+          >
+            <span className="nav-mark" aria-hidden="true">
+              <RailDiamond />
+              <Bell />
+              {unreadNotifications > 0 && (
+                <span className="nav-badge">{notificationBadgeLabel(unreadNotifications)}</span>
+              )}
             </span>
           </Link>
 
@@ -396,6 +419,20 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
         </div>
 
         <div className="flex items-center gap-2 md:hidden">
+          <Link
+            to="/notifikasi"
+            className={`icon-btn nav-bell-mobile ${notifActive ? 'is-active' : ''}`}
+            aria-current={notifActive ? 'page' : undefined}
+            aria-label={unreadNotifications > 0 ? `Notifikasi, ${unreadNotifications} belum dibaca` : 'Notifikasi'}
+            title={unreadNotifications > 0 ? `Notifikasi (${unreadNotifications} belum dibaca)` : 'Notifikasi'}
+          >
+            <Bell className="h-4 w-4" aria-hidden="true" />
+            {unreadNotifications > 0 && (
+              <span className="nav-badge nav-badge-mobile" aria-hidden="true">
+                {notificationBadgeLabel(unreadNotifications)}
+              </span>
+            )}
+          </Link>
           <button onClick={toggleTheme} className="icon-btn" title="Ganti tema" aria-label="Ganti tema">
             {isLightMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
