@@ -183,31 +183,15 @@ export default function MobileTabPager({ pages, fallback, children }) {
       track.style.transition = '';
       track.style.transform = '';
     } else if (!pendingKey && prevIndex >= 0 && prevIndex !== activeIndex) {
+      // Tab tombol langsung berpindah tanpa animasi geser. Hanya swipe nyata
+      // (pendingKey) yang boleh memakai transisi, supaya layar tidak terasa
+      // bergeser padahal pengguna hanya mengetuk navigasi bawah.
       window.clearTimeout(resetTimerRef.current);
       resetTimerRef.current = 0;
+      animatingRef.current = false;
       track.classList.remove('is-dragging');
-      const diff = activeIndex - prevIndex;
-      const width = viewportRef.current?.clientWidth || window.innerWidth;
-      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (Math.abs(diff) === 1 && !reduced && width > 0) {
-        animatingRef.current = true;
-        track.style.transition = 'none';
-        track.style.transform = `translate3d(${diff * width}px, 0, 0)`;
-        void track.offsetWidth;
-        track.style.transition = `transform ${SLIDE_MS}ms ${SWIPE_EASING}`;
-        track.style.transform = 'translate3d(0, 0, 0)';
-        resetTimerRef.current = window.setTimeout(() => {
-          resetTimerRef.current = 0;
-          animatingRef.current = false;
-          if (trackRef.current) {
-            trackRef.current.style.transition = '';
-            trackRef.current.style.transform = '';
-          }
-        }, SLIDE_MS + 30);
-      } else {
-        track.style.transition = '';
-        track.style.transform = '';
-      }
+      track.style.transition = '';
+      track.style.transform = '';
     }
 
     if (prevActiveKeyRef.current && prevActiveKeyRef.current !== activeKey) {
