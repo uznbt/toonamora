@@ -46,22 +46,6 @@ const chapterUrlKey = (url) => {
 
 function ChapterLink({ manga, slug, chapter, className, children, onSelect, selected, chapterUrlAttr }) {
   if (!chapter) return null;
-  if (typeof onSelect === 'function') {
-    return (
-      <button
-        type="button"
-        onClick={() => onSelect(chapter)}
-        className={`${className} is-selectable${selected ? ' is-selected' : ''}`}
-        aria-pressed={selected}
-        data-chapter-url={chapterUrlAttr}
-      >
-        {children}
-        <span className="chapter-check" aria-hidden="true">
-          {selected && <Check />}
-        </span>
-      </button>
-    );
-  }
   if (manga?.readerExternal) {
     return (
       <a href={chapter.url} target="_blank" rel="noopener noreferrer" className={className}>
@@ -69,16 +53,35 @@ function ChapterLink({ manga, slug, chapter, className, children, onSelect, sele
       </a>
     );
   }
+  const selectable = typeof onSelect === 'function';
   return (
     <Link
       to={`/read/${encodeURIComponent(slug)}/${chapterPath(chapter.url)}`}
       state={{ fromDetail: slug, fromDetailIdx: window.history.state?.idx }}
-      className={className}
+      className={`${className}${selectable ? ` is-selectable${selected ? ' is-selected' : ''}` : ''}`}
+      aria-pressed={selectable ? selected : undefined}
+      role={selectable ? 'button' : undefined}
       data-chapter-url={chapterUrlAttr}
       draggable={false}
       onDragStart={(event) => event.preventDefault()}
+      onClick={(event) => {
+        if (!selectable) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onSelect(chapter);
+      }}
+      onKeyDown={(event) => {
+        if (!selectable || (event.key !== ' ' && event.key !== 'Spacebar')) return;
+        event.preventDefault();
+        onSelect(chapter);
+      }}
     >
       {children}
+      {selectable && (
+        <span className="chapter-check" aria-hidden="true">
+          {selected && <Check />}
+        </span>
+      )}
     </Link>
   );
 }
@@ -132,8 +135,8 @@ export default function MangaDetail() {
   }, [selectMode]);
 
   useEffect(() => {
-    const LONG_PRESS_MS = 450;
-    const SELECT_LONG_PRESS_MS = 280;
+    const LONG_PRESS_MS = 380;
+    const SELECT_LONG_PRESS_MS = 260;
     const MOVE_CANCEL_PX = 8;
     const DRAG_THRESHOLD_PX = 5;
 
@@ -325,13 +328,41 @@ export default function MangaDetail() {
 
     const onPointerCancel = (event) => {
       if (!gesture || event.pointerId !== gesture.pointerId) return;
+      // Touches stay tracked by touchmove/touchend below; some WebViews emit
+      // pointercancel as soon as a drag begins even when scrolling is blocked.
+      if (gesture.pointerType !== 'mouse' && gesture.mode === 'drag') return;
       cancelGesture();
     };
 
     const onTouchMove = (event) => {
-      if (gesture && gesture.mode === 'drag' && gesture.pointerType !== 'mouse') {
+      if (!gesture || gesture.pointerType === 'mouse') return;
+      if (gesture.mode === 'drag') {
         if (event.cancelable) event.preventDefault();
+        const touch = event.touches?.[0];
+        if (touch) {
+          pointer.x = touch.clientX;
+          pointer.y = touch.clientY;
+          applyAt(touch.clientX, touch.clientY);
+          updateAutoScroll();
+        }
+        return;
       }
+      if (gesture.mode === 'pending') {
+        const touch = event.touches?.[0];
+        if (!touch) return;
+        const dist = Math.hypot(touch.clientX - gesture.startX, touch.clientY - gesture.startY);
+        if (dist > MOVE_CANCEL_PX) {
+          clearPressTimer();
+          gesture.mode = 'cancelled';
+        }
+      }
+    };
+
+    const onTouchEnd = (event) => {
+      if (!gesture || gesture.pointerType === 'mouse') return;
+      if (event.touches && event.touches.length > 0) return;
+      if (gesture.mode === 'drag' && suppressClick) clearSuppressSoon();
+      cancelGesture();
     };
 
     const onContextMenu = (event) => {
@@ -359,7 +390,9 @@ export default function MangaDetail() {
     window.addEventListener('pointermove', onPointerMove, { passive: false });
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerCancel);
-    document.addEventListener('touchmove', onTouchMove, { passive: false });
+    document.addEventListener('touchmove', onTouchMove, { passive: false, capture: true });
+    document.addEventListener('touchend', onTouchEnd, true);
+    document.addEventListener('touchcancel', onTouchEnd, true);
     document.addEventListener('contextmenu', onContextMenu);
     document.addEventListener('click', onClickCapture, true);
     document.addEventListener('dragstart', onDragStart);
@@ -371,7 +404,9 @@ export default function MangaDetail() {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerCancel);
-      document.removeEventListener('touchmove', onTouchMove);
+      document.removeEventListener('touchmove', onTouchMove, true);
+      document.removeEventListener('touchend', onTouchEnd, true);
+      document.removeEventListener('touchcancel', onTouchEnd, true);
       document.removeEventListener('contextmenu', onContextMenu);
       document.removeEventListener('click', onClickCapture, true);
       document.removeEventListener('dragstart', onDragStart);

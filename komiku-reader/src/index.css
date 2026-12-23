@@ -3261,6 +3261,7 @@ button.chapter-link {
   cursor: pointer;
 }
 
+.chapter-link.is-selectable { cursor: pointer; }
 .chapter-link.is-selectable .chapter-arrow { display: none; }
 .chapter-link.is-selected { border-color: var(--ui-accent); color: var(--ui-accent); }
 
