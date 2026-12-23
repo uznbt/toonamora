@@ -19,10 +19,10 @@
 .notifications-back {
   display: inline-grid;
   place-items: center;
-  width: 2.35rem;
-  height: 2.35rem;
+  width: 2.5rem;
+  height: 2.5rem;
   flex: 0 0 auto;
-  margin-left: -0.45rem;
+  margin-left: -0.5rem;
   border-radius: 50%;
   color: var(--ui-text);
   transition: background-color 0.15s ease, color 0.15s ease;
@@ -96,6 +96,75 @@
   vertical-align: middle;
 }
 
+.notifications-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.7rem;
+}
+
+.notif-unread-filter {
+  display: inline-flex;
+  min-height: 2.4rem;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--ui-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ui-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.notif-unread-filter:hover {
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
+}
+
+.notif-unread-filter:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+.notif-unread-filter.is-active {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+}
+
+.notif-unread-filter-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.notif-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.05rem;
+  height: 1.05rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  font-size: 0.6rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+.notif-unread-filter.is-active .notif-filter-count {
+  background: var(--ui-accent);
+  color: var(--ui-accent-ink);
+}
+
 .notifications-actions {
   display: flex;
   flex-wrap: wrap;
@@ -105,7 +174,7 @@
 
 .notifications-action-btn {
   display: inline-flex;
-  min-height: 2.2rem;
+  min-height: 2.4rem;
   align-items: center;
   gap: 0.35rem;
   padding: 0 0.65rem;
@@ -148,9 +217,27 @@
   height: 0.85rem;
 }
 
+.notifications-groups {
+  margin-top: 0.9rem;
+}
+
+.notif-group + .notif-group {
+  margin-top: 1rem;
+}
+
+.notif-group-title {
+  margin: 0;
+  padding: 0.25rem 0 0.4rem;
+  color: var(--ui-muted);
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .notifications-list {
   list-style: none;
-  margin: 0.9rem 0 0;
+  margin: 0;
   padding: 0;
   border-top: 1px solid var(--ui-line);
 }
@@ -274,8 +361,8 @@
 .notif-icon-btn {
   display: inline-grid;
   place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 2.5rem;
+  height: 2.5rem;
   border-radius: 50%;
   background: transparent;
   color: var(--ui-muted);
@@ -343,8 +430,33 @@
   line-height: 1.55;
 }
 
+.notif-empty-action {
+  display: inline-flex;
+  min-height: 2.4rem;
+  align-items: center;
+  margin-top: 0.35rem;
+  padding: 0 0.9rem;
+  border: 1px solid var(--ui-accent);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-accent);
+  font-size: 0.76rem;
+  font-weight: 750;
+  transition: background-color 0.15s ease;
+}
+
+.notif-empty-action:hover {
+  background: var(--ui-accent-soft);
+}
+
+.notif-empty-action:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
 .notifications-prefs {
   display: inline-flex;
+  min-height: 2.5rem;
   align-items: center;
   gap: 0.4rem;
   margin-top: 1.25rem;
@@ -378,12 +490,40 @@
     gap: 0.35rem;
   }
 
+  .notifications-back {
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-left: -0.6rem;
+  }
+
   .notifications-toolbar {
     align-items: stretch;
   }
 
   .notifications-tabs {
     width: 100%;
+  }
+
+  .notifications-tabs.segmented button {
+    min-height: 2.75rem;
+  }
+
+  .notifications-controls {
+    align-items: flex-start;
+  }
+
+  .notifications-actions {
+    width: 100%;
+  }
+
+  .notifications-action-btn {
+    min-height: 2.75rem;
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .notif-unread-filter {
+    min-height: 2.75rem;
   }
 
   .notif-item {
@@ -405,5 +545,18 @@
   .notif-icon {
     width: 2rem;
     height: 2rem;
+  }
+
+  .notif-icon-btn {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .notif-empty-action {
+    min-height: 2.75rem;
+  }
+
+  .notifications-prefs {
+    min-height: 2.75rem;
   }
 }
