@@ -1,5 +1,5 @@
 import { Routes, Route, useLocation, useNavigate } from 'react-router-dom';
-import { createContext, lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
+import { createContext, lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Navbar from './components/Navbar';
 import SiteFooter from './components/SiteFooter';
 import MobileNav from './components/MobileNav';
@@ -8,6 +8,7 @@ import NotificationCenter from './components/NotificationCenter';
 import MobileTabPager from './components/MobileTabPager';
 import WindowControls from './components/WindowControls';
 import { readHomeCache } from './lib/homeCache';
+import useMediaQuery from './lib/useMediaQuery';
 import CatalogGate from './components/CatalogGate';
 
 import AgeGate from './components/AgeGate';
@@ -27,6 +28,15 @@ const DownloadApp = lazy(() => import('./pages/DownloadApp'));
 const Login = lazy(() => import('./pages/Login'));
 const Signup = lazy(() => import('./pages/Signup'));
 const Account = lazy(() => import('./pages/Account'));
+
+// Objek halaman harus stabil: kalau dibuat ulang di body App, referensinya
+// berubah tiap navigasi dan memaksa pager membandingkan ulang semua pane.
+const PAGER_PAGES = { Home, SearchMobile, Pustaka, Downloads };
+
+const MemoWindowControls = memo(WindowControls);
+const MemoSiteFooter = memo(SiteFooter);
+const MemoNotificationCenter = memo(NotificationCenter);
+const MemoAgeGate = memo(AgeGate);
 
 const PageLoader = () => (
   <main className="page-skeleton" aria-busy="true">
@@ -54,7 +64,8 @@ const PageLoader = () => (
 
 // Rail state lives here so expanding or collapsing it never re-renders the
 // route tree (Home carries hundreds of cards).
-function RailChrome() {
+const RailChrome = memo(function RailChrome() {
+  const showRail = useMediaQuery('(min-width: 1024px)');
   const [railCollapsed, setRailCollapsed] = useState(() => {
     try {
       return localStorage.getItem('toonamora_rail_collapsed_v2') === '1';
@@ -74,14 +85,14 @@ function RailChrome() {
 
   return (
     <>
-      <SideRail />
+      {showRail && <SideRail />}
       <Navbar
         railCollapsed={railCollapsed}
         onToggleRail={() => setRailCollapsed((value) => !value)}
       />
     </>
   );
-}
+});
 
 // Scroll to top on every page navigation. The reader owns its own scroll
 // position so reopening a downloaded chapter can restore the saved page
@@ -99,13 +110,16 @@ function ScrollToTop() {
 function GlobalShortcuts() {
   const navigate = useNavigate();
   const location = useLocation();
+  const locationRef = useRef(location);
+  locationRef.current = location;
 
   useEffect(() => {
     const handleKeyDown = (e) => {
+      const currentLocation = locationRef.current;
       // Cek apakah shortcut pencarian ditekan: '/' atau 'Ctrl+F' / 'Cmd+F'
       const isSearchShortcut = e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f');
 
-      if (isSearchShortcut && !location.pathname.startsWith('/read')) {
+      if (isSearchShortcut && !currentLocation.pathname.startsWith('/read')) {
         e.preventDefault();
         if (window.innerWidth >= 1024) {
           const desktopInput = document.getElementById('search-input-desktop');
@@ -141,7 +155,7 @@ function GlobalShortcuts() {
 
       // ESC: Kembali
       if (e.key === 'Escape') {
-        if (location.pathname !== '/') {
+        if (currentLocation.pathname !== '/') {
           navigate(-1);
         }
       }
@@ -149,7 +163,7 @@ function GlobalShortcuts() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [navigate, location]);
+  }, [navigate]);
 
   return null;
 }
@@ -184,25 +198,34 @@ export default function App() {
   const [homeCache, setHomeCache] = useState(() => readHomeCache());
   const [detailCache, setDetailCache] = useState({});
 
-  const pageFallback = isReaderPage
-    ? <ReaderLoadingSkeleton slug={readerSlug} />
-    : isAuthPage
-      ? <AuthLoadingSkeleton />
-      : <PageLoader />;
+  const pageFallback = useMemo(() => (
+    isReaderPage
+      ? <ReaderLoadingSkeleton slug={readerSlug} />
+      : isAuthPage
+        ? <AuthLoadingSkeleton />
+        : <PageLoader />
+  ), [isReaderPage, isAuthPage, readerSlug]);
+
+  const mangaCacheValue = useMemo(() => ({
+    homeCache,
+    setHomeCache,
+    detailCache,
+    setDetailCache,
+  }), [homeCache, detailCache]);
 
   return (
     <>
-      <WindowControls />
+      <MemoWindowControls />
       <CatalogGate>
-      <MangaCacheContext.Provider value={{ homeCache, setHomeCache, detailCache, setDetailCache }}>
+      <MangaCacheContext.Provider value={mangaCacheValue}>
         <div className={`app ${isBarePage ? 'p-0' : 'desktop-shell pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}`}>
-          {!isDownloadPage && !isAuthPage && <AgeGate />}
+          {!isDownloadPage && !isAuthPage && <MemoAgeGate />}
           <ScrollToTop />
           <DeepLinkBridge />
           <GlobalShortcuts />
           {!isBarePage && <RailChrome />}
           <MobileTabPager
-            pages={{ Home, SearchMobile, Pustaka, Downloads }}
+            pages={PAGER_PAGES}
             fallback={pageFallback}
           >
             <Suspense fallback={pageFallback}>
@@ -222,9 +245,9 @@ export default function App() {
               </Routes>
             </Suspense>
           </MobileTabPager>
-          {!isReaderPage && !isAuthPage && <SiteFooter />}
+          {!isReaderPage && !isAuthPage && <MemoSiteFooter />}
           {!isBarePage && <MobileNav />}
-          <NotificationCenter />
+          <MemoNotificationCenter />
         </div>
       </MangaCacheContext.Provider>
       </CatalogGate>

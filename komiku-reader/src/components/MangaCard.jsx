@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import {
   cleanChapterLabel,
   cleanDescToGenreAndView,
@@ -26,7 +26,7 @@ export function CoverBadges({ manga }) {
   );
 }
 
-export default function MangaCard({
+function MangaCard({
   manga,
   to,
   className = '',
@@ -100,3 +100,5 @@ export default function MangaCard({
     </Link>
   );
 }
+
+export default memo(MangaCard);

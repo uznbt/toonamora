@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useContext } from 'react';
+import { useState, useEffect, useRef, useCallback, useContext, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams, useLocation } from 'react-router-dom';
 import { Loader2, X, ChevronRight } from 'lucide-react';
@@ -92,6 +92,9 @@ export default function Home() {
   const genre = searchParams.get('genre') || '';
   // /bookmark path → treat as mobile_view=bookmark
   const mobileView = location.pathname === '/bookmark' ? 'bookmark' : (searchParams.get('mobile_view') || '');
+  const isHomeView = mobileView === '';
+  const isLibraryView = mobileView === 'bookmark' || mobileView === 'history';
+  const isSettingsView = mobileView === 'settings';
 
   const { homeCache, setHomeCache, detailCache, setDetailCache } = useContext(MangaCacheContext);
 
@@ -109,6 +112,7 @@ export default function Home() {
   const [heroToast, setHeroToast] = useState(null);
   const [heroIndex, setHeroIndex] = useState(0);
   const isPhone = useMediaQuery('(max-width: 767px)');
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
   const [heroDetail, setHeroDetail] = useState({ slug: '', data: null });
   const [history, setHistory] = useState(() => {
     try {
@@ -132,6 +136,14 @@ export default function Home() {
     hasHistory: history.length > 0,
     hasBookmarks: bookmarks.length > 0,
   });
+  // Pane Koleksi memakai komponen Home yang sama, tetapi tidak perlu memuat
+  // feed beranda kalau raknya sudah punya isi. Ini mencegah fetch ganda dan
+  // DOM beranda tersembunyi ikut dibangun di tab Koleksi.
+  const needsBookmarkSuggestions = isLibraryView
+    && libraryTab === 'bookmark'
+    && bookmarks.length === 0;
+  const shouldFetchHomeFeed = isHomeView
+    || (needsBookmarkSuggestions && !(homeCache && homeCache.length > 0));
   const [genreModalOpen, setGenreModalOpen] = useState(false);
   const [genreCovers, setGenreCovers] = useState({});
   const genreTriggerRef = useRef(null);
@@ -154,6 +166,7 @@ export default function Home() {
   }, [location.pathname, location.search]);
 
   useEffect(() => {
+    if (!isHomeView) return undefined;
     let cancelled = false;
     fetch('/api/genres')
       .then((response) => response.json())
@@ -169,7 +182,7 @@ export default function Home() {
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, []);
+  }, [isHomeView]);
 
   const selectLibraryTab = (next) => {
     rememberCollectionTab(next);
@@ -244,11 +257,12 @@ export default function Home() {
   const [genrePriority, setGenrePriority] = useState([]);
 
   useEffect(() => {
+    if (!isHomeView && !needsBookmarkSuggestions) return undefined;
     const isSmartOn = localStorage.getItem('komiku_smart_recommendation') !== 'false';
     if (!isSmartOn) {
       setRecommendations(null);
       setGenrePriority([]);
-      return;
+      return undefined;
     }
 
     const inactiveList = JSON.parse(localStorage.getItem('hidden_genres') || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]');
@@ -539,7 +553,7 @@ export default function Home() {
     };
     fetchRekomendasi();
     return () => { cancelled = true; };
-  }, [history, bookmarks]);
+  }, [history, bookmarks, isHomeView, needsBookmarkSuggestions]);
 
   useEffect(() => {
     let retryTimer = null;
@@ -553,17 +567,24 @@ export default function Home() {
         const data = await res.json();
         if (data.sections) {
           const inactiveList = JSON.parse(localStorage.getItem('hidden_genres') || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]');
+          let blockedSlugs = [];
+          try {
+            const parsedBlocked = JSON.parse(localStorage.getItem('local_blocked_slugs') || '[]');
+            blockedSlugs = Array.isArray(parsedBlocked) ? parsedBlocked : [];
+          } catch {
+            blockedSlugs = [];
+          }
+          const blockedSlugSet = new Set(blockedSlugs);
+          const fetchUserAge = parseInt(localStorage.getItem('komiku_user_age') || '99', 10) || 99;
 
           const isMangaAllowed = (m) => {
             if (!m) return false;
-            const localBlocked = JSON.parse(localStorage.getItem('local_blocked_slugs') || '[]');
-            if (m.slug && localBlocked.includes(m.slug)) return false;
+            if (m.slug && blockedSlugSet.has(m.slug)) return false;
             if (m.rating) {
               const match = m.rating.match(/(\d+)\+/);
               if (match) {
                 const reqAge = parseInt(match[1]);
-                const userAge = parseInt(localStorage.getItem('komiku_user_age') || '99');
-                if (userAge < reqAge) return false;
+                if (fetchUserAge < reqAge) return false;
               }
             }
             if (m.db_genres && m.db_genres.length > 0) {
@@ -684,13 +705,13 @@ export default function Home() {
         }
       }
     };
-    if (!query && !tipe && !genre) {
+    if (!query && !tipe && !genre && shouldFetchHomeFeed) {
       fetchLatest();
     }
     return () => {
       if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [query, tipe, genre, homeRetry]);
+  }, [query, tipe, genre, homeRetry, shouldFetchHomeFeed]);
 
   useEffect(() => {
     setResults([]);
@@ -823,49 +844,63 @@ export default function Home() {
     return "Hasil Pencarian";
   };
 
-  const isHomeView = mobileView === '';
-  const isLibraryView = mobileView === 'bookmark' || mobileView === 'history';
-  const isSettingsView = mobileView === 'settings';
-
-  const inactiveList = JSON.parse(localStorage.getItem('hidden_genres') || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]');
+  const hiddenGenresRaw = localStorage.getItem('hidden_genres')
+    || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]';
+  const localBlockedRaw = localStorage.getItem('local_blocked_slugs') || '[]';
+  const userAgeRaw = localStorage.getItem('komiku_user_age') || '99';
+  const filterSignature = `${hiddenGenresRaw}|${localBlockedRaw}|${userAgeRaw}`;
+  let inactiveList = [];
+  try {
+    const parsed = JSON.parse(hiddenGenresRaw);
+    inactiveList = Array.isArray(parsed) ? parsed : [];
+  } catch {
+    inactiveList = [];
+  }
+  let localBlockedList = [];
+  try {
+    const parsed = JSON.parse(localBlockedRaw);
+    localBlockedList = Array.isArray(parsed) ? parsed : [];
+  } catch {
+    localBlockedList = [];
+  }
+  const localBlockedSet = new Set(localBlockedList);
+  const userAge = parseInt(userAgeRaw, 10) || 99;
+  const hiddenGenres = readHiddenGenres();
+  const inactiveTerms = inactiveList.map(bad => bad.toLowerCase().replace(/-/g, ' '));
+  const genreTranslateMap = {
+    'action': 'aksi',
+    'adventure': 'petualangan',
+    'fantasy': 'fantasi',
+    'romance': 'romantis',
+    'comedy': 'komedi',
+    'sci fi': 'fiksi ilmiah',
+    'sports': 'olahraga',
+    'horror': 'horor',
+    'martial arts': 'bela diri',
+    'historical': 'sejarah',
+    'psychological': 'psikologis',
+    'mystery': 'misteri',
+    'slice of life': 'slice of life',
+    'school life': 'school life'
+  };
   const isMangaAllowed = (m) => {
     if (!m) return false;
-    const localBlocked = JSON.parse(localStorage.getItem('local_blocked_slugs') || '[]');
-    if (m.slug && localBlocked.includes(m.slug)) return false;
+    if (m.slug && localBlockedSet.has(m.slug)) return false;
     if (m.rating) {
       const match = m.rating.match(/(\d+)\+/);
       if (match) {
         const reqAge = parseInt(match[1]);
-        const userAge = parseInt(localStorage.getItem('komiku_user_age') || '99');
         if (userAge < reqAge) return false;
       }
     }
     if (m.db_genres && m.db_genres.length > 0) {
       const dbGenresStr = m.db_genres.join(' ').toLowerCase().replace(/-/g, ' ');
-      if (inactiveList.some(bad => dbGenresStr.includes(bad.toLowerCase().replace(/-/g, ' ')))) return false;
+      if (inactiveTerms.some(term => dbGenresStr.includes(term))) return false;
     }
     const str = `${m.title || m.name || ''} ${m.slug || ''} ${m.desc || ''}`.toLowerCase().replace(/-/g, ' ');
-    return !inactiveList.some(bad => {
-      const lowerBad = bad.toLowerCase().replace(/-/g, ' ');
-      if (str.includes(lowerBad)) return true;
-
-      const translateMap = {
-        'action': 'aksi',
-        'adventure': 'petualangan',
-        'fantasy': 'fantasi',
-        'romance': 'romantis',
-        'comedy': 'komedi',
-        'sci fi': 'fiksi ilmiah',
-        'sports': 'olahraga',
-        'horror': 'horor',
-        'martial arts': 'bela diri',
-        'historical': 'sejarah',
-        'psychological': 'psikologis',
-        'mystery': 'misteri',
-        'slice of life': 'slice of life',
-        'school life': 'school life'
-      };
-      if (translateMap[lowerBad] && str.includes(translateMap[lowerBad])) return true;
+    return !inactiveTerms.some(term => {
+      if (str.includes(term)) return true;
+      if (genreTranslateMap[term] && str.includes(genreTranslateMap[term])) return true;
       return false;
     });
   };
@@ -873,29 +908,36 @@ export default function Home() {
   // Get daily manga for the lead hero
   let dailyHeroManga = null;
   const todaySeed = Math.floor(Date.now() / 86400000);
-  const cachedHero = JSON.parse(localStorage.getItem('komiku_daily_hero') || 'null');
-
-  if (cachedHero && cachedHero.seed === todaySeed && cachedHero.manga && isMangaAllowed(cachedHero.manga)) {
-    dailyHeroManga = cachedHero.manga;
-  } else if (recommendations && recommendations.list && recommendations.list.length > 0) {
-    const allowedRecs = recommendations.list.filter(isMangaAllowed);
-    if (allowedRecs.length > 0) {
-      dailyHeroManga = allowedRecs[todaySeed % allowedRecs.length];
-      localStorage.setItem('komiku_daily_hero', JSON.stringify({ seed: todaySeed, manga: dailyHeroManga }));
+  if (isHomeView) {
+    let cachedHero = null;
+    try {
+      cachedHero = JSON.parse(localStorage.getItem('komiku_daily_hero') || 'null');
+    } catch {
+      cachedHero = null;
     }
-  } else if (latest && latest.length > 0) {
-    const allMangas = [];
-    latest.forEach(section => {
-      if (section.mangas) allMangas.push(...section.mangas);
-      if (section.isRanking) {
-        if (section.mingguan) allMangas.push(...section.mingguan);
-        if (section.total) allMangas.push(...section.total);
+
+    if (cachedHero && cachedHero.seed === todaySeed && cachedHero.manga && isMangaAllowed(cachedHero.manga)) {
+      dailyHeroManga = cachedHero.manga;
+    } else if (recommendations && recommendations.list && recommendations.list.length > 0) {
+      const allowedRecs = recommendations.list.filter(isMangaAllowed);
+      if (allowedRecs.length > 0) {
+        dailyHeroManga = allowedRecs[todaySeed % allowedRecs.length];
+        localStorage.setItem('komiku_daily_hero', JSON.stringify({ seed: todaySeed, manga: dailyHeroManga }));
       }
-    });
-    const allowedAll = allMangas.filter(isMangaAllowed);
-    if (allowedAll.length > 0) {
-      dailyHeroManga = allowedAll[todaySeed % allowedAll.length];
-      localStorage.setItem('komiku_daily_hero', JSON.stringify({ seed: todaySeed, manga: dailyHeroManga }));
+    } else if (latest && latest.length > 0) {
+      const allMangas = [];
+      latest.forEach(section => {
+        if (section.mangas) allMangas.push(...section.mangas);
+        if (section.isRanking) {
+          if (section.mingguan) allMangas.push(...section.mingguan);
+          if (section.total) allMangas.push(...section.total);
+        }
+      });
+      const allowedAll = allMangas.filter(isMangaAllowed);
+      if (allowedAll.length > 0) {
+        dailyHeroManga = allowedAll[todaySeed % allowedAll.length];
+        localStorage.setItem('komiku_daily_hero', JSON.stringify({ seed: todaySeed, manga: dailyHeroManga }));
+      }
     }
   }
 
@@ -921,23 +963,25 @@ export default function Home() {
   // Lead carousel: the daily pick first, then the reader's ranked
   // recommendations, and finally the newest feed items for cold starts.
   const heroSlides = [];
-  const heroSlideSlugs = new Set();
-  const pushHeroSlide = (manga) => {
-    if (heroSlides.length >= 4) return;
-    if (!manga?.slug || heroSlideSlugs.has(manga.slug) || !isMangaAllowed(manga)) return;
-    heroSlideSlugs.add(manga.slug);
-    heroSlides.push(manga);
-  };
-  if (dailyHeroManga) pushHeroSlide(dailyHeroManga);
-  (recommendations?.list || []).forEach(pushHeroSlide);
-  if (heroSlides.length < 4) {
-    latest.forEach(section => {
-      (section.mangas || []).forEach(pushHeroSlide);
-      if (section.isRanking) {
-        (section.mingguan || []).forEach(pushHeroSlide);
-        (section.total || []).forEach(pushHeroSlide);
-      }
-    });
+  if (isHomeView) {
+    const heroSlideSlugs = new Set();
+    const pushHeroSlide = (manga) => {
+      if (heroSlides.length >= 4) return;
+      if (!manga?.slug || heroSlideSlugs.has(manga.slug) || !isMangaAllowed(manga)) return;
+      heroSlideSlugs.add(manga.slug);
+      heroSlides.push(manga);
+    };
+    if (dailyHeroManga) pushHeroSlide(dailyHeroManga);
+    (recommendations?.list || []).forEach(pushHeroSlide);
+    if (heroSlides.length < 4) {
+      latest.forEach(section => {
+        (section.mangas || []).forEach(pushHeroSlide);
+        if (section.isRanking) {
+          (section.mingguan || []).forEach(pushHeroSlide);
+          (section.total || []).forEach(pushHeroSlide);
+        }
+      });
+    }
   }
   const heroCount = heroSlides.length;
   const safeHeroIndex = heroCount > 0 ? heroIndex % heroCount : 0;
@@ -945,9 +989,10 @@ export default function Home() {
   const activeHeroSlug = activeHero?.slug || '';
 
   useEffect(() => {
+    if (!isHomeView) return undefined;
     if (!activeHeroSlug) {
       setHeroDetail({ slug: '', data: null });
-      return;
+      return undefined;
     }
     const cached = detailCache[activeHeroSlug];
     if (cached) {
@@ -965,7 +1010,7 @@ export default function Home() {
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [activeHeroSlug, detailCache, setDetailCache]);
+  }, [isHomeView, activeHeroSlug, detailCache, setDetailCache]);
 
   const activeHeroDetail = heroDetail.slug === activeHeroSlug ? heroDetail.data : null;
   const heroGenres = (activeHeroDetail?.genres?.length
@@ -975,68 +1020,96 @@ export default function Home() {
     || (activeHero?.desc && activeHero.desc.length > 80 ? activeHero.desc : '');
   const heroImage = activeHeroDetail?.cover || activeHero?.cover || '';
 
-  const orderedLatest = orderGenreSections(latest, genrePriority);
-  const desktopGenreSections = orderedLatest.filter(section =>
-    !section.isRanking &&
-    !section.isGenre &&
-    /^komik\s+/i.test(section.title || '') &&
-    Array.isArray(section.mangas) &&
-    section.mangas.length > 0
-  );
-  const activeDesktopGenreSection = desktopGenreSections.find(
-    section => genreSectionName(section) === activeDesktopGenre
-  ) || desktopGenreSections[0];
-  const mainLatestSection = latest.find(section => !section.source && /baca komik terbaru/i.test(section.title || ''));
-  const feedBuckets = [];
-  const mainLatestItems = (mainLatestSection?.mangas || [])
-    .filter(isMangaAllowed)
-    .map(manga => ({ ...manga, source: 'komiku', sourceLabel: 'Komiku' }));
-  if (mainLatestItems.length > 0) {
-    feedBuckets.push({ id: 'komiku', label: 'Komiku', items: mainLatestItems });
-  }
-  latest.forEach(section => {
-    if (section.source !== 'wurmz' && section.source !== 'cgbum') return;
-    const items = (section.mangas || [])
-      .filter(isMangaAllowed)
-      .map(manga => ({
-        ...manga,
-        source: section.source,
-        sourceLabel: sourceLabelFor(section.source),
-      }));
-    if (items.length > 0) {
-      feedBuckets.push({
-        id: section.source,
-        label: sourceLabelFor(section.source),
-        items,
-      });
+  const feedModel = useMemo(() => {
+    if (!isHomeView && !needsBookmarkSuggestions) {
+      return {
+        orderedLatest: [],
+        desktopGenreSections: [],
+        mainLatestSection: null,
+        feedBuckets: [],
+        combinedFeed: [],
+        feedSectionIndex: -1,
+      };
     }
-  });
-  const combinedFeed = [];
-  {
+    const ordered = orderGenreSections(latest, genrePriority);
+    const desktopSections = ordered.filter(section =>
+      !section.isRanking &&
+      !section.isGenre &&
+      /^komik\s+/i.test(section.title || '') &&
+      Array.isArray(section.mangas) &&
+      section.mangas.length > 0
+    );
+    const mainSection = latest.find(section => !section.source && /baca komik terbaru/i.test(section.title || ''));
+    const buckets = [];
+    const mainItems = (mainSection?.mangas || [])
+      .filter(isMangaAllowed)
+      .map(manga => ({ ...manga, source: 'komiku', sourceLabel: 'Komiku' }));
+    if (mainItems.length > 0) {
+      buckets.push({ id: 'komiku', label: 'Komiku', items: mainItems });
+    }
+    latest.forEach(section => {
+      if (section.source !== 'wurmz' && section.source !== 'cgbum') return;
+      const items = (section.mangas || [])
+        .filter(isMangaAllowed)
+        .map(manga => ({
+          ...manga,
+          source: section.source,
+          sourceLabel: sourceLabelFor(section.source),
+        }));
+      if (items.length > 0) {
+        buckets.push({
+          id: section.source,
+          label: sourceLabelFor(section.source),
+          items,
+        });
+      }
+    });
+    const feed = [];
     const seen = new Set();
     let cursor = 0;
-    while (combinedFeed.length < 36) {
+    while (feed.length < 36) {
       let added = false;
-      for (const bucket of feedBuckets) {
+      for (const bucket of buckets) {
         const manga = bucket.items[cursor];
         if (!manga) continue;
         added = true;
         const key = manga.slug || manga.title;
         if (!seen.has(key)) {
           seen.add(key);
-          combinedFeed.push(manga);
+          feed.push(manga);
         }
       }
       if (!added) break;
       cursor += 1;
     }
-  }
-  const feedSectionIndex = orderedLatest.findIndex(section =>
-    section === mainLatestSection ||
-    section.source === 'wurmz' ||
-    section.source === 'cgbum' ||
-    /baca komik terbaru/i.test(section.title || '')
-  );
+    const feedIndex = ordered.findIndex(section =>
+      section === mainSection ||
+      section.source === 'wurmz' ||
+      section.source === 'cgbum' ||
+      /baca komik terbaru/i.test(section.title || '')
+    );
+    return {
+      orderedLatest: ordered,
+      desktopGenreSections: desktopSections,
+      mainLatestSection: mainSection,
+      feedBuckets: buckets,
+      combinedFeed: feed,
+      feedSectionIndex: feedIndex,
+    };
+  // isMangaAllowed mengikuti filterSignature (hidden genres, umur, slug lokal).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [latest, genrePriority, filterSignature, isHomeView, needsBookmarkSuggestions]);
+  const {
+    orderedLatest,
+    desktopGenreSections,
+    mainLatestSection,
+    feedBuckets,
+    combinedFeed,
+    feedSectionIndex,
+  } = feedModel;
+  const activeDesktopGenreSection = desktopGenreSections.find(
+    section => genreSectionName(section) === activeDesktopGenre
+  ) || desktopGenreSections[0];
   const genreCoverFor = (item) => {
     const slugTail = String(item?.slug || '').split('/').filter(Boolean).pop() || '';
     const cover = slugTail ? genreCovers[slugTail.toLowerCase()] : '';
@@ -1335,8 +1408,8 @@ export default function Home() {
       )}
 
       {/* Skeleton loader for Home feed when loadingLatest is true */}
-      {results.length === 0 && !query && !tipe && !genre && loadingLatest && (
-        <div className={`mb-10 space-y-8 md:space-y-12 animate-fade-in ${isHomeView ? 'block' : 'hidden'}`}>
+      {isHomeView && results.length === 0 && !query && !tipe && !genre && loadingLatest && (
+        <div className="mb-10 space-y-8 md:space-y-12 animate-fade-in">
           <div>
             <div className="section-head">
               <div className="h-6 w-40 rounded skeleton-shimmer"></div>
@@ -1447,10 +1520,10 @@ export default function Home() {
       )}
 
       {/* Show Latest if not searching */}
-      {results.length === 0 && !query && !tipe && !genre && latest.length > 0 && (
-        <div className={`home-sections mb-10 animate-fade-in space-y-6 md:space-y-10 ${isHomeView ? 'block' : 'hidden'}`}>
+      {isHomeView && results.length === 0 && !query && !tipe && !genre && latest.length > 0 && (
+        <div className="home-sections mb-10 animate-fade-in space-y-6 md:space-y-10">
 
-          {activeDesktopGenreSection && (
+          {isDesktop && activeDesktopGenreSection && (
             <div className="home-genre-browser">
               <div className="section-head">
                 <div>
@@ -1506,10 +1579,12 @@ export default function Home() {
             // Strict filtering for blocked genres
             const titleLower = (section.title || '').toLowerCase().replace(/-/g, ' ');
             const sectionGenre = (section.title || '').replace(/^komik\s+/i, '');
+            const isGenreShelf = /^komik\s+/i.test(section.title || '');
+            if (isDesktop && isGenreShelf) return null;
             const isBlocked = isGenreHidden(
               sectionGenre,
               sectionGenre,
-              readHiddenGenres(),
+              hiddenGenres,
             );
             if (isBlocked) return null;
 
@@ -1531,7 +1606,7 @@ export default function Home() {
                     </div>
                   </div>
                   <div className="manga-rail">
-                    {combinedFeed.map((manga, idx) => (
+                    {(isDesktop ? combinedFeed.slice(0, 8) : combinedFeed).map((manga, idx) => (
                       <MangaCard key={`${manga.slug}-${idx}`} manga={manga} showDescription={false} />
                     ))}
                   </div>
@@ -1552,7 +1627,7 @@ export default function Home() {
                 ? activeRankTab
                 : rankTabs[0]?.key;
               const activeList = (effectiveRankTab && section[effectiveRankTab]) || section.mingguan || section.harian || section.mangas || [];
-              const displayedRankList = activeList.slice(0, 10);
+              const displayedRankList = activeList.slice(0, isDesktop ? 8 : 10);
               const rankRows = displayedRankList.map(manga => ({
                 manga,
                 meta: parseRankingMeta(manga.desc),
@@ -1660,9 +1735,8 @@ export default function Home() {
             }
 
             if (section.isGenre) {
-              const hidden = readHiddenGenres();
               const filteredItems = (section.items || []).filter(item => (
-                !isGenreHidden(item.slug, item.name, hidden)
+                !isGenreHidden(item.slug, item.name, hiddenGenres)
               ));
 
               const visibleGenres = filteredItems.slice(0, 12);
@@ -1783,7 +1857,7 @@ export default function Home() {
               if (activeBaruTab !== 'Semua') {
                 filteredList = section.mangas.filter(m => m.type === activeBaruTab.toLowerCase());
               }
-              const displayList = filteredList.slice(0, 12); // Show up to 12 items
+              const displayList = filteredList.slice(0, isDesktop ? 8 : 12); // Desktop grid menampilkan 8, mobile 12
 
               return (
                 <div id="baru-ditambahkan" key={sidx} className="mb-8">
@@ -1834,7 +1908,6 @@ export default function Home() {
               section.title.toLowerCase().includes('terbaru') ||
               section.title.toLowerCase().includes('ditambahkan') ||
               section.title.toLowerCase().includes('genre');
-            const isGenreShelf = /^komik\s+/i.test(section.title || '');
 
             return (
               <div key={sidx} className={`${isGenreSection ? 'mb-4' : ''} ${isGenreShelf ? 'home-genre-shelf' : ''}`.trim()}>

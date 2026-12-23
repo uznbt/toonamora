@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { UNSAFE_LocationContext, useLocation, useNavigate } from 'react-router-dom';
 import { activeMobileTab, mobileTabsForDevice } from '../lib/mobileTabs';
 import useMediaQuery from '../lib/useMediaQuery';
@@ -11,23 +11,34 @@ const PANE_CONFIG = {
   unduhan: { page: 'Downloads', pathname: '/unduhan', search: '' },
 };
 
+const BASE_PANE_LOCATIONS = Object.fromEntries(
+  Object.entries(PANE_CONFIG).map(([key, config]) => [key, {
+    pathname: config.pathname,
+    search: config.search,
+    hash: '',
+    state: null,
+    key: `pane-${key}`,
+  }]),
+);
+
 const MIN_SWIPE_PX = 48;
 const EDGE_GUARD_PX = 18;
 const SLIDE_MS = 210;
 const SNAP_MS = 160;
 const SWIPE_EASING = 'cubic-bezier(0.22, 0.72, 0.2, 1)';
 
-function paneLocation(key, activeKey, realLocation) {
-  if (key === activeKey) return realLocation;
-  const base = PANE_CONFIG[key] || { pathname: '/', search: '' };
-  return {
-    pathname: base.pathname,
-    search: base.search,
-    hash: '',
-    state: null,
-    key: `pane-${key}`,
-  };
-}
+// Pane hanya menerima location versi dirinya sendiri. Saat tab lain aktif,
+// objek location pane ini dipertahankan supaya React tidak me-render ulang
+// seluruh halaman (Home/Pustaka/Search) hanya karena navigasi tab.
+const PaneContent = memo(function PaneContent({ Component, locationValue, fallback }) {
+  return (
+    <UNSAFE_LocationContext.Provider value={locationValue}>
+      <Suspense fallback={fallback}>
+        <Component />
+      </Suspense>
+    </UNSAFE_LocationContext.Provider>
+  );
+});
 
 function hasHorizontalScroller(target) {
   let node = target instanceof Element ? target : null;
@@ -79,6 +90,59 @@ export default function MobileTabPager({ pages, fallback, children }) {
   const prevShowRef = useRef(false);
   const prevActiveKeyRef = useRef('');
   const prevActiveIndexRef = useRef(-1);
+  const paneLocationContextsRef = useRef(null);
+  if (paneLocationContextsRef.current === null) paneLocationContextsRef.current = {};
+
+  // React Router membaca { location, navigationType } dari LocationContext.
+  // Simpan objek konteks per pane agar identity-nya stabil antar navigasi.
+  const locationContextForPane = (key, active) => {
+    const base = BASE_PANE_LOCATIONS[key] || {
+      pathname: '/',
+      search: '',
+      hash: '',
+      state: null,
+      key: `pane-${key}`,
+    };
+    const cache = paneLocationContextsRef.current;
+    const current = cache[key];
+    if (!active) {
+      // Biarkan location terakhir pane apa adanya supaya pane yang baru
+      // ditinggalkan tidak ikut di-render ulang.
+      if (current) return current;
+      const initial = { location: base, navigationType: 'POP' };
+      cache[key] = initial;
+      return initial;
+    }
+    const pathname = location.pathname;
+    const search = location.search;
+    const hash = location.hash;
+    if (
+      current
+      && current.location.pathname === pathname
+      && current.location.search === search
+      && current.location.hash === hash
+    ) {
+      return current;
+    }
+    const nextLocation = pathname === base.pathname && search === base.search && hash === base.hash
+      ? base
+      : {
+        pathname,
+        search,
+        hash,
+        state: location.state,
+        key: base.key,
+      };
+    const nextContext = { location: nextLocation, navigationType: 'POP' };
+    cache[key] = nextContext;
+    return nextContext;
+  };
+
+  const clearPeekPanes = () => {
+    for (const node of Object.values(paneRefs.current)) {
+      node?.classList.remove('is-peek');
+    }
+  };
 
   const [mountedKeys, setMountedKeys] = useState(
     () => (activeIndex >= 0 ? [activeKey] : []),
@@ -134,6 +198,54 @@ export default function MobileTabPager({ pages, fallback, children }) {
     return () => window.clearTimeout(timer);
   }, [showPager, activeIndex, activeKey, ensureKeys, mountNeighbors]);
 
+  // Saat pager tidak tampil (mis. halaman pengaturan/reader), subtree pane
+  // ikut dilepas. Kosongkan daftar agar kembali ke pager tidak mem-mount semua
+  // pane lama sekaligus.
+  useEffect(() => {
+    if (!showPager) setMountedKeys((prev) => (prev.length ? [] : prev));
+  }, [showPager]);
+
+  // Panaskan pane lain satu per satu saat browser idle. Tanpa ini, tap pertama
+  // ke tab yang belum pernah dibuka harus menunggu lazy mount + fetch.
+  useEffect(() => {
+    if (!showPager) return undefined;
+    let cancelled = false;
+    let cursor = 0;
+    let timer = 0;
+    let timerIsIdle = false;
+    const keys = tabs.map((tab) => tab.key);
+
+    const schedule = () => {
+      if (cancelled || cursor >= keys.length) return;
+      const run = () => {
+        timer = 0;
+        timerIsIdle = false;
+        if (cancelled || cursor >= keys.length) return;
+        ensureKeys([keys[cursor]]);
+        cursor += 1;
+        schedule();
+      };
+      if (typeof window.requestIdleCallback === 'function') {
+        timerIsIdle = true;
+        timer = window.requestIdleCallback(run, { timeout: 1600 });
+      } else {
+        timerIsIdle = false;
+        timer = window.setTimeout(run, 650);
+      }
+    };
+
+    timer = window.setTimeout(schedule, 850);
+    return () => {
+      cancelled = true;
+      if (!timer) return;
+      if (timerIsIdle && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(timer);
+      } else {
+        window.clearTimeout(timer);
+      }
+    };
+  }, [showPager, tabs, ensureKeys]);
+
   useLayoutEffect(() => {
     if (!showPager) return undefined;
     const el = paneRefs.current[activeKey];
@@ -156,6 +268,7 @@ export default function MobileTabPager({ pages, fallback, children }) {
       prevActiveIndexRef.current = -1;
       pendingSwipeKeyRef.current = '';
       animatingRef.current = false;
+      clearPeekPanes();
       if (track) {
         track.style.transition = '';
         track.style.transform = '';
@@ -177,6 +290,7 @@ export default function MobileTabPager({ pages, fallback, children }) {
       track.classList.remove('is-dragging');
       animatingRef.current = false;
     }
+    clearPeekPanes();
 
     if (!prevShowRef.current) {
       prevShowRef.current = true;
@@ -205,6 +319,7 @@ export default function MobileTabPager({ pages, fallback, children }) {
     const track = trackRef.current;
     if (!track) return;
     dragRef.current = null;
+    clearPeekPanes();
     window.clearTimeout(resetTimerRef.current);
     track.classList.remove('is-dragging');
     track.style.transition = `transform ${SNAP_MS}ms ${SWIPE_EASING}`;
@@ -278,6 +393,7 @@ export default function MobileTabPager({ pages, fallback, children }) {
       state.nextKey = next.key;
       state.nextTo = next.to;
       state.width = viewportRef.current?.clientWidth || window.innerWidth;
+      paneRefs.current[next.key]?.classList.add('is-peek');
       window.clearTimeout(resetTimerRef.current);
       resetTimerRef.current = 0;
       track.style.transition = 'none';
@@ -367,7 +483,6 @@ export default function MobileTabPager({ pages, fallback, children }) {
           const config = PANE_CONFIG[tab.key];
           const Component = config ? pages[config.page] : null;
           const active = index === activeIndex;
-          const paneLoc = paneLocation(tab.key, activeKey, location);
           return (
             <section
               key={tab.key}
@@ -381,11 +496,11 @@ export default function MobileTabPager({ pages, fallback, children }) {
               inert={!active}
             >
               {mountedSet.has(tab.key) && Component ? (
-                <UNSAFE_LocationContext.Provider value={{ location: paneLoc, navigationType: 'POP' }}>
-                  <Suspense fallback={fallback}>
-                    <Component />
-                  </Suspense>
-                </UNSAFE_LocationContext.Provider>
+                <PaneContent
+                  Component={Component}
+                  locationValue={locationContextForPane(tab.key, active)}
+                  fallback={fallback}
+                />
               ) : null}
             </section>
           );

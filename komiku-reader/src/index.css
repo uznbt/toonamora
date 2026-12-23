@@ -271,6 +271,12 @@ img { max-width: 100%; }
   position: absolute;
   top: 0;
   width: 100%;
+  contain: layout style;
+  visibility: hidden;
+}
+.tab-pane.is-active,
+.tab-pane.is-peek {
+  visibility: visible;
 }
 
 @media (max-width: 767px) {

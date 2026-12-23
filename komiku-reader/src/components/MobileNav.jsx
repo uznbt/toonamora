@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Bookmark, Download, House, LibraryBig, Search } from 'lucide-react';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
@@ -13,6 +14,30 @@ const NAV_ITEMS = [
 
 export default function MobileNav() {
   const location = useLocation();
+  // Umpan balik tekan instan lewat pointerdown; :active di WebView Android
+  // kadang baru muncul setelah jari diangkat atau setelah navigasi selesai.
+  const [pressed, setPressed] = useState('');
+  const pressTimerRef = useRef(0);
+  const clearPressed = () => {
+    window.clearTimeout(pressTimerRef.current);
+    pressTimerRef.current = 0;
+    setPressed('');
+  };
+  const releasePressed = () => {
+    window.clearTimeout(pressTimerRef.current);
+    pressTimerRef.current = window.setTimeout(() => {
+      pressTimerRef.current = 0;
+      setPressed('');
+    }, 180);
+  };
+
+  useEffect(() => {
+    window.clearTimeout(pressTimerRef.current);
+    pressTimerRef.current = 0;
+    setPressed('');
+  }, [location.pathname, location.search]);
+
+  useEffect(() => () => window.clearTimeout(pressTimerRef.current), []);
 
   if (location.pathname.startsWith('/read') || location.pathname.startsWith('/local')) {
     return null;
@@ -33,7 +58,18 @@ export default function MobileNav() {
             to={to}
             aria-current={active ? 'page' : undefined}
             aria-label={label}
-            className={`mobile-nav-link ${active ? 'is-active' : ''}`}
+            onPointerDown={(event) => {
+              if (event.pointerType === 'mouse' && event.button !== 0) return;
+              window.clearTimeout(pressTimerRef.current);
+              pressTimerRef.current = 0;
+              setPressed(match);
+            }}
+            onPointerUp={releasePressed}
+            onPointerCancel={clearPressed}
+            onPointerLeave={clearPressed}
+            onBlur={clearPressed}
+            onContextMenu={clearPressed}
+            className={`mobile-nav-link ${active || pressed === match ? 'is-active' : ''}`}
           >
             <span className="mobile-nav-icon">
               <Icon strokeWidth={active ? 2.3 : 1.7} aria-hidden="true" />
