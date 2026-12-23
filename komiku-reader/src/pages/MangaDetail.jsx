@@ -1230,7 +1230,12 @@ export default function MangaDetail() {
       >
         <div className="detail-section-head">
           <div>
-            <h2 id="chapter-heading">{chapters.length} chapter</h2>
+            <h2
+              id="chapter-heading"
+              aria-label={selectMode ? `${selectedChapters.size} dari ${chapters.length} chapter dipilih` : undefined}
+            >
+              {selectMode ? `${selectedChapters.size}/${chapters.length}` : `${chapters.length} chapter`}
+            </h2>
             {downloadedCount > 0 && (
               <p className="chapter-saved-note">
                 <CheckCircle2 aria-hidden="true" />
@@ -1299,7 +1304,6 @@ export default function MangaDetail() {
               {selectMode && (
                 <div className="chapter-selectbar" role="region" aria-label="Pilihan chapter">
                   <div className="chapter-selectbar-info">
-                    <span className="chapter-selectbar-count">{selectedChapters.size} dipilih</span>
                     <button
                       type="button"
                       className="chapter-selectbar-link"

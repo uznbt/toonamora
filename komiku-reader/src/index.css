@@ -3405,15 +3405,6 @@ button.chapter-link {
   gap: 0.75rem;
 }
 
-.chapter-selectbar-count {
-  color: var(--ui-text);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  font-variant-numeric: tabular-nums;
-}
-
 .chapter-selectbar-link {
   padding: 0;
   border: 0;
