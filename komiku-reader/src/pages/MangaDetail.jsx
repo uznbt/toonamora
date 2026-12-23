@@ -114,6 +114,7 @@ export default function MangaDetail() {
   const pickerRequested = searchParams.get('pilih') === 'antrean';
   const lastPickerKeyRef = useRef('');
   const selectModeRef = useRef(selectMode);
+  const visibleChapterUrlsRef = useRef([]);
 
   const [previewData, setPreviewData] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -165,14 +166,30 @@ export default function MangaDetail() {
       }, 320);
     };
 
-    const applyUrl = (url, intent) => {
+    const applyRange = (fromUrl, toUrl, intent) => {
+      const urls = visibleChapterUrlsRef.current;
+      const toIndex = urls.indexOf(toUrl);
+      if (toIndex === -1) return;
+      const fromIndex = urls.indexOf(fromUrl);
+      const start = Math.min(fromIndex === -1 ? toIndex : fromIndex, toIndex);
+      const end = Math.max(fromIndex === -1 ? toIndex : fromIndex, toIndex);
       setSelectedChapters((prev) => {
-        const has = prev.has(url);
-        if (intent === 'select' ? has : !has) return prev;
         const next = new Set(prev);
-        if (intent === 'select') next.add(url);
-        else next.delete(url);
-        return next;
+        let changed = false;
+        for (let i = start; i <= end; i += 1) {
+          const url = urls[i];
+          const has = next.has(url);
+          if (intent === 'select') {
+            if (!has) {
+              next.add(url);
+              changed = true;
+            }
+          } else if (has) {
+            next.delete(url);
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
       });
     };
 
@@ -188,8 +205,9 @@ export default function MangaDetail() {
       if (!link) return;
       const url = link.getAttribute('data-chapter-url');
       if (!url || url === gesture.lastUrl) return;
+      const fromUrl = gesture.lastUrl || gesture.startUrl;
       gesture.lastUrl = url;
-      applyUrl(url, gesture.intent);
+      applyRange(fromUrl, url, gesture.intent);
     };
 
     const edgeSpeed = (y) => {
@@ -1274,6 +1292,7 @@ export default function MangaDetail() {
           });
 
           const sortedChapters = sortOrder === 'desc' ? filteredChapters : [...filteredChapters].reverse();
+          visibleChapterUrlsRef.current = sortedChapters.map((chapter) => chapter.url);
 
           return (
             <>

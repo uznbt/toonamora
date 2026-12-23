@@ -232,7 +232,7 @@ export default function App() {
       <MemoWindowControls />
       <CatalogGate>
       <MangaCacheContext.Provider value={mangaCacheValue}>
-        <div className={`app ${isBarePage ? 'p-0' : 'desktop-shell pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}`}>
+        <div className={`app ${isBarePage ? 'p-0' : 'desktop-shell pt-[51px] sm:pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}`}>
           {!isDownloadPage && !isAuthPage && <MemoAgeGate />}
           <ScrollToTop />
           <DeepLinkBridge />
