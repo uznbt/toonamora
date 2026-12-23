@@ -2,7 +2,9 @@ import { useState, useEffect } from 'react';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import MangaCard from '../components/MangaCard';
 import LibraryTile from '../components/LibraryTile';
+import ReadingQueuePanel from '../components/ReadingQueuePanel';
 import { removeHistoryItem } from '../lib/history';
+import { useReadingQueue } from '../lib/readingQueue';
 import {
   collectionTabFromParams,
   readStoredCollectionTab,
@@ -27,6 +29,7 @@ function BookmarkDesktop() {
   const [bookmarks, setBookmarks] = useState([]);
   const [history, setHistory] = useState([]);
   const [recommendations, setRecommendations] = useState(null);
+  const readingQueue = useReadingQueue();
 
   useEffect(() => {
     const refreshLists = () => {
@@ -87,6 +90,7 @@ function BookmarkDesktop() {
     stored: readStoredCollectionTab(),
     hasContinue: continueList.length > 0,
     hasHistory: orderedHistory.length > 0,
+    hasQueue: readingQueue.count > 0,
     hasBookmarks: bookmarks.length > 0,
   });
   const setTab = (next) => {
@@ -95,12 +99,16 @@ function BookmarkDesktop() {
     nextParams.set('tab', next);
     setSearchParams(nextParams, { replace: true });
   };
-  const list = tab === 'histori'
-    ? orderedHistory
-    : tab === 'lanjut'
-      ? continueList
-      : [...bookmarks].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-  const heading = tab === 'bookmark' ? 'Koleksi' : tab === 'histori' ? 'Riwayat Membaca' : 'Lanjutkan Membaca';
+  const list = tab === 'antrean'
+    ? []
+    : tab === 'histori'
+      ? orderedHistory
+      : tab === 'lanjut'
+        ? continueList
+        : [...bookmarks].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+  const heading = tab === 'antrean'
+    ? 'Antrean Membaca'
+    : tab === 'bookmark' ? 'Koleksi' : tab === 'histori' ? 'Riwayat Membaca' : 'Lanjutkan Membaca';
   const canRemove = tab === 'histori' || tab === 'lanjut';
 
   const targetFor = (item) => {
@@ -125,13 +133,18 @@ function BookmarkDesktop() {
           <button type="button" aria-pressed={tab === 'histori'} onClick={() => setTab('histori')}>
             Riwayat
           </button>
+          <button type="button" aria-pressed={tab === 'antrean'} onClick={() => setTab('antrean')}>
+            Antrean
+          </button>
           <button type="button" aria-pressed={tab === 'bookmark'} onClick={() => setTab('bookmark')}>
             Bookmark
           </button>
         </div>
       </div>
 
-      {list.length === 0 && tab === 'bookmark' ? (
+      {tab === 'antrean' ? (
+        <ReadingQueuePanel />
+      ) : list.length === 0 && tab === 'bookmark' ? (
         <section className="bookmark-empty" aria-label="Bookmark kosong">
           <div className={`library-empty ${recommendations?.list?.length > 0 ? 'has-recs' : ''}`} role="status">
             <p>Belum ada bookmark</p>

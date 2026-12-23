@@ -1,6 +1,6 @@
 export const DEFAULT_COLLECTION_TAB = 'lanjut';
 
-export const COLLECTION_TABS = ['lanjut', 'histori', 'bookmark'];
+export const COLLECTION_TABS = ['lanjut', 'histori', 'antrean', 'bookmark'];
 
 const STORAGE_KEY = 'toonamora_collection_tab_v1';
 
@@ -33,9 +33,10 @@ export function rememberCollectionTab(tab) {
   }
 }
 
-function tabHasItems(tab, { hasContinue, hasHistory, hasBookmarks }) {
+function tabHasItems(tab, { hasContinue, hasHistory, hasQueue, hasBookmarks }) {
   if (tab === 'lanjut') return hasContinue;
   if (tab === 'histori') return hasHistory;
+  if (tab === 'antrean') return hasQueue;
   if (tab === 'bookmark') return hasBookmarks;
   return false;
 }
@@ -45,13 +46,15 @@ export function resolveCollectionTab({
   stored = '',
   hasContinue = false,
   hasHistory = false,
+  hasQueue = false,
   hasBookmarks = false,
 } = {}) {
   if (isValidTab(explicit)) return explicit;
-  const available = { hasContinue, hasHistory, hasBookmarks };
+  const available = { hasContinue, hasHistory, hasQueue, hasBookmarks };
   if (isValidTab(stored) && tabHasItems(stored, available)) return stored;
   if (hasContinue) return 'lanjut';
   if (hasHistory) return 'histori';
+  if (hasQueue) return 'antrean';
   if (hasBookmarks) return 'bookmark';
   return DEFAULT_COLLECTION_TAB;
 }

@@ -1,8 +1,19 @@
 import { Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback, memo } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw, Lock, LockOpen, Sun, SunDim, Keyboard } from 'lucide-react';
+import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw, Lock, LockOpen, Sun, SunDim, Keyboard, ListChecks, ListPlus, ListX } from 'lucide-react';
 import { sourceFor } from '../lib/format';
 import { markChapterRead } from '../lib/readChapters';
+import {
+  addToReadingQueue,
+  computeReadingQueueProgress,
+  queueEntryFromChapter,
+  queueItemReaderPath,
+  readingQueueId,
+  reconcileReadingQueueForManga,
+  removeReadingQueueItem,
+  setReadingQueueUnavailable,
+  useReadingQueue,
+} from '../lib/readingQueue';
 import {
   addToDownloadQueue,
   retryDownload,
@@ -294,8 +305,14 @@ export default function Reader() {
   const { slug, chapterUrl } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const queueMode = searchParams.get('antrean') === '1';
   const goBackToDetail = useReaderBack(slug);
   const offlineDownloads = supportsOfflineDownloads();
+  const readingQueue = useReadingQueue();
+  const [isOnline, setIsOnline] = useState(() => (
+    typeof navigator === 'undefined' ? true : navigator.onLine !== false
+  ));
 
   const [mangaChapters, setMangaChapters] = useState([]);
   const [loadedChapters, setLoadedChapters] = useState([]); // Array of { url, title, pages }
@@ -354,6 +371,16 @@ export default function Reader() {
 
   const [mangaInfo, setMangaInfo] = useState(null);
   const [savedChapterItems, setSavedChapterItems] = useState([]);
+
+  useEffect(() => {
+    const syncOnline = () => setIsOnline(navigator.onLine !== false);
+    window.addEventListener('online', syncOnline);
+    window.addEventListener('offline', syncOnline);
+    return () => {
+      window.removeEventListener('online', syncOnline);
+      window.removeEventListener('offline', syncOnline);
+    };
+  }, []);
 
   useEffect(() => {
     if (!offlineDownloads) return undefined;
@@ -476,10 +503,11 @@ export default function Reader() {
     if (!chapter) return;
     setIsAutoScrolling(false);
     const urlPart = chapter.url.split('/').filter(Boolean).pop();
+    const nextPath = `/read/${encodeURIComponent(slug)}/${urlPart}${queueMode ? '?antrean=1' : ''}`;
     // Replace instead of push: pindah chapter bukan halaman baru. Kalau
     // di-push, tombol kembali HP akan berjalan mundur lewat chapter lama.
-    navigate(`/read/${encodeURIComponent(slug)}/${urlPart}`, { replace: true, state: location.state });
-  }, [slug, navigate, location.state]);
+    navigate(nextPath, { replace: true, state: location.state });
+  }, [slug, navigate, location.state, queueMode]);
 
   const toggleAutoScroll = useCallback(() => {
     setIsAutoScrolling(prev => !prev);
@@ -1206,21 +1234,33 @@ export default function Reader() {
 
   // 1. Fetch Manga Details to get the chapter list
   useEffect(() => {
+    let cancelled = false;
+    setMangaChapters([]);
     const fetchMangaInfo = async () => {
       try {
         const res = await fetch(`/api/manga?slug=${encodeURIComponent(slug)}`);
         const data = await res.json();
+        if (cancelled) return;
         setMangaInfo(data);
         if (Array.isArray(data.chapters) && data.chapters.length > 0) {
           const sorted = [...data.chapters].sort((a, b) => a.num - b.num);
           setMangaChapters(sorted);
+        } else {
+          setMangaChapters([]);
         }
       } catch (err) {
-        console.error("Failed to fetch manga info", err);
+        if (!cancelled) console.error("Failed to fetch manga info", err);
       }
     };
     fetchMangaInfo();
+    return () => { cancelled = true; };
   }, [slug]);
+
+  useEffect(() => {
+    if (!mangaChapters.length) return;
+    if (!Array.isArray(mangaInfo?.chapters) || mangaInfo.chapters.length === 0) return;
+    reconcileReadingQueueForManga(slug, mangaChapters.map((chapter) => chapter.url));
+  }, [mangaChapters, mangaInfo, slug]);
 
   // Older builds could return a detail payload without chapters while the
   // source is unreachable. The saved downloads still know the chapter order,
@@ -1479,6 +1519,7 @@ export default function Reader() {
 
   // 2. Initial load of the requested chapter
   useEffect(() => {
+    let cancelled = false;
     const loadInitial = async () => {
       restoredRef.current = false;
       restoreRef.current = null;
@@ -1500,16 +1541,21 @@ export default function Reader() {
           }
         }
         const data = await fetchChapterData(fullUrl);
+        if (cancelled) return;
         restoreRef.current = readReaderPosition(slug, data.url);
         setLoadedChapters([data]);
         setActiveChapter(data);
+        setReadingQueueUnavailable(slug, data.url, false);
       } catch (err) {
+        if (cancelled) return;
+        setReadingQueueUnavailable(slug, chapterUrl, true);
         setError(err.message);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
     loadInitial();
+    return () => { cancelled = true; };
   }, [chapterUrl, slug]);
 
   // 3. Load the next chapter
@@ -1846,7 +1892,8 @@ export default function Reader() {
               // Pertahankan state React Router (idx/key/usr) saat menyinkronkan
               // URL dengan chapter yang sedang terlihat. replaceState(null, ...)
               // menghapus state itu dan membuat tombol kembali kehilangan arah.
-              window.history.replaceState(window.history.state, '', `/read/${encodeURIComponent(slug)}/${urlPart}`);
+              const readerPath = `/read/${encodeURIComponent(slug)}/${urlPart}${queueMode ? '?antrean=1' : ''}`;
+              window.history.replaceState(window.history.state, '', readerPath);
 
               const chapterObj = loadedChapters.find(c => c.url === url);
               if (chapterObj) {
@@ -1866,7 +1913,7 @@ export default function Reader() {
       active = false;
       observer.disconnect();
     };
-  }, [loadedChapters, slug]);
+  }, [loadedChapters, slug, queueMode]);
 
   if (loading) {
     return <ReaderLoadingSkeleton slug={slug} />;
@@ -1896,6 +1943,30 @@ export default function Reader() {
       </div>
     );
   }
+
+  const activeQueueId = readingQueueId(slug, activeChapter?.url);
+  const activeQueueIndex = activeQueueId
+    ? readingQueue.items.findIndex((item) => item.id === activeQueueId)
+    : -1;
+  const activeQueueItem = activeQueueIndex >= 0 ? readingQueue.items[activeQueueIndex] : null;
+  const activeInQueue = Boolean(activeQueueItem);
+  const activeQueuePosition = activeQueueIndex >= 0 ? activeQueueIndex + 1 : 0;
+  const queueProgress = computeReadingQueueProgress(readingQueue.items, slug, activeChapter?.url);
+  const queueFinished = activeInQueue
+    && queueProgress.target == null
+    && queueProgress.remaining === 0
+    && queueProgress.skipped === 0;
+  const showQueueStrip = queueMode
+    && readingQueue.items.length > 0
+    && (queueProgress.showStrip || queueFinished);
+  const queueTargetNumber = queueProgress.target
+    ? (queueProgress.target.chapterNum != null
+      ? queueProgress.target.chapterNum
+      : String(queueProgress.target.chapterLabel || '').replace(/^Chapter\s*/i, '') || '?')
+    : '';
+  const queueEyebrow = queueFinished
+    ? 'ANTREAN SELESAI'
+    : `ANTREAN · ${queueProgress.remaining} LAGI${queueProgress.skipped > 0 ? ` · ${queueProgress.skipped} DILEWATI` : ''}${!isOnline ? ' · KAMU OFFLINE' : ''}`;
 
   const queueItem = offlineDownloads && activeChapter
     ? downloadQueue.items.find((item) => item.url === activeChapter.url)
@@ -2045,6 +2116,48 @@ export default function Reader() {
     return true;
   };
 
+  const toggleActiveQueue = ({ closeSheet = false } = {}) => {
+    if (!activeChapter) return;
+    if (closeSheet) setShowMobileMenu(false);
+    if (activeQueueItem) {
+      removeReadingQueueItem(activeQueueItem.id);
+      return;
+    }
+    const entry = queueEntryFromChapter(
+      {
+        slug,
+        title: mangaInfo?.title || slug,
+        cover: mangaInfo?.cover || '',
+        source: mangaInfo?.source || '',
+        sourceLabel: mangaInfo?.sourceLabel || '',
+      },
+      { url: activeChapter.url, chapterLabel: activeChapter.title || 'Chapter' },
+    );
+    if (!entry) {
+      flashDownloadNote('Chapter ini belum bisa ditambahkan ke antrean.', 'error', 5000);
+      return;
+    }
+    addToReadingQueue(entry);
+  };
+
+  const openQueueCollection = () => {
+    setShowMobileMenu(false);
+    navigate('/bookmark?tab=antrean');
+  };
+
+  const closeQueue = () => {
+    setIsAutoScrolling(false);
+    navigate('/bookmark?tab=antrean', { replace: true });
+  };
+
+  const continueQueue = () => {
+    const target = queueProgress.target;
+    if (!target || !isOnline) return;
+    setIsAutoScrolling(false);
+    setShowMobileMenu(false);
+    navigate(queueItemReaderPath(target), { replace: true });
+  };
+
   const isReadingOffline = offlineDownloads && activeChapter?.source === 'offline';
 
   const currentTitle = activeChapter?.title || loadedChapters[0]?.title || 'Chapter';
@@ -2172,6 +2285,17 @@ export default function Reader() {
               aria-label="Bagikan chapter"
             >
               <Share2 aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleActiveQueue()}
+              className={`reader-icon-btn ${activeInQueue ? 'is-active' : ''}`}
+              aria-pressed={activeInQueue}
+              title={activeInQueue ? 'Hapus chapter dari antrean baca' : 'Tambah chapter ke antrean baca'}
+              aria-label={activeInQueue ? 'Hapus chapter dari antrean baca' : 'Tambah chapter ke antrean baca'}
+            >
+              {activeInQueue ? <ListX aria-hidden="true" /> : <ListPlus aria-hidden="true" />}
             </button>
 
             <button
@@ -2350,6 +2474,25 @@ export default function Reader() {
             <span>
               <span className="mobile-reader-row-label">Bagikan chapter</span>
               <span className="mobile-reader-row-meta">Kirim link chapter ini ke WhatsApp atau aplikasi lain.</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleActiveQueue({ closeSheet: true })}
+            className="mobile-reader-row"
+            aria-pressed={activeInQueue}
+          >
+            {activeInQueue ? <ListX aria-hidden="true" /> : <ListPlus aria-hidden="true" />}
+            <span>
+              <span className="mobile-reader-row-label">
+                {activeInQueue ? 'Hapus dari Antrean' : 'Tambah ke Antrean'}
+              </span>
+              <span className="mobile-reader-row-meta">
+                {activeInQueue
+                  ? `Chapter ini ada di antrean posisi #${activeQueuePosition}.`
+                  : 'Simpan chapter ini ke antrean baca lintas judul.'}
+              </span>
             </span>
           </button>
 
@@ -2676,6 +2819,57 @@ export default function Reader() {
             </div>
           </div>
         </div>
+      )}
+
+      {showQueueStrip && (
+        <aside
+          className={`reader-queue-strip${showNav ? ' is-nav-visible' : ''}`}
+          aria-label="Antrean baca"
+        >
+          <div className="reader-queue-strip-copy">
+            <p className="reader-queue-strip-eyebrow">{queueEyebrow}</p>
+            <p className="reader-queue-strip-line">
+              {queueFinished
+                ? 'Semua chapter di antrean sudah dibuka.'
+                : queueProgress.target
+                  ? `Berikutnya: ${queueProgress.target.title} · Ch. ${queueTargetNumber}`
+                  : 'Tidak ada chapter yang bisa dibuka'}
+            </p>
+          </div>
+          <div className="reader-queue-strip-actions">
+            {!queueFinished && (
+              <button
+                type="button"
+                className="reader-queue-strip-chip"
+                onClick={openQueueCollection}
+                aria-label={`Lihat antrean, ${queueProgress.remaining} lagi`}
+                title="Lihat antrean"
+              >
+                <ListChecks aria-hidden="true" />
+                <span>Antrean</span>
+              </button>
+            )}
+            {queueFinished ? (
+              <button
+                type="button"
+                className="reader-queue-strip-continue"
+                onClick={closeQueue}
+              >
+                Tutup
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="reader-queue-strip-continue"
+                onClick={continueQueue}
+                disabled={!queueProgress.target || !isOnline}
+              >
+                Lanjut antrean
+                <ArrowRight aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </aside>
       )}
 
       {downloadNote && (

@@ -5,9 +5,11 @@ import { Loader2, X, ChevronRight } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard, { CoverBadges } from '../components/MangaCard';
 import LibraryTile from '../components/LibraryTile';
+import ReadingQueuePanel from '../components/ReadingQueuePanel';
 import SettingsMobile from '../components/SettingsMobile';
 import HomeMobileHero from '../components/HomeMobileHero';
 import { removeHistoryItem } from '../lib/history';
+import { useReadingQueue } from '../lib/readingQueue';
 import { cleanChapterLabel, cleanDescToGenreAndView, parseRankingMeta, sourceLabelFor } from '../lib/format';
 import { buildProfileSignature, readRecommendationCache, writeRecommendationCache } from '../lib/recommendations';
 import { coverFullSize, coverHeroSize, coverUrl } from '../lib/covers';
@@ -97,6 +99,7 @@ export default function Home() {
   const isSettingsView = mobileView === 'settings';
 
   const { homeCache, setHomeCache, detailCache, setDetailCache } = useContext(MangaCacheContext);
+  const readingQueue = useReadingQueue();
 
   const [results, setResults] = useState([]);
   const [page, setPage] = useState(1);
@@ -134,6 +137,7 @@ export default function Home() {
     stored: readStoredCollectionTab(),
     hasContinue: history.some((item) => (Number(item.progress) || 0) < 100),
     hasHistory: history.length > 0,
+    hasQueue: readingQueue.count > 0,
     hasBookmarks: bookmarks.length > 0,
   });
   // Pane Koleksi memakai komponen Home yang sama, tetapi tidak perlu memuat
@@ -1298,7 +1302,7 @@ export default function Home() {
       )}
 
       {/* Perpustakaan Saya Section */}
-      {results.length === 0 && !query && !tipe && !genre && (isLibraryView || history.length > 0 || bookmarks.length > 0) && (
+      {results.length === 0 && !query && !tipe && !genre && (isLibraryView || history.length > 0 || bookmarks.length > 0 || readingQueue.count > 0) && (
         <div id="library-section" className={`mb-12 animate-fade-in ${isLibraryView ? 'block' : 'hidden md:block'}`}>
           {/* Tabs */}
           <div className="mb-6">
@@ -1309,6 +1313,9 @@ export default function Home() {
               <button type="button" aria-pressed={libraryTab === 'histori'} onClick={() => selectLibraryTab('histori')}>
                 Riwayat
               </button>
+              <button type="button" aria-pressed={libraryTab === 'antrean'} onClick={() => selectLibraryTab('antrean')}>
+                Antrean
+              </button>
               <button type="button" aria-pressed={libraryTab === 'bookmark'} onClick={() => selectLibraryTab('bookmark')}>
                 Bookmark
               </button>
@@ -1316,6 +1323,9 @@ export default function Home() {
           </div>
 
           {(() => {
+            if (libraryTab === 'antrean') {
+              return <ReadingQueuePanel />;
+            }
             let list = [];
             if (libraryTab === 'lanjut') {
               list = history

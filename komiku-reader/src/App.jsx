@@ -1,10 +1,11 @@
-import { Routes, Route, useLocation, useNavigate } from 'react-router-dom';
+import { Routes, Route, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { createContext, lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Navbar from './components/Navbar';
 import SiteFooter from './components/SiteFooter';
 import MobileNav from './components/MobileNav';
 import SideRail from './components/SideRail';
 import NotificationCenter from './components/NotificationCenter';
+import ReadingQueueToast from './components/ReadingQueueToast';
 import MobileTabPager from './components/MobileTabPager';
 import WindowControls from './components/WindowControls';
 import { readHomeCache } from './lib/homeCache';
@@ -178,6 +179,11 @@ function GlobalShortcuts() {
 
 export const MangaCacheContext = createContext(null);
 
+function ReaderRoute() {
+  const { slug } = useParams();
+  return <Reader key={slug} />;
+}
+
 function DeepLinkBridge() {
   const navigate = useNavigate();
 
@@ -248,7 +254,7 @@ export default function App() {
                 <Route path="/unduhan" element={<Downloads />} />
                 <Route path="/download" element={<DownloadApp />} />
                 <Route path="/manga/:slug" element={<MangaDetail />} />
-                <Route path="/read/:slug/:chapterUrl" element={<Reader />} />
+                <Route path="/read/:slug/:chapterUrl" element={<ReaderRoute />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
@@ -256,6 +262,7 @@ export default function App() {
           {!isReaderPage && !isAuthPage && <MemoSiteFooter />}
           {!isBarePage && <MobileNav />}
           <MemoNotificationCenter />
+          <ReadingQueueToast />
         </div>
       </MangaCacheContext.Provider>
       </CatalogGate>

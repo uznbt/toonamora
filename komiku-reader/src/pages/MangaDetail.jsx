@@ -1,12 +1,18 @@
 import { useState, useEffect, useRef, useContext } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, ArrowDownUp, Bookmark, BookOpen, Check, CheckCircle2, ChevronRight, Download, ExternalLink, Loader2, Share2 } from 'lucide-react';
+import { useParams, Link, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, ArrowDownUp, Bookmark, BookOpen, Check, CheckCircle2, ChevronRight, Download, ExternalLink, ListChecks, ListPlus, Loader2, Share2 } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
 import NotFound from './NotFound';
 import { cleanChapterLabel, sourceFor, sourceLabelFor } from '../lib/format';
 import { readChapterSet, markChapterRead } from '../lib/readChapters';
 import { addToDownloadQueue, useDownloadQueue } from '../lib/downloadQueue';
+import {
+  addToReadingQueue,
+  queueEntryFromChapter,
+  queuePositionIn,
+  useReadingQueue,
+} from '../lib/readingQueue';
 import { useSmartBack } from '../lib/navigation';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { mangaShareUrl, shareLink } from '../lib/shareLink';
@@ -75,11 +81,13 @@ function ChapterLink({ manga, slug, chapter, className, children, onSelect, sele
 
 export default function MangaDetail() {
   const { slug } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const goBack = useSmartBack('/');
   const { detailCache, setDetailCache } = useContext(MangaCacheContext);
   const offlineDownloads = supportsOfflineDownloads();
 
   const [manga, setManga] = useState(detailCache[slug] || null);
+  const [mangaLoadedSlug, setMangaLoadedSlug] = useState(detailCache[slug] ? slug : '');
   const [loading, setLoading] = useState(!detailCache[slug]);
   const [error, setError] = useState(null);
   const [chapterFilter, setChapterFilter] = useState('all');
@@ -91,10 +99,13 @@ export default function MangaDetail() {
   const [readChapters, setReadChapters] = useState(() => readChapterSet(slug));
   const [savedChapterKeys, setSavedChapterKeys] = useState(() => new Set());
   const downloadQueue = useDownloadQueue();
+  const readingQueue = useReadingQueue();
   const [selectMode, setSelectMode] = useState(false);
   const [selectedChapters, setSelectedChapters] = useState(() => new Set());
   const [queueNote, setQueueNote] = useState('');
   const [shareNote, setShareNote] = useState('');
+  const pickerRequested = searchParams.get('pilih') === 'antrean';
+  const lastPickerKeyRef = useRef('');
 
   const [previewData, setPreviewData] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -123,7 +134,22 @@ export default function MangaDetail() {
     setSelectMode(false);
     setSelectedChapters(new Set());
     setQueueNote('');
+    lastPickerKeyRef.current = '';
   }, [slug]);
+
+  useEffect(() => {
+    if (!pickerRequested) {
+      lastPickerKeyRef.current = '';
+      return;
+    }
+    if (!manga || mangaLoadedSlug !== slug || manga.readerExternal || !(manga.chapters?.length > 0)) return;
+    const pickerKey = `${slug}::antrean`;
+    if (lastPickerKeyRef.current === pickerKey) return;
+    lastPickerKeyRef.current = pickerKey;
+    setSelectMode(true);
+    setSelectedChapters(new Set());
+    setQueueNote('');
+  }, [pickerRequested, manga, mangaLoadedSlug, slug]);
 
   useEffect(() => {
     if (!offlineDownloads) {
@@ -173,6 +199,7 @@ export default function MangaDetail() {
     const cached = detailCache[slug];
     if (cached) {
       setManga(cached);
+      setMangaLoadedSlug(slug);
       setLoading(false);
       setError(null);
       setBlockedGenre(null);
@@ -183,6 +210,7 @@ export default function MangaDetail() {
       setLoading(true);
       setError(null);
       setManga(null);
+      setMangaLoadedSlug('');
       setBlockedGenre(null);
       setPreviewData(null);
       setSimilarData(null);
@@ -208,6 +236,7 @@ export default function MangaDetail() {
           throw new Error(data.error);
         }
         setManga(data);
+        setMangaLoadedSlug(slug);
         setDetailCache(prev => ({ ...prev, [slug]: data }));
         // Heal entries that older builds added on network failures.
         try {
@@ -531,7 +560,15 @@ export default function MangaDetail() {
     (chapter) => downloadedChapterKeys.has(chapterUrlKey(chapter.url)),
   ).length;
 
+  const clearPickerParam = () => {
+    if (!pickerRequested) return;
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('pilih');
+    setSearchParams(nextParams, { replace: true });
+  };
+
   const toggleSelectMode = () => {
+    if (selectMode) clearPickerParam();
     setSelectMode((prev) => !prev);
     setSelectedChapters(new Set());
     setQueueNote('');
@@ -544,6 +581,37 @@ export default function MangaDetail() {
       else next.add(chapter.url);
       return next;
     });
+  };
+
+  const queueSelectedForReading = () => {
+    const chosen = chapters.filter((chapter) => selectedChapters.has(chapter.url));
+    if (!chosen.length) return;
+    const entries = chosen
+      .map((chapter) => queueEntryFromChapter(
+        { ...manga, slug },
+        { ...chapter, chapterLabel: chapterTitle(chapter) },
+      ))
+      .filter(Boolean);
+    if (!entries.length) {
+      setQueueNote('Chapter yang dipilih belum bisa ditambahkan ke antrean.');
+      return;
+    }
+    const result = addToReadingQueue(entries);
+    if (result.ok) {
+      const skipped = result.skippedDuplicates || 0;
+      setQueueNote(
+        `${result.added.length} chapter masuk antrean baca${skipped ? `, ${skipped} sudah ada` : ''}.`,
+      );
+      setSelectMode(false);
+      setSelectedChapters(new Set());
+      clearPickerParam();
+    } else if (result.reason === 'full') {
+      setQueueNote(`Antrean penuh (${readingQueue.count}/30). Hapus chapter dulu sebelum menambah.`);
+    } else if (result.reason === 'duplicate') {
+      setQueueNote('Chapter yang dipilih sudah ada di antrean baca.');
+    } else {
+      setQueueNote('Pilih minimal satu chapter untuk antrean.');
+    }
   };
 
   const queueSelectedChapters = () => {
@@ -896,14 +964,14 @@ export default function MangaDetail() {
               <ArrowDownUp aria-hidden="true" />
               {sortOrder === 'desc' ? 'Terbaru' : 'Terlama'}
             </button>
-            {offlineDownloads && !manga.readerExternal && (
+            {!manga.readerExternal && chapters.length > 0 && (
               <button
                 type="button"
                 onClick={toggleSelectMode}
                 className="chapter-sort"
                 aria-pressed={selectMode}
               >
-                <Download aria-hidden="true" />
+                <ListChecks aria-hidden="true" />
                 {selectMode ? 'Batal' : 'Pilih'}
               </button>
             )}
@@ -933,7 +1001,7 @@ export default function MangaDetail() {
           return (
             <>
               {selectMode && (
-                <div className="chapter-selectbar" role="region" aria-label="Pilihan unduhan">
+                <div className="chapter-selectbar" role="region" aria-label="Pilihan chapter">
                   <div className="chapter-selectbar-info">
                     <span className="chapter-selectbar-count">{selectedChapters.size} dipilih</span>
                     <button
@@ -953,15 +1021,28 @@ export default function MangaDetail() {
                       </button>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    className="btn-primary chapter-selectbar-action"
-                    onClick={queueSelectedChapters}
-                    disabled={selectedChapters.size === 0}
-                  >
-                    <Download aria-hidden="true" />
-                    Unduh
-                  </button>
+                  <div className="chapter-selectbar-actions">
+                    {offlineDownloads && (
+                      <button
+                        type="button"
+                        className="btn-secondary chapter-selectbar-action"
+                        onClick={queueSelectedChapters}
+                        disabled={selectedChapters.size === 0}
+                      >
+                        <Download aria-hidden="true" />
+                        Unduh
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-primary chapter-selectbar-action"
+                      onClick={queueSelectedForReading}
+                      disabled={selectedChapters.size === 0}
+                    >
+                      <ListPlus aria-hidden="true" />
+                      Antre
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -1019,6 +1100,9 @@ export default function MangaDetail() {
               <div className="chapter-grid">
                 {sortedChapters.map(ch => {
                   const isRead = readChapters.has(chapterKey(ch.url));
+                  const queuePosition = readingQueue.count > 0
+                    ? queuePositionIn(readingQueue.items, slug, ch.url)
+                    : 0;
                   return (
                     <ChapterLink
                       key={ch.url}
@@ -1034,6 +1118,16 @@ export default function MangaDetail() {
                         <span className="chapter-date">{ch.date}</span>
                       ) : (
                         <span className="chapter-read">Baca</span>
+                      )}
+                      {queuePosition > 0 && (
+                        <span
+                          className="chapter-queue-pos"
+                          role="img"
+                          aria-label={`Posisi antrean nomor ${queuePosition}`}
+                          title={`Antrean #${queuePosition}`}
+                        >
+                          #{queuePosition}
+                        </span>
                       )}
                       {downloadedChapterKeys.has(chapterUrlKey(ch.url)) && (
                         <span

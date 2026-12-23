@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { memo, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   cleanChapterLabel,
   cleanDescToGenreAndView,
@@ -7,6 +7,7 @@ import {
 } from '../lib/format';
 import { coverUrl } from '../lib/covers';
 import OriginFlag from './OriginFlag';
+import MangaActionSheet from './MangaActionSheet';
 
 export function CoverBadges({ manga }) {
   const type = (manga?.type || '').toLowerCase();
@@ -38,8 +39,65 @@ function MangaCard({
 }) {
   const cover = coverUrl(manga?.cover);
   const [coverState, setCoverState] = useState(cover ? 'loading' : 'none');
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const pressTimerRef = useRef(null);
+  const pressOriginRef = useRef(null);
+  const suppressClickUntilRef = useRef(0);
+  const closeSheet = useCallback(() => setSheetOpen(false), []);
+
+  useEffect(() => () => {
+    if (pressTimerRef.current) window.clearTimeout(pressTimerRef.current);
+  }, []);
 
   if (!manga) return null;
+
+  const cancelLongPress = () => {
+    if (pressTimerRef.current) {
+      window.clearTimeout(pressTimerRef.current);
+      pressTimerRef.current = null;
+    }
+    pressOriginRef.current = null;
+  };
+
+  const openActionSheet = () => {
+    cancelLongPress();
+    suppressClickUntilRef.current = Date.now() + 700;
+    setSheetOpen(true);
+  };
+
+  const handleTouchStart = (event) => {
+    if (event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    pressOriginRef.current = { x: touch.clientX, y: touch.clientY };
+    if (pressTimerRef.current) window.clearTimeout(pressTimerRef.current);
+    pressTimerRef.current = window.setTimeout(openActionSheet, 500);
+  };
+
+  const handleTouchMove = (event) => {
+    if (!pressOriginRef.current || !event.touches.length) return;
+    const touch = event.touches[0];
+    const moved = Math.hypot(
+      touch.clientX - pressOriginRef.current.x,
+      touch.clientY - pressOriginRef.current.y,
+    );
+    if (moved > 10) cancelLongPress();
+  };
+
+  const handleKeyDown = (event) => {
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      event.preventDefault();
+      openActionSheet();
+    }
+  };
+
+  const handleClick = (event) => {
+    if (sheetOpen || Date.now() < suppressClickUntilRef.current) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    onClick?.(event);
+  };
 
   // Slugs may contain '/' or already percent-encoded UTF-8, so the path
   // segment must be encoded exactly like the sitemap and deep links do.
@@ -49,10 +107,21 @@ function MangaCard({
   const hasFoot = showChapter && (chapter || progress !== null);
 
   return (
+    <>
     <Link
       to={target}
       className={`manga-tile group ${className}`.trim()}
-      onClick={onClick}
+      onClick={handleClick}
+      onKeyDown={handleKeyDown}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        openActionSheet();
+      }}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={cancelLongPress}
+      onTouchCancel={cancelLongPress}
+      aria-haspopup="dialog"
       aria-label={manga.title ? `Buka ${manga.title}` : undefined}
     >
       <span className="manga-tile-cover">
@@ -98,6 +167,8 @@ function MangaCard({
         )}
       </span>
     </Link>
+    {sheetOpen && <MangaActionSheet manga={manga} onClose={closeSheet} />}
+    </>
   );
 }
 
