@@ -1,13 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bookmark, BookmarkCheck, Check, ListChecks, ListPlus, Loader2, X } from 'lucide-react';
+import {
+  Bookmark,
+  BookmarkCheck,
+  Check,
+  Download,
+  ListChecks,
+  ListPlus,
+  Loader2,
+  X,
+} from 'lucide-react';
 import {
   READING_QUEUE_MAX,
   addToReadingQueue,
   chapterLabelFromChapter,
   queueEntryFromChapter,
 } from '../lib/readingQueue';
+import { addToDownloadQueue } from '../lib/downloadQueue';
 import { loadMangaDetail } from '../lib/mangaDetail';
+import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { sourceFor } from '../lib/format';
 import { coverUrl } from '../lib/covers';
 
@@ -48,6 +59,7 @@ export default function MangaActionSheet({ manga, onClose }) {
   const closingRef = useRef(false);
   const slug = manga?.slug || '';
   const cover = coverUrl(manga?.cover);
+  const offlineDownloads = supportsOfflineDownloads();
   const [coverFailed, setCoverFailed] = useState(false);
   const [bookmarked, setBookmarked] = useState(() => readBookmarked(slug));
   const [busy, setBusy] = useState('');
@@ -332,6 +344,14 @@ export default function MangaActionSheet({ manga, onClose }) {
     });
   };
 
+  const pickerInfo = () => ({
+    ...manga,
+    ...(detailData || {}),
+    slug,
+    title: detailData?.title || manga.title,
+    cover: detailData?.cover || manga.cover,
+  });
+
   const queueSelectedChapters = () => {
     if (busy) return;
     const chosen = chapters.filter((chapter) => selectedChapters.has(chapter.url));
@@ -339,15 +359,8 @@ export default function MangaActionSheet({ manga, onClose }) {
       setError('Pilih minimal satu chapter untuk antrean.');
       return;
     }
-    const info = {
-      ...manga,
-      ...(detailData || {}),
-      slug,
-      title: detailData?.title || manga.title,
-      cover: detailData?.cover || manga.cover,
-    };
     const entries = chosen
-      .map((chapter) => queueEntryFromChapter(info, chapter))
+      .map((chapter) => queueEntryFromChapter(pickerInfo(), chapter))
       .filter(Boolean);
     if (!entries.length) {
       setError('Chapter yang dipilih belum bisa ditambahkan.');
@@ -367,6 +380,31 @@ export default function MangaActionSheet({ manga, onClose }) {
     } else {
       setError('Pilih minimal satu chapter untuk antrean.');
     }
+    setBusy('');
+  };
+
+  const downloadSelectedChapters = () => {
+    if (busy || !offlineDownloads) return;
+    const chosen = chapters.filter((chapter) => selectedChapters.has(chapter.url));
+    if (!chosen.length) {
+      setError('Pilih minimal satu chapter untuk diunduh.');
+      return;
+    }
+    const info = pickerInfo();
+    setBusy('download');
+    setError('');
+    const added = addToDownloadQueue(chosen.map((chapter) => ({
+      url: chapter.url,
+      mangaSlug: slug,
+      mangaTitle: info.title || slug,
+      chapterTitle: chapterLabelFromChapter(chapter),
+      cover: info.cover || '',
+    })));
+    if (added > 0) {
+      requestClose();
+      return;
+    }
+    setError('Chapter yang dipilih sudah ada di antrean atau sudah tersimpan.');
     setBusy('');
   };
 
@@ -500,12 +538,27 @@ export default function MangaActionSheet({ manga, onClose }) {
             <div className="manga-picker-foot">
               <button
                 type="button"
-                className="btn-secondary"
+                className="btn-secondary manga-picker-cancel"
                 onClick={closePicker}
                 disabled={Boolean(busy)}
               >
                 Batal
               </button>
+              {offlineDownloads && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={downloadSelectedChapters}
+                  disabled={selectedChapters.size === 0 || Boolean(busy) || chaptersLoading}
+                >
+                  {busy === 'download' ? (
+                    <Loader2 className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Download aria-hidden="true" />
+                  )}
+                  {selectedChapters.size > 0 ? `Unduh (${selectedChapters.size})` : 'Unduh'}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn-primary"
@@ -549,8 +602,12 @@ export default function MangaActionSheet({ manga, onClose }) {
               >
                 <ListChecks aria-hidden="true" />
                 <span>
-                  <span className="manga-action-row-label">Pilih Chapter Untuk Antrean</span>
-                  <span className="manga-action-row-meta">Pilih chapter langsung di sini lalu masukkan ke antrean.</span>
+                  <span className="manga-action-row-label">Pilih Chapter</span>
+                  <span className="manga-action-row-meta">
+                    {offlineDownloads
+                      ? 'Pilih chapter langsung di sini lalu antrekan atau unduh.'
+                      : 'Pilih chapter langsung di sini lalu masukkan ke antrean.'}
+                  </span>
                 </span>
               </button>
 

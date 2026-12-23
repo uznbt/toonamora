@@ -6505,10 +6505,24 @@ html.reader-chrome-hidden .window-drag-strip { pointer-events: none; }
   width: 0;
   min-width: 0;
   flex: 1 1 0;
+  gap: 0.3rem;
   min-height: 2.45rem;
-  padding: 0 0.6rem;
-  font-size: 0.72rem;
+  padding: 0 0.45rem;
+  font-size: 0.7rem;
   white-space: nowrap;
+}
+
+.manga-picker-foot .manga-picker-cancel {
+  width: auto;
+  flex: 0 0 auto;
+  padding: 0 0.7rem;
+}
+
+.manga-picker-foot .btn-primary svg,
+.manga-picker-foot .btn-secondary svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  flex: 0 0 auto;
 }
 
 .manga-picker-foot .btn-primary:disabled,
