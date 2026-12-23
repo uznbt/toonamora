@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
-import { Bookmark, BookmarkCheck, ListChecks, ListPlus, Loader2, X } from 'lucide-react';
-import { addToReadingQueue, queueEntryFromChapter } from '../lib/readingQueue';
+import { Bookmark, BookmarkCheck, Check, ListChecks, ListPlus, Loader2, X } from 'lucide-react';
+import {
+  READING_QUEUE_MAX,
+  addToReadingQueue,
+  chapterLabelFromChapter,
+  queueEntryFromChapter,
+} from '../lib/readingQueue';
 import { loadMangaDetail } from '../lib/mangaDetail';
 import { sourceFor } from '../lib/format';
 import { coverUrl } from '../lib/covers';
@@ -36,7 +40,6 @@ const prefersReducedMotion = () => (
 );
 
 export default function MangaActionSheet({ manga, onClose }) {
-  const navigate = useNavigate();
   const dialogRef = useRef(null);
   const closeRef = useRef(null);
   const dragRef = useRef(null);
@@ -53,6 +56,13 @@ export default function MangaActionSheet({ manga, onClose }) {
   const [closing, setClosing] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [dragY, setDragY] = useState(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [detailData, setDetailData] = useState(null);
+  const [chapters, setChapters] = useState([]);
+  const [chaptersLoading, setChaptersLoading] = useState(false);
+  const [chaptersError, setChaptersError] = useState('');
+  const [selectedChapters, setSelectedChapters] = useState(() => new Set());
+  const pickerRequestRef = useRef(0);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => setOpen(true));
@@ -60,15 +70,23 @@ export default function MangaActionSheet({ manga, onClose }) {
   }, []);
 
   useEffect(() => () => {
+    pickerRequestRef.current += 1;
     if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
     if (snapTimerRef.current) window.clearTimeout(snapTimerRef.current);
   }, []);
 
   useEffect(() => {
+    pickerRequestRef.current += 1;
     setBookmarked(readBookmarked(slug));
     setError('');
     setBusy('');
     setCoverFailed(false);
+    setPickerOpen(false);
+    setDetailData(null);
+    setChapters([]);
+    setChaptersLoading(false);
+    setChaptersError('');
+    setSelectedChapters(new Set());
   }, [slug]);
 
   const requestClose = useCallback(() => {
@@ -270,9 +288,86 @@ export default function MangaActionSheet({ manga, onClose }) {
     window.dispatchEvent(new Event('toonamora:bookmarks'));
   };
 
+  const loadPickerChapters = async () => {
+    const requestId = ++pickerRequestRef.current;
+    setChaptersLoading(true);
+    setChaptersError('');
+    try {
+      const detail = await loadMangaDetail(slug);
+      if (requestId !== pickerRequestRef.current) return;
+      const list = (Array.isArray(detail?.chapters) ? detail.chapters : []).filter(
+        (chapter) => chapter?.url,
+      );
+      setDetailData(detail || null);
+      setChapters(list);
+      if (!list.length) setChaptersError('Belum ada chapter yang bisa dipilih.');
+    } catch {
+      if (requestId !== pickerRequestRef.current) return;
+      setChaptersError('Gagal memuat daftar chapter. Coba lagi.');
+    } finally {
+      if (requestId === pickerRequestRef.current) setChaptersLoading(false);
+    }
+  };
+
   const openChapterPicker = () => {
-    onClose?.();
-    navigate(`/manga/${encodeURIComponent(slug)}?pilih=antrean`);
+    setError('');
+    setPickerOpen(true);
+    setSelectedChapters(new Set());
+    if (chapters.length === 0) loadPickerChapters();
+  };
+
+  const closePicker = () => {
+    if (busy) return;
+    setPickerOpen(false);
+    setError('');
+    setSelectedChapters(new Set());
+  };
+
+  const togglePickerChapter = (url) => {
+    setSelectedChapters((prev) => {
+      const next = new Set(prev);
+      if (next.has(url)) next.delete(url);
+      else next.add(url);
+      return next;
+    });
+  };
+
+  const queueSelectedChapters = () => {
+    if (busy) return;
+    const chosen = chapters.filter((chapter) => selectedChapters.has(chapter.url));
+    if (!chosen.length) {
+      setError('Pilih minimal satu chapter untuk antrean.');
+      return;
+    }
+    const info = {
+      ...manga,
+      ...(detailData || {}),
+      slug,
+      title: detailData?.title || manga.title,
+      cover: detailData?.cover || manga.cover,
+    };
+    const entries = chosen
+      .map((chapter) => queueEntryFromChapter(info, chapter))
+      .filter(Boolean);
+    if (!entries.length) {
+      setError('Chapter yang dipilih belum bisa ditambahkan.');
+      return;
+    }
+    setBusy('pick');
+    setError('');
+    const result = addToReadingQueue(entries);
+    if (result.ok) {
+      requestClose();
+      return;
+    }
+    if (result.reason === 'full') {
+      setError(`Antrean penuh (${READING_QUEUE_MAX} chapter). Hapus chapter dulu sebelum menambah.`);
+    } else if (result.reason === 'duplicate') {
+      setError('Chapter yang dipilih sudah ada di antrean baca.');
+    } else {
+      setError('Pilih minimal satu chapter untuk antrean.');
+    }
+    setBusy('');
   };
 
   const sheet = (
@@ -286,7 +381,7 @@ export default function MangaActionSheet({ manga, onClose }) {
       />
       <section
         ref={dialogRef}
-        className={`manga-action-sheet${dragging ? ' is-dragging' : ''}`}
+        className={`manga-action-sheet${dragging ? ' is-dragging' : ''}${pickerOpen ? ' is-picking' : ''}`}
         style={dragY !== null ? { transform: `translateY(${dragY}px)` } : undefined}
         role="dialog"
         aria-modal="true"
@@ -331,56 +426,155 @@ export default function MangaActionSheet({ manga, onClose }) {
           </header>
         </div>
 
-        <div className="manga-action-sheet-list">
-          <button
-            type="button"
-            className="manga-action-row"
-            onClick={addLatestChapter}
-            disabled={Boolean(busy)}
-          >
-            {busy === 'latest' ? (
-              <Loader2 className="animate-spin" aria-hidden="true" />
+        {pickerOpen ? (
+          <div className="manga-chapter-picker">
+            <div className="manga-picker-bar">
+              <span className="manga-picker-count">{selectedChapters.size} dipilih</span>
+              {chapters.length > 0 && (
+                <div className="manga-picker-links">
+                  <button
+                    type="button"
+                    className="manga-picker-link"
+                    onClick={() => setSelectedChapters(new Set(chapters.map((chapter) => chapter.url)))}
+                    disabled={Boolean(busy)}
+                  >
+                    Pilih semua
+                  </button>
+                  {selectedChapters.size > 0 && (
+                    <button
+                      type="button"
+                      className="manga-picker-link"
+                      onClick={() => setSelectedChapters(new Set())}
+                      disabled={Boolean(busy)}
+                    >
+                      Kosongkan
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {chaptersLoading ? (
+              <div className="manga-picker-state">
+                <Loader2 className="animate-spin" aria-hidden="true" />
+                <p>Memuat chapter...</p>
+              </div>
+            ) : chaptersError && chapters.length === 0 ? (
+              <div className="manga-picker-state">
+                <p>{chaptersError}</p>
+                <button type="button" className="manga-picker-link" onClick={loadPickerChapters}>
+                  Coba lagi
+                </button>
+              </div>
+            ) : chapters.length === 0 ? (
+              <div className="manga-picker-state">
+                <p>Belum ada chapter yang bisa dipilih.</p>
+              </div>
             ) : (
-              <ListPlus aria-hidden="true" />
+              <div className="manga-picker-list">
+                {chapters.map((chapter) => {
+                  const selected = selectedChapters.has(chapter.url);
+                  return (
+                    <button
+                      key={chapter.url}
+                      type="button"
+                      className={`manga-picker-row${selected ? ' is-selected' : ''}`}
+                      aria-pressed={selected}
+                      onClick={() => togglePickerChapter(chapter.url)}
+                      disabled={Boolean(busy)}
+                    >
+                      <span className="manga-picker-row-label">
+                        {chapterLabelFromChapter(chapter)}
+                      </span>
+                      <span className="manga-picker-check" aria-hidden="true">
+                        {selected && <Check />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             )}
-            <span>
-              <span className="manga-action-row-label">Tambah chapter terbaru ke Antrean</span>
-              <span className="manga-action-row-meta">Chapter terbaru masuk di urutan belakang antrean.</span>
-            </span>
-          </button>
 
-          <button
-            type="button"
-            className="manga-action-row"
-            onClick={openChapterPicker}
-            disabled={Boolean(busy)}
-          >
-            <ListChecks aria-hidden="true" />
-            <span>
-              <span className="manga-action-row-label">Pilih Chapter Untuk Antrean</span>
-              <span className="manga-action-row-meta">Buka daftar chapter lalu pilih beberapa sekaligus.</span>
-            </span>
-          </button>
+            {error && <p className="manga-action-sheet-error" role="alert">{error}</p>}
 
-          <button
-            type="button"
-            className="manga-action-row"
-            onClick={toggleBookmark}
-            aria-pressed={bookmarked}
-          >
-            {bookmarked ? <BookmarkCheck aria-hidden="true" /> : <Bookmark aria-hidden="true" />}
-            <span>
-              <span className="manga-action-row-label">
-                {bookmarked ? 'Hapus dari Bookmark' : 'Simpan ke Bookmark'}
-              </span>
-              <span className="manga-action-row-meta">
-                {bookmarked ? 'Judul ini ada di rak Bookmark.' : 'Simpan judul ini ke rak Bookmark.'}
-              </span>
-            </span>
-          </button>
-        </div>
+            <div className="manga-picker-foot">
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={closePicker}
+                disabled={Boolean(busy)}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={queueSelectedChapters}
+                disabled={selectedChapters.size === 0 || Boolean(busy) || chaptersLoading}
+              >
+                {busy === 'pick' ? (
+                  <Loader2 className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <ListPlus aria-hidden="true" />
+                )}
+                {selectedChapters.size > 0 ? `Antre (${selectedChapters.size})` : 'Antre'}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="manga-action-sheet-list">
+              <button
+                type="button"
+                className="manga-action-row"
+                onClick={addLatestChapter}
+                disabled={Boolean(busy)}
+              >
+                {busy === 'latest' ? (
+                  <Loader2 className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <ListPlus aria-hidden="true" />
+                )}
+                <span>
+                  <span className="manga-action-row-label">Tambah chapter terbaru ke Antrean</span>
+                  <span className="manga-action-row-meta">Chapter terbaru masuk di urutan belakang antrean.</span>
+                </span>
+              </button>
 
-        {error && <p className="manga-action-sheet-error" role="alert">{error}</p>}
+              <button
+                type="button"
+                className="manga-action-row"
+                onClick={openChapterPicker}
+                disabled={Boolean(busy)}
+              >
+                <ListChecks aria-hidden="true" />
+                <span>
+                  <span className="manga-action-row-label">Pilih Chapter Untuk Antrean</span>
+                  <span className="manga-action-row-meta">Pilih chapter langsung di sini lalu masukkan ke antrean.</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="manga-action-row"
+                onClick={toggleBookmark}
+                aria-pressed={bookmarked}
+              >
+                {bookmarked ? <BookmarkCheck aria-hidden="true" /> : <Bookmark aria-hidden="true" />}
+                <span>
+                  <span className="manga-action-row-label">
+                    {bookmarked ? 'Hapus dari Bookmark' : 'Simpan ke Bookmark'}
+                  </span>
+                  <span className="manga-action-row-meta">
+                    {bookmarked ? 'Judul ini ada di rak Bookmark.' : 'Simpan judul ini ke rak Bookmark.'}
+                  </span>
+                </span>
+              </button>
+            </div>
+
+            {error && <p className="manga-action-sheet-error" role="alert">{error}</p>}
+          </>
+        )}
       </section>
     </div>
   );

@@ -10,7 +10,6 @@ import { addToDownloadQueue, useDownloadQueue } from '../lib/downloadQueue';
 import {
   addToReadingQueue,
   queueEntryFromChapter,
-  queuePositionIn,
   useReadingQueue,
 } from '../lib/readingQueue';
 import { useSmartBack } from '../lib/navigation';
@@ -1377,9 +1376,6 @@ export default function MangaDetail() {
               <div className="chapter-grid">
                 {sortedChapters.map(ch => {
                   const isRead = readChapters.has(chapterKey(ch.url));
-                  const queuePosition = readingQueue.count > 0
-                    ? queuePositionIn(readingQueue.items, slug, ch.url)
-                    : 0;
                   return (
                     <ChapterLink
                       key={ch.url}
@@ -1396,16 +1392,6 @@ export default function MangaDetail() {
                         <span className="chapter-date">{ch.date}</span>
                       ) : (
                         <span className="chapter-read">Baca</span>
-                      )}
-                      {queuePosition > 0 && (
-                        <span
-                          className="chapter-queue-pos"
-                          role="img"
-                          aria-label={`Posisi antrean nomor ${queuePosition}`}
-                          title={`Antrean #${queuePosition}`}
-                        >
-                          #{queuePosition}
-                        </span>
                       )}
                       {downloadedChapterKeys.has(chapterUrlKey(ch.url)) && (
                         <span
