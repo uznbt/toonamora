@@ -6434,6 +6434,10 @@ html.reader-chrome-hidden .window-drag-strip { pointer-events: none; }
   color: var(--ui-text);
   text-align: left;
   transition: border-color 0.15s ease, color 0.15s ease;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
 }
 
 .manga-picker-row:hover,

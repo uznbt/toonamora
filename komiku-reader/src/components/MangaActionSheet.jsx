@@ -75,6 +75,7 @@ export default function MangaActionSheet({ manga, onClose }) {
   const [chaptersError, setChaptersError] = useState('');
   const [selectedChapters, setSelectedChapters] = useState(() => new Set());
   const pickerRequestRef = useRef(0);
+  const pickerListRef = useRef(null);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => setOpen(true));
@@ -121,6 +122,247 @@ export default function MangaActionSheet({ manga, onClose }) {
     window.addEventListener('toonamora:bookmarks', refresh);
     return () => window.removeEventListener('toonamora:bookmarks', refresh);
   }, [slug]);
+
+  useEffect(() => {
+    if (!pickerOpen) return undefined;
+    const DRAG_THRESHOLD_PX = 5;
+
+    let scrollFrame = 0;
+    let suppressClick = false;
+    let suppressTimer = 0;
+    let lastPointerType = '';
+    let gesture = null;
+    const pointer = { x: 0, y: 0 };
+
+    const stopScroll = () => {
+      if (scrollFrame) window.cancelAnimationFrame(scrollFrame);
+      scrollFrame = 0;
+    };
+
+    const clearSuppressSoon = () => {
+      if (suppressTimer) window.clearTimeout(suppressTimer);
+      suppressTimer = window.setTimeout(() => {
+        suppressClick = false;
+        suppressTimer = 0;
+      }, 320);
+    };
+
+    const applyUrl = (url, intent) => {
+      setSelectedChapters((prev) => {
+        const has = prev.has(url);
+        if (intent === 'select' ? has : !has) return prev;
+        const next = new Set(prev);
+        if (intent === 'select') next.add(url);
+        else next.delete(url);
+        return next;
+      });
+    };
+
+    const rowAt = (x, y) => {
+      if (!document.elementFromPoint) return null;
+      const el = document.elementFromPoint(x, y);
+      return el?.closest?.('.manga-picker-list .manga-picker-row[data-chapter-url]') || null;
+    };
+
+    const applyAt = (x, y) => {
+      if (!gesture || gesture.mode !== 'drag') return;
+      const row = rowAt(x, y);
+      if (!row) return;
+      const url = row.getAttribute('data-chapter-url');
+      if (!url || url === gesture.lastUrl) return;
+      gesture.lastUrl = url;
+      applyUrl(url, gesture.intent);
+    };
+
+    const edgeSpeed = (y) => {
+      const list = pickerListRef.current;
+      if (!list) return 0;
+      const rect = list.getBoundingClientRect();
+      const edge = Math.min(64, rect.height * 0.24);
+      if (y < rect.top + edge) {
+        const depth = Math.min(1, Math.max(0, (rect.top + edge - y) / edge));
+        return -Math.max(1, Math.round(depth * 14));
+      }
+      const bottom = rect.bottom - edge;
+      if (y > bottom) {
+        const depth = Math.min(1, Math.max(0, (y - bottom) / edge));
+        return Math.max(1, Math.round(depth * 14));
+      }
+      return 0;
+    };
+
+    const scrollTick = () => {
+      scrollFrame = 0;
+      if (!gesture || gesture.mode !== 'drag') return;
+      const list = pickerListRef.current;
+      if (!list) return;
+      const speed = edgeSpeed(pointer.y);
+      if (!speed) return;
+      list.scrollTop += speed;
+      applyAt(pointer.x, pointer.y);
+      scrollFrame = window.requestAnimationFrame(scrollTick);
+    };
+
+    const updateAutoScroll = () => {
+      if (!gesture || gesture.mode !== 'drag') {
+        stopScroll();
+        return;
+      }
+      if (edgeSpeed(pointer.y)) {
+        if (!scrollFrame) scrollFrame = window.requestAnimationFrame(scrollTick);
+      } else {
+        stopScroll();
+      }
+    };
+
+    const startDrag = () => {
+      if (!gesture) return;
+      gesture.mode = 'drag';
+      gesture.intent = gesture.startSelected ? 'deselect' : 'select';
+      gesture.lastUrl = '';
+      suppressClick = true;
+      try {
+        navigator.vibrate?.(8);
+      } catch {}
+      applyAt(pointer.x, pointer.y);
+      updateAutoScroll();
+    };
+
+    const cancelGesture = () => {
+      stopScroll();
+      gesture = null;
+    };
+
+    const onPointerDown = (event) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (event.pointerType !== 'mouse' && event.isPrimary === false) return;
+      const row = event.target?.closest?.('.manga-picker-list .manga-picker-row[data-chapter-url]');
+      if (!row || row.disabled) return;
+      lastPointerType = event.pointerType || 'mouse';
+      cancelGesture();
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      gesture = {
+        pointerId: event.pointerId,
+        pointerType: event.pointerType || 'mouse',
+        startX: event.clientX,
+        startY: event.clientY,
+        startSelected: row.classList.contains('is-selected'),
+        mode: 'pending',
+        intent: 'select',
+        lastUrl: '',
+      };
+    };
+
+    const onPointerMove = (event) => {
+      if (!gesture || event.pointerId !== gesture.pointerId) return;
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      if (gesture.mode === 'pending') {
+        const dist = Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY);
+        if (dist < DRAG_THRESHOLD_PX) return;
+        if (gesture.pointerType === 'mouse') event.preventDefault();
+        startDrag();
+        return;
+      }
+      if (gesture.mode === 'drag') {
+        if (gesture.pointerType === 'mouse') event.preventDefault();
+        applyAt(event.clientX, event.clientY);
+        updateAutoScroll();
+      }
+    };
+
+    const onPointerUp = (event) => {
+      if (!gesture || event.pointerId !== gesture.pointerId) return;
+      if (gesture.mode === 'drag' && suppressClick) clearSuppressSoon();
+      cancelGesture();
+    };
+
+    const onPointerCancel = (event) => {
+      if (!gesture || event.pointerId !== gesture.pointerId) return;
+      if (gesture.pointerType !== 'mouse' && gesture.mode === 'drag') return;
+      cancelGesture();
+    };
+
+    const onTouchMove = (event) => {
+      if (!gesture || gesture.pointerType === 'mouse') return;
+      if (gesture.mode === 'drag') {
+        if (event.cancelable) event.preventDefault();
+        const touch = event.touches?.[0];
+        if (touch) {
+          pointer.x = touch.clientX;
+          pointer.y = touch.clientY;
+          applyAt(touch.clientX, touch.clientY);
+          updateAutoScroll();
+        }
+        return;
+      }
+      if (gesture.mode === 'pending') {
+        const touch = event.touches?.[0];
+        if (!touch) return;
+        const dist = Math.hypot(touch.clientX - gesture.startX, touch.clientY - gesture.startY);
+        if (dist < DRAG_THRESHOLD_PX) return;
+        if (event.cancelable) event.preventDefault();
+        pointer.x = touch.clientX;
+        pointer.y = touch.clientY;
+        startDrag();
+      }
+    };
+
+    const onTouchEnd = (event) => {
+      if (!gesture || gesture.pointerType === 'mouse') return;
+      if (event.touches && event.touches.length > 0) return;
+      if (gesture.mode === 'drag' && suppressClick) clearSuppressSoon();
+      cancelGesture();
+    };
+
+    const onContextMenu = (event) => {
+      if (lastPointerType !== 'touch' && lastPointerType !== 'pen') return;
+      if (event.target?.closest?.('.manga-picker-row')) event.preventDefault();
+    };
+
+    const onClickCapture = (event) => {
+      if (!suppressClick) return;
+      if (!event.target?.closest?.('.manga-picker-row')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      suppressClick = false;
+      if (suppressTimer) {
+        window.clearTimeout(suppressTimer);
+        suppressTimer = 0;
+      }
+    };
+
+    const onDragStart = (event) => {
+      if (event.target?.closest?.('.manga-picker-row')) event.preventDefault();
+    };
+
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove, { passive: false });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+    document.addEventListener('touchmove', onTouchMove, { passive: false, capture: true });
+    document.addEventListener('touchend', onTouchEnd, true);
+    document.addEventListener('touchcancel', onTouchEnd, true);
+    document.addEventListener('contextmenu', onContextMenu);
+    document.addEventListener('click', onClickCapture, true);
+    document.addEventListener('dragstart', onDragStart);
+
+    return () => {
+      cancelGesture();
+      if (suppressTimer) window.clearTimeout(suppressTimer);
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+      document.removeEventListener('touchmove', onTouchMove, true);
+      document.removeEventListener('touchend', onTouchEnd, true);
+      document.removeEventListener('touchcancel', onTouchEnd, true);
+      document.removeEventListener('contextmenu', onContextMenu);
+      document.removeEventListener('click', onClickCapture, true);
+      document.removeEventListener('dragstart', onDragStart);
+    };
+  }, [pickerOpen]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -509,7 +751,7 @@ export default function MangaActionSheet({ manga, onClose }) {
                 <p>Belum ada chapter yang bisa dipilih.</p>
               </div>
             ) : (
-              <div className="manga-picker-list">
+              <div className="manga-picker-list" ref={pickerListRef}>
                 {chapters.map((chapter) => {
                   const selected = selectedChapters.has(chapter.url);
                   return (
@@ -518,6 +760,8 @@ export default function MangaActionSheet({ manga, onClose }) {
                       type="button"
                       className={`manga-picker-row${selected ? ' is-selected' : ''}`}
                       aria-pressed={selected}
+                      data-chapter-url={chapter.url}
+                      draggable={false}
                       onClick={() => togglePickerChapter(chapter.url)}
                       disabled={Boolean(busy)}
                     >
