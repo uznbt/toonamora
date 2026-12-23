@@ -25,3 +25,12 @@ export function mobileTabsForDevice() {
     (item) => item.key !== 'unduhan' || supportsOfflineDownloads(),
   );
 }
+
+// Rute yang benar-benar dirender oleh MobileTabPager di layar ponsel. Dipakai
+// ScrollToTop supaya scroll tab tidak dilawan oleh reset global.
+export function isMobileTabPagerRoute(pathname, search = '') {
+  if (pathname === '/bookmark') return false;
+  const key = activeMobileTab(pathname, search);
+  if (!key) return false;
+  return mobileTabsForDevice().some((item) => item.key === key);
+}

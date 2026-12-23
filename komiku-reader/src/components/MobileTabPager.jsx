@@ -75,6 +75,7 @@ export default function MobileTabPager({ pages, fallback, children }) {
     || location.pathname === '/unduhan';
   const isSettings = location.pathname === '/' && mobileView === 'settings';
   const showPager = isMobile && isTabPath && !isSettings && activeIndex >= 0;
+  const isDetailPath = location.pathname.startsWith('/manga/');
 
   const viewportRef = useRef(null);
   const trackRef = useRef(null);
@@ -87,6 +88,9 @@ export default function MobileTabPager({ pages, fallback, children }) {
   const suppressClickUntilRef = useRef(0);
   const activeKeyRef = useRef(activeKey);
   const activeIndexRef = useRef(activeIndex);
+  const showPagerRef = useRef(showPager);
+  const scrollPositionsRef = useRef({});
+  const restoreFrameRef = useRef(0);
   const prevShowRef = useRef(false);
   const prevActiveKeyRef = useRef('');
   const prevActiveIndexRef = useRef(-1);
@@ -148,11 +152,32 @@ export default function MobileTabPager({ pages, fallback, children }) {
     () => (activeIndex >= 0 ? [activeKey] : []),
   );
   const [activeHeight, setActiveHeight] = useState(0);
+  // Saat membuka detail, pane tab tetap terpasang (tapi disembunyikan) supaya
+  // kembali ke tab tidak membangun ulang kartu, data, dan posisi scroll.
+  const keepPanesAlive = isMobile && isDetailPath && mountedKeys.length > 0;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     activeKeyRef.current = activeKey;
     activeIndexRef.current = activeIndex;
-  }, [activeKey, activeIndex]);
+    showPagerRef.current = showPager;
+  }, [activeKey, activeIndex, showPager]);
+
+  // Ingat posisi scroll tiap tab selama pager terlihat. Posisi dibaca lagi
+  // saat kembali dari halaman detail atau berpindah tab.
+  useEffect(() => {
+    const rememberScroll = () => {
+      if (!showPagerRef.current) return;
+      const key = activeKeyRef.current;
+      if (!key) return;
+      scrollPositionsRef.current[key] = window.scrollY;
+    };
+    window.addEventListener('scroll', rememberScroll, { passive: true });
+    return () => window.removeEventListener('scroll', rememberScroll);
+  }, []);
+
+  useEffect(() => () => {
+    if (restoreFrameRef.current) window.cancelAnimationFrame(restoreFrameRef.current);
+  }, []);
 
   useEffect(() => {
     const onClickCapture = (event) => {
@@ -198,53 +223,13 @@ export default function MobileTabPager({ pages, fallback, children }) {
     return () => window.clearTimeout(timer);
   }, [showPager, activeIndex, activeKey, ensureKeys, mountNeighbors]);
 
-  // Saat pager tidak tampil (mis. halaman pengaturan/reader), subtree pane
-  // ikut dilepas. Kosongkan daftar agar kembali ke pager tidak mem-mount semua
-  // pane lama sekaligus.
+  // Hanya detail yang mempertahankan pane. Halaman pengaturan/reader/auth
+  // melepas pane agar memori dan effect-nya tidak menumpuk saat tidak dipakai.
   useEffect(() => {
-    if (!showPager) setMountedKeys((prev) => (prev.length ? [] : prev));
-  }, [showPager]);
-
-  // Panaskan pane lain satu per satu saat browser idle. Tanpa ini, tap pertama
-  // ke tab yang belum pernah dibuka harus menunggu lazy mount + fetch.
-  useEffect(() => {
-    if (!showPager) return undefined;
-    let cancelled = false;
-    let cursor = 0;
-    let timer = 0;
-    let timerIsIdle = false;
-    const keys = tabs.map((tab) => tab.key);
-
-    const schedule = () => {
-      if (cancelled || cursor >= keys.length) return;
-      const run = () => {
-        timer = 0;
-        timerIsIdle = false;
-        if (cancelled || cursor >= keys.length) return;
-        ensureKeys([keys[cursor]]);
-        cursor += 1;
-        schedule();
-      };
-      if (typeof window.requestIdleCallback === 'function') {
-        timerIsIdle = true;
-        timer = window.requestIdleCallback(run, { timeout: 1600 });
-      } else {
-        timerIsIdle = false;
-        timer = window.setTimeout(run, 650);
-      }
-    };
-
-    timer = window.setTimeout(schedule, 850);
-    return () => {
-      cancelled = true;
-      if (!timer) return;
-      if (timerIsIdle && typeof window.cancelIdleCallback === 'function') {
-        window.cancelIdleCallback(timer);
-      } else {
-        window.clearTimeout(timer);
-      }
-    };
-  }, [showPager, tabs, ensureKeys]);
+    if (showPager || keepPanesAlive) return;
+    setMountedKeys((prev) => (prev.length ? [] : prev));
+    scrollPositionsRef.current = {};
+  }, [showPager, keepPanesAlive]);
 
   useLayoutEffect(() => {
     if (!showPager) return undefined;
@@ -260,6 +245,24 @@ export default function MobileTabPager({ pages, fallback, children }) {
     return () => observer.disconnect();
   }, [showPager, activeKey]);
 
+  const restoreScroll = useCallback((key) => {
+    if (restoreFrameRef.current) {
+      window.cancelAnimationFrame(restoreFrameRef.current);
+      restoreFrameRef.current = 0;
+    }
+    const top = Math.max(0, scrollPositionsRef.current[key] || 0);
+    window.scrollTo({ top, left: 0, behavior: 'instant' });
+    // Tinggi pane yang baru ditampilkan kadang baru final setelah satu frame;
+    // kalau browser sempat meng-clamp posisi, ulangi sekali tanpa menunggu.
+    restoreFrameRef.current = window.requestAnimationFrame(() => {
+      restoreFrameRef.current = 0;
+      if (!showPagerRef.current || activeKeyRef.current !== key) return;
+      if (Math.abs(window.scrollY - top) > 2) {
+        window.scrollTo({ top, left: 0, behavior: 'instant' });
+      }
+    });
+  }, []);
+
   useLayoutEffect(() => {
     const track = trackRef.current;
     if (!showPager) {
@@ -268,6 +271,10 @@ export default function MobileTabPager({ pages, fallback, children }) {
       prevActiveIndexRef.current = -1;
       pendingSwipeKeyRef.current = '';
       animatingRef.current = false;
+      if (restoreFrameRef.current) {
+        window.cancelAnimationFrame(restoreFrameRef.current);
+        restoreFrameRef.current = 0;
+      }
       clearPeekPanes();
       if (track) {
         track.style.transition = '';
@@ -278,6 +285,7 @@ export default function MobileTabPager({ pages, fallback, children }) {
     }
     if (!track) return;
 
+    const wasShown = prevShowRef.current;
     const prevIndex = prevActiveIndexRef.current;
     const pendingKey = pendingSwipeKeyRef.current;
 
@@ -292,28 +300,30 @@ export default function MobileTabPager({ pages, fallback, children }) {
     }
     clearPeekPanes();
 
-    if (!prevShowRef.current) {
+    if (!wasShown) {
       prevShowRef.current = true;
       track.style.transition = '';
       track.style.transform = '';
-    } else if (!pendingKey && prevIndex >= 0 && prevIndex !== activeIndex) {
-      // Tab tombol langsung berpindah tanpa animasi geser. Hanya swipe nyata
-      // (pendingKey) yang boleh memakai transisi, supaya layar tidak terasa
-      // bergeser padahal pengguna hanya mengetuk navigasi bawah.
-      window.clearTimeout(resetTimerRef.current);
-      resetTimerRef.current = 0;
-      animatingRef.current = false;
-      track.classList.remove('is-dragging');
-      track.style.transition = '';
-      track.style.transform = '';
-    }
-
-    if (prevActiveKeyRef.current && prevActiveKeyRef.current !== activeKey) {
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      restoreScroll(activeKey);
+    } else {
+      if (!pendingKey && prevIndex >= 0 && prevIndex !== activeIndex) {
+        // Tab tombol langsung berpindah tanpa animasi geser. Hanya swipe nyata
+        // (pendingKey) yang boleh memakai transisi, supaya layar tidak terasa
+        // bergeser padahal pengguna hanya mengetuk navigasi bawah.
+        window.clearTimeout(resetTimerRef.current);
+        resetTimerRef.current = 0;
+        animatingRef.current = false;
+        track.classList.remove('is-dragging');
+        track.style.transition = '';
+        track.style.transform = '';
+      }
+      if (prevActiveKeyRef.current && prevActiveKeyRef.current !== activeKey) {
+        restoreScroll(activeKey);
+      }
     }
     prevActiveKeyRef.current = activeKey;
     prevActiveIndexRef.current = activeIndex;
-  }, [showPager, activeIndex, activeKey]);
+  }, [showPager, activeIndex, activeKey, restoreScroll]);
 
   const snapBack = useCallback(() => {
     const track = trackRef.current;
@@ -463,49 +473,55 @@ export default function MobileTabPager({ pages, fallback, children }) {
     else dragRef.current = null;
   };
 
-  if (!showPager) return children;
+  if (!showPager && !keepPanesAlive) return children;
 
   const mountedSet = new Set(mountedKeys);
-  mountedSet.add(activeKey);
+  if (activeKey) mountedSet.add(activeKey);
 
   return (
-    <div
-      className="tab-pager"
-      ref={viewportRef}
-      style={activeHeight ? { height: `${activeHeight}px` } : undefined}
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-      onTouchCancel={handleTouchCancel}
-    >
-      <div className="tab-pager-track" ref={trackRef}>
-        {tabs.map((tab, index) => {
-          const config = PANE_CONFIG[tab.key];
-          const Component = config ? pages[config.page] : null;
-          const active = index === activeIndex;
-          return (
-            <section
-              key={tab.key}
-              className={`tab-pane${active ? ' is-active' : ''}`}
-              style={{ left: `${(index - activeIndex) * 100}%` }}
-              ref={(node) => {
-                if (node) paneRefs.current[tab.key] = node;
-                else delete paneRefs.current[tab.key];
-              }}
-              aria-hidden={!active}
-              inert={!active}
-            >
-              {mountedSet.has(tab.key) && Component ? (
-                <PaneContent
-                  Component={Component}
-                  locationValue={locationContextForPane(tab.key, active)}
-                  fallback={fallback}
-                />
-              ) : null}
-            </section>
-          );
-        })}
+    <>
+      <div
+        className="tab-pager"
+        ref={viewportRef}
+        hidden={!showPager}
+        aria-hidden={!showPager}
+        inert={!showPager}
+        style={activeHeight ? { height: `${activeHeight}px` } : undefined}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchCancel}
+      >
+        <div className="tab-pager-track" ref={trackRef}>
+          {tabs.map((tab, index) => {
+            const config = PANE_CONFIG[tab.key];
+            const Component = config ? pages[config.page] : null;
+            const active = index === activeIndex;
+            return (
+              <section
+                key={tab.key}
+                className={`tab-pane${active ? ' is-active' : ''}`}
+                style={{ left: `${(index - activeIndex) * 100}%` }}
+                ref={(node) => {
+                  if (node) paneRefs.current[tab.key] = node;
+                  else delete paneRefs.current[tab.key];
+                }}
+                aria-hidden={!active}
+                inert={!active}
+              >
+                {mountedSet.has(tab.key) && Component ? (
+                  <PaneContent
+                    Component={Component}
+                    locationValue={locationContextForPane(tab.key, active)}
+                    fallback={fallback}
+                  />
+                ) : null}
+              </section>
+            );
+          })}
+        </div>
       </div>
-    </div>
+      {!showPager ? children : null}
+    </>
   );
 }

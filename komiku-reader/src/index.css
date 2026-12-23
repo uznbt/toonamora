@@ -259,6 +259,9 @@ img { max-width: 100%; }
   overflow: hidden;
   background: var(--ui-bg);
 }
+.tab-pager[hidden] {
+  display: none;
+}
 .tab-pager-track {
   position: relative;
   width: 100%;

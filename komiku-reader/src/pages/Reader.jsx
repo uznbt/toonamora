@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback, memo } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw, Lock, LockOpen, Sun, SunDim, Keyboard } from 'lucide-react';
 import { sourceFor } from '../lib/format';
@@ -176,7 +176,7 @@ function ReaderTile({ src, alt, width, height, eager = false, onLoad, onError, o
 
 // Broken pages keep the reader in place and offer the same single-button
 // retry Webtoon uses instead of replacing the panel with an error label.
-function ReaderPage({ src, index, size, tiles, eager = false, onSize, checkPromo = false, onPromo }) {
+function ReaderPageBase({ src, index, size, tiles, eager = false, onSize, checkPromo = false, onPromo }) {
   const pageRef = useRef(null);
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -285,6 +285,10 @@ function ReaderPage({ src, index, size, tiles, eager = false, onSize, checkPromo
     </div>
   );
 }
+
+// Callback diabaikan: chapter dan indeksnya sudah tetap lewat key.
+const ReaderPage = memo(ReaderPageBase, (a, b) => a.src === b.src && a.index === b.index
+  && a.size === b.size && a.tiles === b.tiles && a.eager === b.eager && a.checkPromo === b.checkPromo);
 
 export default function Reader() {
   const { slug, chapterUrl } = useParams();
@@ -887,7 +891,7 @@ export default function Reader() {
   const [showNav, setShowNav] = useState(
     () => !window.matchMedia('(max-width: 767px)').matches
   );
-  const [lastScrollY, setLastScrollY] = useState(0);
+  const lastScrollYRef = useRef(0);
   const [navHovered, setNavHovered] = useState(false);
 
   // Phones get a clean reading surface: controls show on entry or tap, then
@@ -919,14 +923,14 @@ export default function Reader() {
   useEffect(() => {
     const handleScroll = () => {
       const currentScrollY = window.scrollY;
-      const delta = currentScrollY - lastScrollY;
+      const delta = currentScrollY - lastScrollYRef.current;
       // Ignore the tiny scroll shifts caused by lazy images settling.
       if (delta > 8) {
         setShowNav(false); // scroll down
       } else if (delta < -8) {
         setShowNav(true); // scroll up
       }
-      setLastScrollY(currentScrollY);
+      lastScrollYRef.current = currentScrollY;
     };
 
     const handleMouseMove = (e) => {
@@ -952,7 +956,7 @@ export default function Reader() {
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('mousemove', handleMouseMove);
     };
-  }, [lastScrollY, navHovered]);
+  }, [navHovered]);
 
   // Auto-scroll while reading. A temporary hold or an open reader dialog
   // freezes the loop without leaving auto-scroll mode.

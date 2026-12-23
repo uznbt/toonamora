@@ -9,6 +9,7 @@ import MobileTabPager from './components/MobileTabPager';
 import WindowControls from './components/WindowControls';
 import { readHomeCache } from './lib/homeCache';
 import useMediaQuery from './lib/useMediaQuery';
+import { isMobileTabPagerRoute } from './lib/mobileTabs';
 import CatalogGate from './components/CatalogGate';
 
 import AgeGate from './components/AgeGate';
@@ -95,14 +96,21 @@ const RailChrome = memo(function RailChrome() {
 });
 
 // Scroll to top on every page navigation. The reader owns its own scroll
-// position so reopening a downloaded chapter can restore the saved page
-// before the first paint instead of being jumped to the top.
+// position, and the mobile tab pager restores the scroll position of each tab
+// (including when coming back from a detail page), so both must not be reset
+// by the global handler.
 function ScrollToTop() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const isMobile = useMediaQuery('(max-width: 767px)');
   useEffect(() => {
     if (pathname.startsWith('/read/')) return;
+    if (isMobile && isMobileTabPagerRoute(pathname, search)) return;
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-  }, [pathname]);
+    // Search sengaja tidak jadi dependency: filter desktop di path yang sama
+    // tidak boleh tiba-tiba melompat ke atas. Perubahan search tab mobile
+    // ditangani oleh MobileTabPager.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, isMobile]);
   return null;
 }
 
