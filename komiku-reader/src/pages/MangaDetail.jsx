@@ -44,7 +44,7 @@ const chapterUrlKey = (url) => {
   return clean.toLowerCase();
 };
 
-function ChapterLink({ manga, slug, chapter, className, children, onSelect, selected }) {
+function ChapterLink({ manga, slug, chapter, className, children, onSelect, selected, chapterUrlAttr }) {
   if (!chapter) return null;
   if (typeof onSelect === 'function') {
     return (
@@ -53,6 +53,7 @@ function ChapterLink({ manga, slug, chapter, className, children, onSelect, sele
         onClick={() => onSelect(chapter)}
         className={`${className} is-selectable${selected ? ' is-selected' : ''}`}
         aria-pressed={selected}
+        data-chapter-url={chapterUrlAttr}
       >
         {children}
         <span className="chapter-check" aria-hidden="true">
@@ -73,6 +74,9 @@ function ChapterLink({ manga, slug, chapter, className, children, onSelect, sele
       to={`/read/${encodeURIComponent(slug)}/${chapterPath(chapter.url)}`}
       state={{ fromDetail: slug, fromDetailIdx: window.history.state?.idx }}
       className={className}
+      data-chapter-url={chapterUrlAttr}
+      draggable={false}
+      onDragStart={(event) => event.preventDefault()}
     >
       {children}
     </Link>
@@ -106,6 +110,7 @@ export default function MangaDetail() {
   const [shareNote, setShareNote] = useState('');
   const pickerRequested = searchParams.get('pilih') === 'antrean';
   const lastPickerKeyRef = useRef('');
+  const selectModeRef = useRef(selectMode);
 
   const [previewData, setPreviewData] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -120,6 +125,257 @@ export default function MangaDetail() {
     const handleResize = () => setIsDesktop(window.innerWidth >= 768);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  useEffect(() => {
+    selectModeRef.current = selectMode;
+  }, [selectMode]);
+
+  useEffect(() => {
+    const LONG_PRESS_MS = 450;
+    const SELECT_LONG_PRESS_MS = 280;
+    const MOVE_CANCEL_PX = 8;
+    const DRAG_THRESHOLD_PX = 5;
+
+    let timer = 0;
+    let scrollFrame = 0;
+    let suppressClick = false;
+    let suppressTimer = 0;
+    let lastPointerType = '';
+    let gesture = null;
+    const pointer = { x: 0, y: 0 };
+
+    const stopScroll = () => {
+      if (scrollFrame) window.cancelAnimationFrame(scrollFrame);
+      scrollFrame = 0;
+    };
+
+    const clearPressTimer = () => {
+      if (timer) window.clearTimeout(timer);
+      timer = 0;
+    };
+
+    const clearSuppressSoon = () => {
+      if (suppressTimer) window.clearTimeout(suppressTimer);
+      suppressTimer = window.setTimeout(() => {
+        suppressClick = false;
+        suppressTimer = 0;
+      }, 320);
+    };
+
+    const applyUrl = (url, intent) => {
+      setSelectedChapters((prev) => {
+        const has = prev.has(url);
+        if (intent === 'select' ? has : !has) return prev;
+        const next = new Set(prev);
+        if (intent === 'select') next.add(url);
+        else next.delete(url);
+        return next;
+      });
+    };
+
+    const linkAt = (x, y) => {
+      if (!document.elementFromPoint) return null;
+      const el = document.elementFromPoint(x, y);
+      return el?.closest?.('.chapter-grid .chapter-link[data-chapter-url]') || null;
+    };
+
+    const applyAt = (x, y) => {
+      if (!gesture || gesture.mode !== 'drag') return;
+      const link = linkAt(x, y);
+      if (!link) return;
+      const url = link.getAttribute('data-chapter-url');
+      if (!url || url === gesture.lastUrl) return;
+      gesture.lastUrl = url;
+      applyUrl(url, gesture.intent);
+    };
+
+    const edgeSpeed = (y) => {
+      const edge = Math.min(110, window.innerHeight * 0.2);
+      if (y < edge) return -Math.max(1, Math.round(((edge - y) / edge) * 14));
+      const bottom = window.innerHeight - edge;
+      if (y > bottom) return Math.max(1, Math.round(((y - bottom) / edge) * 14));
+      return 0;
+    };
+
+    const scrollTick = () => {
+      scrollFrame = 0;
+      if (!gesture || gesture.mode !== 'drag') return;
+      const speed = edgeSpeed(pointer.y);
+      if (!speed) return;
+      window.scrollBy(0, speed);
+      applyAt(pointer.x, pointer.y);
+      scrollFrame = window.requestAnimationFrame(scrollTick);
+    };
+
+    const updateAutoScroll = () => {
+      if (!gesture || gesture.mode !== 'drag') {
+        stopScroll();
+        return;
+      }
+      if (edgeSpeed(pointer.y)) {
+        if (!scrollFrame) scrollFrame = window.requestAnimationFrame(scrollTick);
+      } else {
+        stopScroll();
+      }
+    };
+
+    const startDrag = (intent) => {
+      if (!gesture) return;
+      clearPressTimer();
+      gesture.mode = 'drag';
+      gesture.intent = intent;
+      gesture.lastUrl = '';
+      suppressClick = true;
+      try {
+        navigator.vibrate?.(8);
+      } catch {}
+      applyAt(pointer.x, pointer.y);
+      updateAutoScroll();
+    };
+
+    const cancelGesture = () => {
+      clearPressTimer();
+      stopScroll();
+      gesture = null;
+    };
+
+    const onPointerDown = (event) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (event.pointerType !== 'mouse' && event.isPrimary === false) return;
+      const link = event.target?.closest?.('.chapter-grid .chapter-link[data-chapter-url]');
+      if (!link) return;
+      lastPointerType = event.pointerType || 'mouse';
+      cancelGesture();
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      const inSelect = selectModeRef.current;
+      gesture = {
+        pointerId: event.pointerId,
+        pointerType: event.pointerType || 'mouse',
+        startX: event.clientX,
+        startY: event.clientY,
+        startUrl: link.getAttribute('data-chapter-url'),
+        startSelected: link.classList.contains('is-selected'),
+        inSelect,
+        mode: 'pending',
+        intent: 'select',
+        lastUrl: '',
+      };
+      if (gesture.pointerType === 'mouse') {
+        if (!inSelect) gesture.mode = 'cancelled';
+        return;
+      }
+      if (!inSelect) {
+        timer = window.setTimeout(() => {
+          timer = 0;
+          if (!gesture || gesture.mode !== 'pending') return;
+          gesture.mode = 'drag';
+          gesture.intent = 'select';
+          gesture.lastUrl = gesture.startUrl;
+          suppressClick = true;
+          try {
+            navigator.vibrate?.(8);
+          } catch {}
+          setSelectMode(true);
+          setSelectedChapters(new Set([gesture.startUrl]));
+          setQueueNote('');
+          updateAutoScroll();
+        }, LONG_PRESS_MS);
+      } else {
+        timer = window.setTimeout(() => {
+          timer = 0;
+          if (!gesture || gesture.mode !== 'pending') return;
+          startDrag(gesture.startSelected ? 'deselect' : 'select');
+        }, SELECT_LONG_PRESS_MS);
+      }
+    };
+
+    const onPointerMove = (event) => {
+      if (!gesture || event.pointerId !== gesture.pointerId) return;
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      if (gesture.mode === 'pending') {
+        const dx = event.clientX - gesture.startX;
+        const dy = event.clientY - gesture.startY;
+        const dist = Math.hypot(dx, dy);
+        if (gesture.pointerType === 'mouse') {
+          if (!gesture.inSelect || dist < DRAG_THRESHOLD_PX) return;
+          startDrag(gesture.startSelected ? 'deselect' : 'select');
+          return;
+        }
+        if (dist > MOVE_CANCEL_PX) {
+          clearPressTimer();
+          gesture.mode = 'cancelled';
+        }
+        return;
+      }
+      if (gesture.mode === 'drag') {
+        if (gesture.pointerType === 'mouse') event.preventDefault();
+        applyAt(event.clientX, event.clientY);
+        updateAutoScroll();
+      }
+    };
+
+    const onPointerUp = (event) => {
+      if (!gesture || event.pointerId !== gesture.pointerId) return;
+      if (gesture.mode === 'drag' && suppressClick) clearSuppressSoon();
+      cancelGesture();
+    };
+
+    const onPointerCancel = (event) => {
+      if (!gesture || event.pointerId !== gesture.pointerId) return;
+      cancelGesture();
+    };
+
+    const onTouchMove = (event) => {
+      if (gesture && gesture.mode === 'drag' && gesture.pointerType !== 'mouse') {
+        if (event.cancelable) event.preventDefault();
+      }
+    };
+
+    const onContextMenu = (event) => {
+      if (lastPointerType !== 'touch' && lastPointerType !== 'pen') return;
+      if (event.target?.closest?.('.chapter-grid .chapter-link')) event.preventDefault();
+    };
+
+    const onClickCapture = (event) => {
+      if (!suppressClick) return;
+      if (!event.target?.closest?.('.chapter-grid .chapter-link')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      suppressClick = false;
+      if (suppressTimer) {
+        window.clearTimeout(suppressTimer);
+        suppressTimer = 0;
+      }
+    };
+
+    const onDragStart = (event) => {
+      if (event.target?.closest?.('.chapter-grid .chapter-link')) event.preventDefault();
+    };
+
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove, { passive: false });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+    document.addEventListener('touchmove', onTouchMove, { passive: false });
+    document.addEventListener('contextmenu', onContextMenu);
+    document.addEventListener('click', onClickCapture, true);
+    document.addEventListener('dragstart', onDragStart);
+
+    return () => {
+      cancelGesture();
+      if (suppressTimer) window.clearTimeout(suppressTimer);
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+      document.removeEventListener('touchmove', onTouchMove);
+      document.removeEventListener('contextmenu', onContextMenu);
+      document.removeEventListener('click', onClickCapture, true);
+      document.removeEventListener('dragstart', onDragStart);
+    };
   }, []);
 
   const [showFullInfo, setShowFullInfo] = useState(false);
@@ -918,7 +1174,6 @@ export default function MangaDetail() {
       >
         <div className="detail-section-head">
           <div>
-            <p className="kicker">Arsip chapter</p>
             <h2 id="chapter-heading">{chapters.length} chapter</h2>
             {downloadedCount > 0 && (
               <p className="chapter-saved-note">
@@ -1096,6 +1351,7 @@ export default function MangaDetail() {
                       className={`chapter-link${isRead ? ' is-read' : ''}`}
                       onSelect={selectMode ? toggleChapterSelection : undefined}
                       selected={selectedChapters.has(ch.url)}
+                      chapterUrlAttr={!manga.readerExternal ? ch.url : undefined}
                     >
                       <span className="chapter-label">{chapterTitle(ch)}</span>
                       {ch.date ? (
