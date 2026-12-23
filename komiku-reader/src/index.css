@@ -2767,7 +2767,6 @@ html.reader-immersive .mobile-reader-sheet { padding-bottom: env(safe-area-inset
   justify-content: space-between;
   gap: 1rem;
   padding-bottom: 0.85rem;
-  border-bottom: 1px solid var(--ui-line);
 }
 
 .detail-back {
