@@ -136,7 +136,6 @@ export default function MangaDetail() {
 
   useEffect(() => {
     const LONG_PRESS_MS = 380;
-    const SELECT_LONG_PRESS_MS = 260;
     const MOVE_CANCEL_PX = 8;
     const DRAG_THRESHOLD_PX = 5;
 
@@ -269,7 +268,7 @@ export default function MangaDetail() {
         if (!inSelect) gesture.mode = 'cancelled';
         return;
       }
-      if (!inSelect) {
+      if (!inSelect && gesture.pointerType !== 'mouse') {
         timer = window.setTimeout(() => {
           timer = 0;
           if (!gesture || gesture.mode !== 'pending') return;
@@ -280,17 +279,12 @@ export default function MangaDetail() {
           try {
             navigator.vibrate?.(8);
           } catch {}
+          selectModeRef.current = true;
           setSelectMode(true);
           setSelectedChapters(new Set([gesture.startUrl]));
           setQueueNote('');
           updateAutoScroll();
         }, LONG_PRESS_MS);
-      } else {
-        timer = window.setTimeout(() => {
-          timer = 0;
-          if (!gesture || gesture.mode !== 'pending') return;
-          startDrag(gesture.startSelected ? 'deselect' : 'select');
-        }, SELECT_LONG_PRESS_MS);
       }
     };
 
@@ -302,11 +296,12 @@ export default function MangaDetail() {
         const dx = event.clientX - gesture.startX;
         const dy = event.clientY - gesture.startY;
         const dist = Math.hypot(dx, dy);
-        if (gesture.pointerType === 'mouse') {
-          if (!gesture.inSelect || dist < DRAG_THRESHOLD_PX) return;
+        if (gesture.inSelect) {
+          if (dist < DRAG_THRESHOLD_PX) return;
           startDrag(gesture.startSelected ? 'deselect' : 'select');
           return;
         }
+        if (gesture.pointerType === 'mouse') return;
         if (dist > MOVE_CANCEL_PX) {
           clearPressTimer();
           gesture.mode = 'cancelled';
@@ -351,6 +346,14 @@ export default function MangaDetail() {
         const touch = event.touches?.[0];
         if (!touch) return;
         const dist = Math.hypot(touch.clientX - gesture.startX, touch.clientY - gesture.startY);
+        if (gesture.inSelect) {
+          if (dist < DRAG_THRESHOLD_PX) return;
+          if (event.cancelable) event.preventDefault();
+          pointer.x = touch.clientX;
+          pointer.y = touch.clientY;
+          startDrag(gesture.startSelected ? 'deselect' : 'select');
+          return;
+        }
         if (dist > MOVE_CANCEL_PX) {
           clearPressTimer();
           gesture.mode = 'cancelled';
