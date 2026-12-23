@@ -1,7 +1,7 @@
 import { Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback, memo } from 'react';
 import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw, Lock, LockOpen, Sun, SunDim, Keyboard, ListChecks, ListPlus, ListX } from 'lucide-react';
-import { sourceFor } from '../lib/format';
+import { cleanChapterLabel, sourceFor } from '../lib/format';
 import { markChapterRead } from '../lib/readChapters';
 import {
   addToReadingQueue,
@@ -68,6 +68,13 @@ const historyUrl = (url) => {
 const chapterKey = (url) => {
   const clean = String(url || '').split(/[?#]/)[0].replace(/\/+$/, '');
   return clean.split('/').filter(Boolean).pop()?.toLowerCase() || '';
+};
+
+const chapterMenuTitle = (chapter) => {
+  const label = cleanChapterLabel(chapter?.title || chapter?.label || '');
+  if (!label) return chapter?.num != null ? `Chapter ${chapter.num}` : 'Chapter';
+  const match = label.match(/^Ch\.\s*(.+)$/i);
+  return match ? `Chapter ${match[1]}` : label;
 };
 
 const pdfFilename = (title, disposition) => {
@@ -331,6 +338,7 @@ export default function Reader() {
   const [downloadNote, setDownloadNote] = useState(null);
   const noteTimerRef = useRef(null);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
+  const [showChapterPicker, setShowChapterPicker] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [isAutoScrolling, setIsAutoScrolling] = useState(false);
   const [autoScrollHeld, setAutoScrollHeld] = useState(false);
@@ -357,6 +365,7 @@ export default function Reader() {
   const wakeLockRef = useRef(null);
   const videoRef = useRef(null);
   const stageRef = useRef(null);
+  const chapterPickerListRef = useRef(null);
   const pinchRef = useRef(null);
   const zoomRef = useRef(1);
   const readerBackHandlerRef = useRef(null);
@@ -635,6 +644,10 @@ export default function Reader() {
   readerBackHandlerRef.current = () => {
     if (showShortcuts) {
       setShowShortcuts(false);
+      return;
+    }
+    if (showChapterPicker) {
+      setShowChapterPicker(false);
       return;
     }
     if (showMobileMenu) {
@@ -928,11 +941,19 @@ export default function Reader() {
   // bars follow the same rule: they hide on scroll down and come back on
   // scroll up or when the pointer reaches the screen edge.
   useEffect(() => {
-    if (!showNav || showMobileMenu || loading) return undefined;
+    if (!showNav || showMobileMenu || showChapterPicker || loading) return undefined;
     if (!window.matchMedia('(max-width: 767px)').matches) return undefined;
     const timer = window.setTimeout(() => setShowNav(false), 2400);
     return () => window.clearTimeout(timer);
-  }, [showNav, showMobileMenu, loading, chapterUrl]);
+  }, [showNav, showMobileMenu, showChapterPicker, loading, chapterUrl]);
+
+  useEffect(() => {
+    if (!showChapterPicker) return;
+    const list = chapterPickerListRef.current;
+    const current = list?.querySelector('[aria-current="true"]');
+    if (!list || !current) return;
+    list.scrollTop = Math.max(0, current.offsetTop - list.clientHeight / 2 + current.offsetHeight / 2);
+  }, [showChapterPicker]);
 
   // Hide the frameless caption buttons together with the reader bars so the
   // page can use the full screen while reading.
@@ -990,7 +1011,7 @@ export default function Reader() {
   // Auto-scroll while reading. A temporary hold or an open reader dialog
   // freezes the loop without leaving auto-scroll mode.
   useEffect(() => {
-    if (!isAutoScrolling || autoScrollHeld || showMobileMenu || showShortcuts) return undefined;
+    if (!isAutoScrolling || autoScrollHeld || showMobileMenu || showChapterPicker || showShortcuts) return undefined;
 
     let frameId = null;
     let lastTime = null;
@@ -1031,7 +1052,7 @@ export default function Reader() {
     return () => {
       if (frameId !== null) window.cancelAnimationFrame(frameId);
     };
-  }, [isAutoScrolling, autoScrollHeld, showMobileMenu, showShortcuts, autoScrollSpeedIndex]);
+  }, [isAutoScrolling, autoScrollHeld, showMobileMenu, showChapterPicker, showShortcuts, autoScrollSpeedIndex]);
 
   // Manual reading gestures temporarily hold auto-scroll. Touch and pointer
   // holds last until release; wheel keeps resetting a short resume timer.
@@ -1132,6 +1153,11 @@ export default function Reader() {
           setShowShortcuts(false);
           return;
         }
+        if (showChapterPicker) {
+          e.preventDefault();
+          setShowChapterPicker(false);
+          return;
+        }
         if (showMobileMenu) {
           e.preventDefault();
           setShowMobileMenu(false);
@@ -1152,7 +1178,7 @@ export default function Reader() {
         return;
       }
 
-      if (showMobileMenu) return;
+      if (showMobileMenu || showChapterPicker) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       if (e.key === ' ' || e.code === 'Space') {
@@ -1230,6 +1256,7 @@ export default function Reader() {
     applyReaderZoom,
     showShortcuts,
     showMobileMenu,
+    showChapterPicker,
     isFullscreen,
   ]);
 
@@ -2222,21 +2249,10 @@ export default function Reader() {
             <div className="reader-autoscroll">
               <button
                 type="button"
-                onClick={toggleAutoScroll}
-                aria-pressed={isAutoScrolling}
-                aria-label={autoScrollLabel}
-                title={autoScrollLabel}
-              >
-                {isAutoScrolling ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-                <span>{isAutoScrolling ? 'Jeda' : 'Auto'}</span>
-              </button>
-              <span className="reader-divider" aria-hidden="true" />
-              <button
-                type="button"
                 onClick={cycleAutoScrollSpeed}
                 className="reader-speed"
-                title={`Kecepatan scroll: ${AUTO_SCROLL_LABELS[autoScrollSpeedIndex]}`}
-                aria-label={`Kecepatan scroll ${AUTO_SCROLL_LABELS[autoScrollSpeedIndex]}`}
+                title={`Kecepatan gulir: ${AUTO_SCROLL_LABELS[autoScrollSpeedIndex]}`}
+                aria-label={`Kecepatan gulir ${AUTO_SCROLL_LABELS[autoScrollSpeedIndex]}`}
               >
                 {AUTO_SCROLL_LABELS[autoScrollSpeedIndex]}
               </button>
@@ -2353,16 +2369,6 @@ export default function Reader() {
         </div>
         <button
           type="button"
-          onClick={toggleAutoScroll}
-          aria-pressed={isAutoScrolling}
-          aria-label={autoScrollLabel}
-          title={autoScrollLabel}
-          className="reader-mobile-icon"
-        >
-          {isAutoScrolling ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-        </button>
-        <button
-          type="button"
           onClick={() => setShowMobileMenu(true)}
           aria-label="Buka pilihan chapter"
           aria-expanded={showMobileMenu}
@@ -2394,15 +2400,36 @@ export default function Reader() {
           </button>
           <button
             type="button"
-            onClick={() => setShowMobileMenu(true)}
+            onClick={() => setShowChapterPicker(true)}
+            className="reader-bottom-action reader-bottom-chapter"
+            aria-label="Buka daftar chapter"
+            title="Daftar chapter"
+          >
+            Chapter
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowChapterPicker(true)}
             className="reader-bottom-position reader-bottom-position-menu"
-            aria-label="Buka daftar pilihan"
+            aria-label="Buka daftar chapter"
+            title="Daftar chapter"
           >
             {chapterPosition || AUTO_SCROLL_LABELS[autoScrollSpeedIndex]}
           </button>
           <span className="reader-bottom-position reader-bottom-position-static">
             {chapterPosition || '—'}
           </span>
+          <button
+            type="button"
+            onClick={toggleAutoScroll}
+            className="reader-bottom-action reader-bottom-scroll"
+            aria-pressed={isAutoScrolling}
+            aria-label={autoScrollLabel}
+            title={autoScrollLabel}
+          >
+            {isAutoScrolling ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+            <span>{isAutoScrolling ? 'Jeda' : 'Gulir'}</span>
+          </button>
           <button
             type="button"
             onClick={() => handleNavigateChapter(nextChapter)}
@@ -2421,6 +2448,68 @@ export default function Reader() {
         onClick={() => setShowMobileMenu(false)}
         aria-hidden="true"
       />
+
+      {showChapterPicker && (
+        <div
+          className="reader-picker-overlay"
+          role="presentation"
+          onClick={() => setShowChapterPicker(false)}
+        >
+          <section
+            className="reader-picker-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reader-chapter-picker-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="reader-picker-head">
+              <div className="min-w-0">
+                <p className="kicker">Daftar chapter</p>
+                <h2 id="reader-chapter-picker-title">{mangaInfo?.title || 'Chapter'}</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowChapterPicker(false)}
+                className="icon-btn"
+                aria-label="Tutup daftar chapter"
+              >
+                <X aria-hidden="true" />
+              </button>
+            </header>
+            {mangaChapters.length === 0 ? (
+              <p className="reader-picker-empty">Daftar chapter belum tersedia.</p>
+            ) : (
+              <div className="reader-picker-list" ref={chapterPickerListRef}>
+                {mangaChapters
+                  .map((chapter, idx) => ({ chapter, idx }))
+                  .reverse()
+                  .map(({ chapter, idx }) => {
+                    const isCurrent = idx === currentChapterIndex;
+                    return (
+                      <button
+                        key={chapter.url}
+                        type="button"
+                        className="reader-picker-row"
+                        aria-current={isCurrent ? 'true' : undefined}
+                        onClick={() => {
+                          setShowChapterPicker(false);
+                          if (!isCurrent) handleNavigateChapter(chapter);
+                        }}
+                      >
+                        <span className="reader-picker-row-title">
+                          {chapterMenuTitle(chapter)}
+                        </span>
+                        {isCurrent && (
+                          <span className="reader-picker-row-now">Sedang dibaca</span>
+                        )}
+                      </button>
+                    );
+                  })}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
 
       <div
         id="reader-mobile-menu"
