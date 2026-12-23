@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Bookmark, BookmarkCheck, ListChecks, ListPlus, Loader2, X } from 'lucide-react';
 import { addToReadingQueue, queueEntryFromChapter } from '../lib/readingQueue';
 import { loadMangaDetail } from '../lib/mangaDetail';
 import { sourceFor } from '../lib/format';
+import { coverUrl } from '../lib/covers';
 
 const readBookmarked = (slug) => {
   try {
@@ -28,20 +29,62 @@ const latestChapterOf = (chapters) => {
   })[0];
 };
 
+const prefersReducedMotion = () => (
+  typeof window !== 'undefined'
+  && typeof window.matchMedia === 'function'
+  && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+);
+
 export default function MangaActionSheet({ manga, onClose }) {
   const navigate = useNavigate();
   const dialogRef = useRef(null);
   const closeRef = useRef(null);
+  const dragRef = useRef(null);
+  const closeTimerRef = useRef(null);
+  const snapTimerRef = useRef(null);
+  const closingRef = useRef(false);
   const slug = manga?.slug || '';
+  const cover = coverUrl(manga?.cover);
+  const [coverFailed, setCoverFailed] = useState(false);
   const [bookmarked, setBookmarked] = useState(() => readBookmarked(slug));
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [dragY, setDragY] = useState(null);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setOpen(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => () => {
+    if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+    if (snapTimerRef.current) window.clearTimeout(snapTimerRef.current);
+  }, []);
 
   useEffect(() => {
     setBookmarked(readBookmarked(slug));
     setError('');
     setBusy('');
+    setCoverFailed(false);
   }, [slug]);
+
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    dragRef.current = null;
+    if (snapTimerRef.current) window.clearTimeout(snapTimerRef.current);
+    setDragging(false);
+    setDragY(null);
+    if (prefersReducedMotion()) {
+      onClose?.();
+      return;
+    }
+    setClosing(true);
+    closeTimerRef.current = window.setTimeout(() => onClose?.(), 200);
+  }, [onClose]);
 
   useEffect(() => {
     const refresh = () => setBookmarked(readBookmarked(slug));
@@ -58,7 +101,7 @@ export default function MangaActionSheet({ manga, onClose }) {
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose?.();
+        requestClose();
         return;
       }
       if (event.key !== 'Tab') return;
@@ -88,9 +131,74 @@ export default function MangaActionSheet({ manga, onClose }) {
         window.requestAnimationFrame(() => previousFocus.focus());
       }
     };
-  }, [onClose]);
+  }, [onClose, requestClose]);
 
   if (!manga) return null;
+
+  const handlePointerDown = (event) => {
+    if (closingRef.current) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 768px)').matches) return;
+    if (event.target.closest('button, a, input, select, textarea')) return;
+    if (snapTimerRef.current) window.clearTimeout(snapTimerRef.current);
+    dragRef.current = {
+      pointerId: event.pointerId,
+      captureEl: event.currentTarget,
+      startY: event.clientY,
+      lastY: event.clientY,
+      lastTime: event.timeStamp || performance.now(),
+      velocity: 0,
+      offset: 0,
+      started: false,
+    };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+
+  const handlePointerMove = (event) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const offset = Math.max(0, event.clientY - drag.startY);
+    if (!drag.started) {
+      if (offset < 4) return;
+      drag.started = true;
+      setDragging(true);
+    }
+    const now = event.timeStamp || performance.now();
+    const elapsed = Math.max(1, now - drag.lastTime);
+    drag.velocity = (event.clientY - drag.lastY) / elapsed;
+    drag.lastY = event.clientY;
+    drag.lastTime = now;
+    drag.offset = offset;
+    setDragY(offset);
+  };
+
+  const finishDrag = (event, cancelled) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    if (drag.captureEl?.hasPointerCapture?.(event.pointerId)) {
+      drag.captureEl.releasePointerCapture(event.pointerId);
+    }
+    if (!drag.started) return;
+    const shouldClose = !cancelled && (drag.offset > 96 || (drag.velocity > 0.55 && drag.offset > 24));
+    setDragging(false);
+    setDragY(null);
+    if (shouldClose) {
+      if (prefersReducedMotion()) {
+        closingRef.current = true;
+        onClose?.();
+        return;
+      }
+      closingRef.current = true;
+      setClosing(true);
+      closeTimerRef.current = window.setTimeout(() => onClose?.(), 200);
+      return;
+    }
+    setDragY(0);
+    snapTimerRef.current = window.setTimeout(() => {
+      setDragY((current) => (current === 0 ? null : current));
+    }, 280);
+  };
 
   const addLatestChapter = async () => {
     if (busy) return;
@@ -118,7 +226,7 @@ export default function MangaActionSheet({ manga, onClose }) {
         return;
       }
       addToReadingQueue(entry);
-      onClose?.();
+      requestClose();
     } catch {
       setError('Gagal memuat chapter terbaru. Coba lagi.');
     } finally {
@@ -168,36 +276,60 @@ export default function MangaActionSheet({ manga, onClose }) {
   };
 
   const sheet = (
-    <div className="manga-sheet-layer">
+    <div className={`manga-sheet-layer${open ? ' is-open' : ''}${closing ? ' is-closing' : ''}`}>
       <button
         type="button"
         className="manga-sheet-overlay"
         aria-label="Tutup pilihan"
         tabIndex={-1}
-        onClick={onClose}
+        onClick={requestClose}
       />
       <section
         ref={dialogRef}
-        className="manga-action-sheet"
+        className={`manga-action-sheet${dragging ? ' is-dragging' : ''}`}
+        style={dragY !== null ? { transform: `translateY(${dragY}px)` } : undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby="manga-action-title"
       >
-        <header className="manga-action-sheet-head">
-          <div className="min-w-0">
-            <p className="manga-action-sheet-kicker">Pilihan cepat</p>
-            <h2 id="manga-action-title">{manga.title || slug}</h2>
+        <div
+          className="manga-sheet-top"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={(event) => finishDrag(event, false)}
+          onPointerCancel={(event) => finishDrag(event, true)}
+        >
+          <div className="manga-sheet-handle" aria-hidden="true">
+            <span />
           </div>
-          <button
-            ref={closeRef}
-            type="button"
-            onClick={onClose}
-            className="icon-btn"
-            aria-label="Tutup pilihan judul"
-          >
-            <X aria-hidden="true" />
-          </button>
-        </header>
+          <header className="manga-action-sheet-head">
+            <div className="manga-action-sheet-id">
+              <span className="manga-action-sheet-cover" aria-hidden="true">
+                {cover && !coverFailed ? (
+                  <img
+                    src={cover}
+                    alt=""
+                    decoding="async"
+                    draggable="false"
+                    onError={() => setCoverFailed(true)}
+                  />
+                ) : (
+                  <span className="manga-action-sheet-cover-fallback" />
+                )}
+              </span>
+              <h2 id="manga-action-title">{manga.title || slug}</h2>
+            </div>
+            <button
+              ref={closeRef}
+              type="button"
+              onClick={requestClose}
+              className="icon-btn"
+              aria-label="Tutup pilihan judul"
+            >
+              <X aria-hidden="true" />
+            </button>
+          </header>
+        </div>
 
         <div className="manga-action-sheet-list">
           <button
