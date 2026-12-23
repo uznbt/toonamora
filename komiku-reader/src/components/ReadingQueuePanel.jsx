@@ -84,9 +84,12 @@ export default function ReadingQueuePanel() {
           const label = item.chapterLabel || (item.chapterNum != null ? `Chapter ${item.chapterNum}` : 'Chapter');
           const content = (
             <>
-              <span className="queue-row-position" aria-hidden="true">#{index + 1}</span>
               <span className="queue-row-cover" aria-hidden="true">
-                {cover ? <img src={cover} alt="" loading="lazy" decoding="async" /> : <span />}
+                {cover ? (
+                  <img src={cover} alt="" loading="lazy" decoding="async" />
+                ) : (
+                  <span>{String(item.title || '').trim().slice(0, 1).toUpperCase() || '?'}</span>
+                )}
               </span>
               <span className="queue-row-copy">
                 <span className="queue-row-title">{item.title}</span>
