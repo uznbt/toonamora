@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { X } from 'lucide-react';
 import {
   applyReadingQueueToastUndo,
   dismissReadingQueueToast,
@@ -16,7 +15,7 @@ export default function ReadingQueueToast() {
     if (!toast) return undefined;
     const timer = window.setTimeout(() => {
       dismissReadingQueueToast(toast.id);
-    }, toast.undo ? 8000 : 6500);
+    }, toast.undo ? 8000 : 6000);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -37,30 +36,24 @@ export default function ReadingQueueToast() {
       role="status"
       aria-live="polite"
     >
+      <span className="reading-queue-toast-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" focusable="false">
+          <path d="M16 0 32 16 16 32 0 16Z" />
+        </svg>
+      </span>
       <div className="reading-queue-toast-copy">
-        <p className="reading-queue-toast-eyebrow">{toast.eyebrow}</p>
+        <p className="reading-queue-toast-title">{toast.title}</p>
         {toast.message && <p className="reading-queue-toast-message">{toast.message}</p>}
       </div>
-      <div className="reading-queue-toast-actions">
-        {toast.undo && (
-          <button type="button" className="reading-queue-toast-btn" onClick={undo}>
-            Urungkan
-          </button>
-        )}
-        {toast.viewQueue && (
-          <button type="button" className="reading-queue-toast-btn is-primary" onClick={openQueue}>
-            Lihat antrean
-          </button>
-        )}
-        <button
-          type="button"
-          className="reading-queue-toast-close"
-          onClick={() => dismissReadingQueueToast(toast.id)}
-          aria-label="Tutup notifikasi antrean"
-        >
-          <X aria-hidden="true" />
+      {toast.undo ? (
+        <button type="button" className="reading-queue-toast-action" onClick={undo}>
+          Urungkan
         </button>
-      </div>
+      ) : toast.viewQueue ? (
+        <button type="button" className="reading-queue-toast-action" onClick={openQueue}>
+          Lihat antrean
+        </button>
+      ) : null}
     </div>
   );
 

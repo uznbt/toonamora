@@ -225,8 +225,8 @@ const pushToast = (payload) => {
 
 const showQueueFullToast = () => {
   pushToast({
-    eyebrow: `ANTREAN PENUH · ${items.length}/${READING_QUEUE_MAX}`,
-    message: 'Hapus chapter dulu.',
+    title: 'Antrean penuh',
+    message: `${items.length}/${READING_QUEUE_MAX} chapter terisi. Hapus satu chapter dulu.`,
     tone: 'warning',
     viewQueue: true,
   });
@@ -304,11 +304,14 @@ export function addToReadingQueue(entries, {
       const positions = duplicates.map((item) => items.findIndex((entry) => entry.id === item.id) + 1);
       const positionLabel = formatPositions(positions);
       if (!silent) {
+        const single = duplicates.length === 1;
         pushToast({
-          eyebrow: `SUDAH DI ANTREAN${positionLabel ? ` · ${positionLabel}` : ''}`,
-          message: duplicates.length === 1
-            ? `${formatChapterShort(duplicates[0])} · ${duplicates[0].title}`
-            : `${duplicates.length} chapter sudah ada di antrean.`,
+          title: single
+            ? `${formatChapterShort(duplicates[0])} sudah di antrean`
+            : `${duplicates.length} chapter sudah di antrean`,
+          message: single
+            ? `${positionLabel ? `Posisi ${positionLabel} · ` : ''}${duplicates[0].title}`
+            : (positionLabel ? `Posisi ${positionLabel}` : ''),
           tone: 'neutral',
           viewQueue: true,
         });
@@ -345,16 +348,18 @@ export function addToReadingQueue(entries, {
 
   if (!silent) {
     const titleCount = new Set(candidates.map((item) => item.title)).size;
-    const rangeLabel = candidates.length === 1
+    const single = candidates.length === 1;
+    const rangeLabel = single
       ? `#${firstPosition}`
       : formatPositions(candidates.map((_, index) => firstPosition + index));
+    const detailTitle = titleCount === 1
+      ? candidates[0].title
+      : `${titleCount} judul`;
     pushToast({
-      eyebrow: `MASUK ANTREAN · ${rangeLabel}`,
-      message: candidates.length === 1
-        ? `${formatChapterShort(candidates[0])} · ${candidates[0].title}`
-        : titleCount === 1
-          ? `${candidates[0].title} · ${candidates.length} chapter`
-          : `${candidates.length} chapter ditambahkan ke antrean.`,
+      title: single
+        ? `${formatChapterShort(candidates[0])} masuk antrean`
+        : `${candidates.length} chapter masuk antrean`,
+      message: `Posisi ${rangeLabel} · ${detailTitle}`,
       tone: 'ok',
       viewQueue: true,
     });
@@ -402,11 +407,10 @@ export function removeReadingQueueItem(itemId, { silent = false } = {}) {
   emit();
   if (!silent) {
     pushToast({
-      eyebrow: 'DIHAPUS DARI ANTREAN',
-      message: `${formatChapterShort(removed)} · ${removed.title}`,
+      title: `${formatChapterShort(removed)} dihapus dari antrean`,
+      message: removed.title,
       tone: 'neutral',
       undo: { kind: 'item', item: removed, index },
-      viewQueue: true,
     });
   }
   return { ok: true, removed, index };
@@ -487,11 +491,10 @@ export function clearReadingQueue({ silent = false } = {}) {
   emit();
   if (!silent) {
     pushToast({
-      eyebrow: 'ANTREAN DIKOSONGKAN',
+      title: 'Antrean dikosongkan',
       message: `${removed.length} chapter dihapus.`,
       tone: 'neutral',
       undo: { kind: 'snapshot', items: removed },
-      viewQueue: true,
     });
   }
   return { ok: true, removed };
@@ -546,7 +549,7 @@ const showUndoFailedToast = (reason) => {
     return;
   }
   pushToast({
-    eyebrow: 'TIDAK BISA MENGEMBALIKAN',
+    title: 'Tidak bisa mengembalikan',
     message: reason === 'not-empty'
       ? 'Antrean sudah berisi chapter lain. Kosongkan dulu untuk mencoba lagi.'
       : 'Chapter sudah ada kembali di antrean.',
