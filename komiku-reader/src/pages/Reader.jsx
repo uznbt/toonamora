@@ -1,6 +1,6 @@
 import { Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback, memo } from 'react';
 import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw, Lock, LockOpen, Sun, SunDim, Keyboard, ListChecks, ListPlus, ListX } from 'lucide-react';
+import { ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw, Lock, LockOpen, Sun, SunDim, Keyboard, List, ListChecks, ListPlus, ListX } from 'lucide-react';
 import { cleanChapterLabel, sourceFor } from '../lib/format';
 import { markChapterRead } from '../lib/readChapters';
 import {
@@ -41,6 +41,7 @@ import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { chapterShareUrl, shareLink } from '../lib/shareLink';
 import ReaderLoadingSkeleton from '../components/ReaderLoadingSkeleton';
 import BackIcon from '../components/BackIcon';
+import Sheet from '../components/Sheet';
 
 const AUTO_SCROLL_SPEEDS = [30, 45, 60, 90, 120];
 const AUTO_SCROLL_LABELS = ['0.5x', '0.75x', '1x', '1.5x', '2x'];
@@ -366,6 +367,7 @@ export default function Reader() {
   const videoRef = useRef(null);
   const stageRef = useRef(null);
   const chapterPickerListRef = useRef(null);
+  const chapterPickerSheetRef = useRef(null);
   const pinchRef = useRef(null);
   const zoomRef = useRef(1);
   const readerBackHandlerRef = useRef(null);
@@ -647,7 +649,8 @@ export default function Reader() {
       return;
     }
     if (showChapterPicker) {
-      setShowChapterPicker(false);
+      if (chapterPickerSheetRef.current) chapterPickerSheetRef.current.close();
+      else setShowChapterPicker(false);
       return;
     }
     if (showMobileMenu) {
@@ -1153,11 +1156,7 @@ export default function Reader() {
           setShowShortcuts(false);
           return;
         }
-        if (showChapterPicker) {
-          e.preventDefault();
-          setShowChapterPicker(false);
-          return;
-        }
+        if (showChapterPicker) return;
         if (showMobileMenu) {
           e.preventDefault();
           setShowMobileMenu(false);
@@ -2405,7 +2404,7 @@ export default function Reader() {
             aria-label="Buka daftar chapter"
             title="Daftar chapter"
           >
-            Chapter
+            <List aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -2428,7 +2427,6 @@ export default function Reader() {
             title={autoScrollLabel}
           >
             {isAutoScrolling ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-            <span>{isAutoScrolling ? 'Jeda' : 'Gulir'}</span>
           </button>
           <button
             type="button"
@@ -2450,32 +2448,17 @@ export default function Reader() {
       />
 
       {showChapterPicker && (
-        <div
-          className="reader-picker-overlay"
-          role="presentation"
-          onClick={() => setShowChapterPicker(false)}
+        <Sheet
+          ref={chapterPickerSheetRef}
+          titleId="reader-chapter-picker-title"
+          kicker="Daftar chapter"
+          title={mangaInfo?.title || 'Chapter'}
+          closeLabel="Tutup daftar chapter"
+          overlayLabel="Tutup daftar chapter"
+          className="is-picking reader-chapter-sheet"
+          onClose={() => setShowChapterPicker(false)}
         >
-          <section
-            className="reader-picker-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="reader-chapter-picker-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <header className="reader-picker-head">
-              <div className="min-w-0">
-                <p className="kicker">Daftar chapter</p>
-                <h2 id="reader-chapter-picker-title">{mangaInfo?.title || 'Chapter'}</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowChapterPicker(false)}
-                className="icon-btn"
-                aria-label="Tutup daftar chapter"
-              >
-                <X aria-hidden="true" />
-              </button>
-            </header>
+          <div className="reader-picker-body">
             {mangaChapters.length === 0 ? (
               <p className="reader-picker-empty">Daftar chapter belum tersedia.</p>
             ) : (
@@ -2492,7 +2475,7 @@ export default function Reader() {
                         className="reader-picker-row"
                         aria-current={isCurrent ? 'true' : undefined}
                         onClick={() => {
-                          setShowChapterPicker(false);
+                          chapterPickerSheetRef.current?.close();
                           if (!isCurrent) handleNavigateChapter(chapter);
                         }}
                       >
@@ -2507,8 +2490,8 @@ export default function Reader() {
                   })}
               </div>
             )}
-          </section>
-        </div>
+          </div>
+        </Sheet>
       )}
 
       <div
