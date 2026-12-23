@@ -1,85 +1,462 @@
 # ToonAmora: arah desain
 
-Dokumen ini adalah sumber arah visual untuk ToonAmora. Filter antislop dipakai di atas dokumen ini, bukan sebagai pengganti arah. Token warna, radius, dan tipografi yang dipakai aplikasi ada di `komiku-reader/src/index.css`; kalau kode berubah, perbarui dokumen ini bersama kode.
+Dokumen ini adalah sumber arah visual untuk ToonAmora. Filter antislop dipakai di atas dokumen ini, bukan sebagai pengganti arah. Token, breakpoint, dan angka konkret di bawah diambil dari implementasi saat ini; kalau kode berubah, perbarui dokumen ini bersama kode.
+
+Sumber utama:
+
+- `komiku-reader/src/index.css`: token tema, tipografi dasar, tombol, tile, detail, pengaturan, reader, pager, rail, bottom nav, motion, reduced motion, scrollbar.
+- `komiku-reader/src/HomeLayout.css` dan `HomeMobile.css`: hero, front page desktop, kepadatan dan urutan section mobile.
+- `komiku-reader/src/AuthShared.css` dan `Auth.css`: showcase auth, kartu kaca, form, akun.
+- `komiku-reader/src/pages/Pustaka.css`: halaman indeks Pustaka.
+- `komiku-reader/src/Catalog.css`: splash catalog pertama kali.
+- Komponen terkait: `Navbar`, `SideRail`, `MobileNav`, `MobileTabPager`, `Wordmark`, `HomeMobileHero`, `RailDiamond`, `DiamondAvatar`, `OriginFlag`, `RailOriginIcon`, `SiteFooter`, `Reader`.
 
 ## Design Read
 
 Reading this as: aplikasi rak baca manga dan komik untuk pembaca Indonesia, dengan bahasa visual editorial yang tenang: bidang netral gelap atau terang, tipografi tegas, dan satu aksen vermilion-oranye. Dial **ENERGY 2 / RHYTHM 2 / MOTION 1**.
 
-- **ENERGY 2**: judul besar Bricolage Grotesque, wordmark dengan mata kepiting, dan aksen vermilion-oranye memberi karakter, tanpa gradien dekoratif, neon, atau glow.
-- **RHYTHM 2**: hero sampul, rak horizontal, grid katalog, halaman detail, rak unduhan, dan reader punya komposisi yang konsisten dengan beberapa variasi sesuai tugasnya, bukan satu template berulang.
-- **MOTION 1**: hover, focus, dan fade 150 sampai 180 ms. Gerak yang lebih panjang hanya untuk fungsi: swipe tab mengikuti jari, bar reader menyusun diri, shimmer loading, kilau meter gate, dan salinan hero yang masuk. Semuanya berhenti atau diperpendek pada `prefers-reduced-motion`. Tidak ada parallax atau bounce.
+- **ENERGY 2**: judul besar Bricolage Grotesque, wordmark dengan mata kepiting, dan aksen vermilion-oranye memberi karakter. Tidak ada gradien dekoratif biru-ungu, neon, orb, sparkle, atau glow hias. Gradien, blur, dan bayangan hanya muncul pada kasus fungsional yang tercatat di bawah.
+- **RHYTHM 2**: hero sampul, rak horizontal, grid katalog, halaman detail, daftar chapter, pengaturan satu kolom, dan reader punya komposisi yang konsisten namun berbeda sesuai tugasnya. Bukan satu template yang diulang ke semua halaman.
+- **MOTION 1**: hover, focus, dan fade 150 sampai 180 ms. Gerak lebih panjang hanya untuk fungsi: swipe tab mengikuti jari, bar reader menyusun diri, shimmer loading, kilau meter gate, dan salinan hero yang masuk. Semua berhenti atau diperpendek pada `prefers-reduced-motion`.
 
 ## Identitas
 
-ToonAmora adalah rak baca yang tenang untuk sesi membaca panjang. Ada dua edisi warna: **Ink edition** (default, gelap) dan **Paper edition** (terang). Nuansanya editorial dan netral: tinta solid di atas bidang gelap atau putih bersih, dengan satu aksen vermilion-oranye seperti stempel editor.
+ToonAmora adalah rak baca yang tenang untuk sesi membaca panjang. Ada dua edisi warna:
 
-Wordmark "ToonAmora" memakai dua huruf O pada "Toon" sebagai mata kepiting kawaii: lingkaran putih dengan chevron mengarah ke dalam, sedangkan "Amora" memakai warna aksen. Nama, logo teks, penanda berlian, dan aksen tidak boleh terasa seperti produk lain. Kalau nama diganti, kombinasi warna, tipografi, dan ritme halaman harus tetap terasa milik ToonAmora.
+- **Ink edition** (default, gelap): tinta solid `#0d0d0f` dan permukaan `#17171a`.
+- **Paper edition** (terang): putih `#ffffff` dengan garis `#e4e4e7` dan aksen `#c2410c`.
+
+Nuansanya editorial dan netral: tinta solid di atas bidang gelap atau putih bersih, dengan satu aksen vermilion-oranye seperti stempel editor.
+
+### Wordmark dan lambang
+
+- Wordmark "ToonAmora" memakai dua huruf O pada "Toon" sebagai mata kepiting kawaii: elips putih `#fbfafd` dengan chevron mengarah ke dalam berwarna `#2b2a30`, lalu "Amora" memakai `--ui-accent`.
+- Ukuran `.brand-name`: 1.35rem, 1.55rem mulai 768 px, dan 1.18rem di app bar ponsel (639 px ke bawah). Selalu Bricolage Grotesque 800, tracking `-0.06em`, line-height 0.9. `.brand-eye` berukuran 0.548em x 0.556em. Jarak antar huruf sudah dikoreksi manual (`.brand-letter-t` -0.033em, `.brand-letter-n` 0.032em, antar mata 0.064em).
+- Wordmark footer memakai gambar `wordmark-all-ink.webp` untuk Paper dan `wordmark-paper.webp` untuk Ink, bertukar lewat `html.light`. Ukuran lebar penuh di dalam kolom maksimal 1160 px.
+- Penanda state, avatar, dan lambang sumber memakai **berlian SVG asli** (`M16 0 32 16 16 32 0 16Z`), bukan kotak CSS yang diputar. `RailDiamond` untuk state navigasi, `DiamondAvatar` untuk akun dan ikon pengaturan (tone `soft` atau `solid`), `RailOriginIcon` untuk lambang Manga/Manhwa/Manhua.
+- Bendera asal di tile memakai artwork SVG lokal (JP, KR, CN), bukan emoji, supaya tampil sama di Windows. Di pojok cover, bendera tampil sebagai bulatan putih kecil di atas penanda warna.
+- Kalau nama diganti, kombinasi warna, tipografi, ritme halaman, dan penanda berlian harus tetap terasa milik ToonAmora.
 
 ## Palet
 
-| Peran | Ink edition (gelap) | Paper edition (terang) | Alasan |
+Token ada di `:root` dan `html.light` pada `index.css`.
+
+| Peran | Token | Ink edition (gelap) | Paper edition (terang) |
 |---|---|---|---|
-| Latar | `#0d0d0f` | `#ffffff` | Netral gelap atau putih bersih, nyaman untuk membaca lama. |
-| Permukaan | `#17171a` | `#ffffff` | Membedakan panel dari latar tanpa bayangan. |
-| Permukaan terangkat | `#222226` | `#f4f4f5` | Hover, input, dan lapisan kedua. |
-| Garis | `#303036` | `#e4e4e7` | Garis membawa struktur dan hierarki. |
-| Teks | `#f4f4f5` | `#18181b` | Kontras tinggi untuk teks utama. |
-| Muted | `#a6a6ad` | `#52525b` | Metadata tetap terbaca, tidak bersaing dengan judul. |
-| Aksen | `#f15a3b` | `#c2410c` | Vermilion-oranye dipakai di satu momen penting per layar. |
-| Aksen kuat | `#ff7a5c` | `#9a3412` | Hover dan penegasan aksen. |
-| Aksen lembut | `rgba(241, 90, 59, 0.12)` | `rgba(194, 65, 12, 0.10)` | Latar item aktif dan sorotan halus. |
-| Ochre | `#d3b072` | `#7a5822` | Sekunder, hanya untuk penanda sumber dan detail kecil. |
-| Bahaya | `#fda4af` | `#b91c1c` | Hanya untuk error dan aksi merusak. |
+| Latar | `--ui-bg` | `#0d0d0f` | `#ffffff` |
+| Permukaan | `--ui-surface` | `#17171a` | `#ffffff` |
+| Permukaan terangkat | `--ui-surface-raised` | `#222226` | `#f4f4f5` |
+| Garis | `--ui-line` | `#303036` | `#e4e4e7` |
+| Garis lembut | `--ui-line-soft` | `rgba(244, 244, 245, 0.11)` | `rgba(24, 24, 27, 0.12)` |
+| Teks | `--ui-text` | `#f4f4f5` | `#18181b` |
+| Muted | `--ui-muted` | `#a6a6ad` | `#52525b` |
+| Aksen | `--ui-accent` | `#f15a3b` | `#c2410c` |
+| Aksen kuat | `--ui-accent-strong` | `#ff7a5c` | `#9a3412` |
+| Tinta di atas aksen | `--ui-accent-ink` | `#170703` | `#ffffff` |
+| Aksen lembut | `--ui-accent-soft` | `rgba(241, 90, 59, 0.12)` | `rgba(194, 65, 12, 0.10)` |
+| Ochre | `--ui-ochre` | `#d3b072` | `#7a5822` |
+| Bahaya | `--ui-danger` | `#fda4af` | `#b91c1c` |
+| Skeleton | `--ui-skeleton` | `#222226` | `#e4e4e7` |
+| Skeleton terang | `--ui-skeleton-strong` | `#333339` | `#f4f4f5` |
 
-Maksimal dua warna inti plus satu aksen. Ochre dan bahaya adalah peran semantik, bukan warna dekoratif. Tidak ada gradien biru-ungu, orb, atau glow dekoratif. Gradien gelap di atas gambar sampul atau hero dan cahaya lembut di halaman auth adalah pengecualian untuk keterbacaan dan suasana, bukan pola latar umum.
+Aturan pemakaian:
 
-Tema disimpan di `komiku-theme`; kelas `html.light` menandai Paper edition. `meta theme-color` mengikuti latar: `#0d0d0f` untuk Ink dan `#ffffff` untuk Paper.
+- Maksimal dua warna inti plus satu aksen. Ochre dan bahaya adalah peran semantik, bukan warna dekoratif.
+- Aksen dipakai untuk satu momen penting per layar: CTA utama, item aktif, fokus, indikator progress, atau tautan kunci. Bukan untuk mewarnai banyak elemen sekaligus.
+- `--ui-line` membawa struktur utama (batas section, toolbar, tepi cover); `--ui-line-soft` untuk pemisah internal seperti baris pengaturan, meta detail, dan item daftar.
+- `::selection` memakai latar aksen dengan `--ui-accent-ink`.
+- Kelas Tailwind lama (`slate`, `indigo`, `cyan`, `amber`, `white`) dipetakan di `@theme` ke variabel `--t-*` per edisi, jadi komponen yang masih memakai utility lama tetap mengikuti tema. Jangan menambah warna literal baru di luar palet ini.
+- `--card-shadow: transparent` dan utility `shadow-sm` sampai `shadow-2xl` dinetralkan. Elevasi statis dibawa garis, bukan bayangan.
+
+Tema disimpan di `komiku-theme`. Toggle tema menambah atau menghapus `html.light`, mengubah `colorScheme`, memperbarui `meta[name="theme-color"]` (`#0d0d0f` atau `#ffffff`), lalu memancarkan event `toonamora:settings` supaya kontrol lain ikut segar tanpa reload.
+
+Pengecualian visual yang sah:
+
+- Scrim gradien gelap di atas cover hero dan sampul (`rgba(8, 8, 10, ...)` dan `rgba(5, 7, 10, ...)`) untuk keterbacaan teks putih.
+- Halaman auth desktop: gambar showcase dengan mask radial, scrim radial terang/gelap, dan dua radial glow aksen di sudut kiri atas dan kanan bawah. Halaman auth ponsel memakai satu radial `--ui-accent-soft` dari kanan atas. Ini suasana satu halaman, bukan pola latar aplikasi.
+- Mask gradien pada artwork genre di kartu index mobile/tablet (gelap di kiri, lebih terbuka di kanan) supaya nama genre putih terbaca.
+- `tile-color` memakai `conic-gradient` enam warna hanya untuk penanda warna sampul, dan versi monokrom `#d1d5db`.
+- Shimmer skeleton dan kilau meter gate.
+- Halaman gambar reader yang gagal dimuat memakai pola kotak-kotak 28 px, satu-satunya pola latar yang diizinkan.
 
 ## Tipografi
 
-- **Bricolage Grotesque** untuk judul, wordmark, dan nama merek. Bentuknya punya karakter editorial dan tidak jatuh ke Inter, Geist, atau Space Grotesk. Tracking judul rapat, sekitar -0.025 sampai -0.045 em.
-- **Manrope** untuk body dan UI. Angka dan huruf kecilnya jelas di ukuran 13 sampai 16 px.
-- **Noto Sans JP Manji** untuk glif 卍, dengan fallback sistem untuk aksara Jepang.
-- Kicker di atas judul section memakai warna aksen dan kalimat biasa, bukan huruf kapital. Huruf kapital dengan tracking 0.06 sampai 0.16 em hanya untuk label mikro, eyebrow, dan navigasi.
-- Body minimal 16 px di perangkat sentuh. Metadata minimal 11 sampai 12 px.
+- **Bricolage Grotesque** (400 sampai 800, variable, `font-display: swap`) untuk judul, wordmark, angka display, dan nama merek. Bentuknya punya karakter editorial dan tidak jatuh ke Inter, Geist, atau Space Grotesk.
+- **Manrope** (200 sampai 800, variable, `font-display: swap`) untuk body, UI, tile title, dan angka tabel. Base body 16 px, line-height 1.6.
+- **Noto Sans JP Manji** (700, hanya `U+5350` untuk glif 卍). Fallback CJK memakai `Noto Sans JP`, `Noto Sans CJK JP`, lalu `Hiragino Sans` di belakang font utama.
+- Heading `h1` sampai `h4`, `.manga-title`, dan `.font-display` memakai Bricolage Grotesque dengan `text-wrap: balance` dan tracking default `-0.025em`.
 
-## Bentuk dan bahan
+Skala aktual (nilai CSS, bukan perkiraan):
 
-- Token radius: 4, 8, 12, 18, dan 24 px. Tombol, field, dan chip umumnya 8 px; kartu dan panel 12 sampai 18 px; hero 24 px. Radius 2, 3, 5, atau 6 px hanya untuk kasus kecil di tepi. Pil penuh (`999px`) hanya untuk status, switch, meter, dan penanda bulat, bukan untuk tombol utama atau kartu.
-- Garis tipis membawa struktur. Utility shadow dinetralkan pada kartu dan tombol biasa. Bayangan hanya untuk lapisan yang benar-benar mengambang di atas konten: bar dan gate reader, sheet, kartu auth, serta tombol coba lagi di atas halaman yang gagal.
-- Shell utama solid, tanpa glassmorphism. Dua pengecualian: kartu auth memakai panel blur 20 px di atas kolase sampul, dan tombol panah hero memakai blur tipis di atas gambar. Navbar, rail, sheet, dan dialog tetap permukaan solid.
-- Tanpa background grid, noise, atau pola dot. Pola kotak-kotak hanya muncul di halaman gambar reader yang gagal dimuat sebagai penanda status.
-- Scrollbar disembunyikan di seluruh aplikasi; gulir tetap berjalan lewat wheel, sentuh, dan keyboard. Ini keputusan tampilan, bukan tanda area tidak bisa di-scroll.
+| Peran | Desktop / umum | Ponsel (639 px ke bawah) |
+|---|---|---|
+| Judul halaman `.page-title` | `clamp(1.8rem, 5.4vw, 2.75rem)`, `-0.045em` | 1.65rem, `-0.04em` |
+| Judul hero generik `.hero-title` | `clamp(2.3rem, 5.6vw, 4rem)`, `-0.045em`, line-height 0.98 |ikuti aturan hero di bawah |
+| Hero beranda desktop `.home-hero-title` | dasar `clamp(2rem, 7vw, 2.7rem)`; `clamp(2.4rem, 5vw, 3.3rem)` mulai 768; `clamp(2.8rem, 4.6vw, 3.6rem)` mulai 900 | hero ponsel memakai `.mobile-hero-title` |
+| Hero beranda ponsel `.mobile-hero-title` | `clamp(1.7rem, 6.4vw, 2.7rem)`, `-0.04em`, line-height 1.02 | sama |
+| Judul detail `.detail-title` | `clamp(1.9rem, 4.6vw, 3.25rem)`, `-0.05em`, line-height 0.98 | sama, panel section 1.1rem |
+| Judul section | `clamp(1.2rem, 2.4vw, 1.5rem)`, 800, line-height 1.1 | 1.15rem, `-0.03em` |
+| Judul section beranda `.home-sections` | 1.32rem, 1.5rem mulai 640 | 1.15rem |
+| `.feed-title` | `clamp(1.25rem, 2.6vw, 1.55rem)` | 1.15rem |
+| Kicker | 0.74rem, 800, aksen, kalimat biasa (tanpa uppercase) | 0.62rem, uppercase, tracking 0.14em, line-height 1.4 |
+| Lede `.page-lede` | 0.92rem, line-height 1.65, maks 58ch | 0.8rem, line-height 1.6 |
+| Body UI / paragraf | 0.76 sampai 0.95rem, line-height 1.5 sampai 1.7 | mayoritas 0.74 sampai 0.8rem |
+| Judul tile | Manrope 0.78rem, 700, line-height 1.35 | 0.74rem (katalog/cari 0.72rem, rail beranda 0.74rem) |
+| Deskripsi tile | 0.58rem, line-height 1.35, 1 baris | 0.62rem di rail beranda |
+| Meta tile `.manga-tile-foot-text` | 0.62rem, 600 | 0.62rem |
+| Label mikro | 0.52 sampai 0.68rem, uppercase, tracking 0.06 sampai 0.16em | 0.62rem untuk kicker, 0.63rem untuk `.settings-label` |
+| Tombol `.btn-primary` / `.btn-secondary` | 0.78rem, 800 / 700 | 0.78rem |
+| Judul auth | `clamp(1.75rem, 3vw, 2.2rem)`, `-0.045em` | `clamp(2rem, 8.8vw, 2.55rem)`, `-0.05em` |
+| Search ponsel | `clamp(1.4rem, 4vw, 2rem)` Bricolage 700, `-0.03em`; mulai 768 menjadi Manrope 1rem di field berbingkai | 1.05rem mulai 639 ke bawah |
+| 404 `.notfound-code` | `clamp(6rem, 24vw, 12rem)`, 800, `-0.09em`, line-height 0.75 | sama |
+| Age gate `.age-gate-display` | `clamp(5rem, 20vw, 11rem)`, 800, `-0.08em`, line-height 0.8 | sama |
 
-## Shell dan navigasi
+Catatan tracking:
 
-- **Mobile (di bawah 768 px)**: bottom nav tetap berisi lima tujuan: Beranda, Cari, Pustaka, Koleksi, dan Unduhan. Unduhan hanya tampil di shell yang mendukung unduhan offline; web publik menyembunyikannya. Koleksi dibuka lewat `/?mobile_view=bookmark`. Top bar diringkas menjadi wordmark, tombol tema, dan Pengaturan.
-- Bottom nav memberi umpan balik tekan instan lewat `pointerdown` karena `:active` di WebView Android sering terlambat. Item aktif memakai aksen, ikon naik 1 px, dan stroke lebih tebal. Tidak ada latar pil di item aktif.
-- **Tablet (768 sampai 1023 px)**: top bar menampilkan tautan ikon untuk Pustaka, Cari, Koleksi, tema, dan Pengaturan. Rail samping belum muncul dan bottom nav sudah hilang.
-- **Desktop (1024 px ke atas)**: rail samping 248 px, ciut menjadi 80 px. State ciut disimpan di `toonamora_rail_collapsed_v2`. Top bar membentang selebar jendela: merek di kiri di atas rail, pencarian di tengah, aksi di kanan.
-- Rail punya grup "Menu" (Beranda, Cari, Koleksi, Unduhan bila didukung, Pengaturan) dan "Jelajahi" (Pustaka, Manga, Manhwa, Manhua dengan lambang asal). Jika rail ciut, label hilang, tooltip kustom muncul, dan penanda aktif tetap terlihat. Foot rail menyebut sumber katalog: Komiku, Wurmz, CGBUM.
-- Penanda tujuan aktif adalah **berlian SVG** di belakang ikon: garis tipis saat diam, terisi aksen saat hover atau aktif. Di rail terbuka, berlian membesar setinggi baris dan membentuk takik di tepi kiri baris dengan latar aksen lembut. Berlian digambar sebagai SVG asli, bukan kotak CSS yang diputar, supaya tepinya tidak berat sebelah.
-- Setiap tujuan rail dan bottom nav punya halaman nyata. Tidak ada tautan mati. Footer memakai wordmark besar yang berganti versi tinta atau terang mengikuti tema.
+- Default heading `-0.025em`; hero `-0.045em`; halaman detail `-0.05em`; auth ponsel `-0.05em`; 404 `-0.09em`; age gate `-0.08em`; wordmark `-0.06em`.
+- Body base memang 16 px, tetapi mayoritas teks UI memakai rem kecil di atas. Jangan mengklaim atau memaksakan "semua teks minimal 16 px di perangkat sentuh"; keterbacaan di ponsel dijaga lewat kontras, hierarki, bobot, dan target sentuh 2.3 sampai 2.75 rem.
+- Label mikro memakai uppercase dan tracking lebar (navigasi mobile 0.08em, label rail 0.1em, settings 0.08em, detail 0.09 sampai 0.13em). Kicker desktop sengaja kalimat biasa dengan warna aksen; di ponsel 639 px ke bawah ia berubah menjadi uppercase 0.62rem tracking 0.14em. Kicker di heading section beranda/beranda mobile disembunyikan oleh konteks.
 
-## Pager tab mobile
+## Bentuk, garis, bayangan, dan gulir
 
-- Rute tab mobile memakai satu pager bersama. Mengetuk bottom nav berpindah tab tanpa animasi geser; swipe horizontal mengikuti jari lalu snap. Swipe diabaikan di input, dialog, area gulir horizontal, dan navigasi. Ambang geser 48 px dan penjaga tepi 18 px.
-- Hanya pane aktif dan tetangganya yang dipasang; tetangga dipasang setelah jeda 450 ms. Tidak ada prewarm semua tab saat awal.
-- Saat membuka detail `/manga/:slug`, pane tab tetap terpasang tetapi disembunyikan. Posisi scroll tiap tab dikembalikan saat kembali ke tab, dan pindah tab juga mengembalikan posisi scroll masing-masing tanpa animasi. Route pengaturan, reader, dan auth melepas pane agar memori tidak menumpuk.
-- Pager mengukur tinggi pane aktif dan memakai `contain: layout style` pada pane, jadi perpindahan tab tidak menggeser layout halaman lain.
+### Radius
 
-## Reader
+Token resmi:
 
-- Reader adalah shell sendiri: navbar, footer, dan bottom nav tab disembunyikan. Halaman mengalir vertikal di kolom tengah maksimal 820 px dengan latar baca yang tenang.
-- Di desktop, top bar berisi tombol detail, judul, auto-scroll, kontrol kenyamanan bila didukung, layar penuh, bagikan, unduh, dan bantuan pintasan. Di ponsel, kontrol atas dan bawah mengambang, menghilang saat menggulir, dan muncul lagi saat layar diketuk. Garis kemajuan 2 px di tepi atas layar tetap terlihat saat bar disembunyikan. Bar reader memakai permukaan solid dan bayangan tipis hanya karena mengambang di atas halaman.
-- Auto-scroll punya lima kecepatan (0.5x sampai 2x) yang diingat, berhenti sendiri di dasar halaman, dan jeda sebentar lalu lanjut setelah disentuh atau digulir. Zoom memakai gestur cubit dan pintasan keyboard. Halaman yang gagal dimuat menampilkan tombol coba lagi di tengah bidang kotak-kotak.
-- Lembar pilihan ponsel memakai panel permukaan dengan sudut atas 8 px dan safe area. Dialog bantuan pintasan memakai latar redup, permukaan solid, dan tombol `kbd` bergaris. Di batas chapter, panel gate di dasar layar terbuka saat ditarik ke atas dan menampilkan meter progres aksen sebelum melanjutkan ke chapter berikutnya.
-- Fitur reader (auto-scroll, zoom, layar penuh, kunci orientasi dan layar tetap menyala di shell native, filter promo, pintasan keyboard) tetap mengikuti palet, radius, dan tipografi yang sama.
+| Token | Nilai |
+|---|---|
+| `--ui-radius-xs` | 4px |
+| `--ui-radius-sm` | 8px |
+| `--ui-radius` | 12px |
+| `--ui-radius-lg` | 18px |
+| `--ui-radius-xl` | 24px |
+
+Pemakaian dan pengecualian:
+
+- Tombol, field, chip, tile, dan popover umumnya 8 px. Kartu dan panel 12 sampai 18 px. Hero ponsel 24 px. Kartu auth 20 px. Gate reader `1.1rem` di dua sudut atas. Sheet reader 8 px di sudut atas.
+- Radius 2 px hanya untuk CTA hero dan kotak panah kecil di tablet; 3 px untuk chip genre hero; 4 px untuk `.cover-origin`, `.pustaka-type`, dan beberapa penanda kecil; 6 px untuk field pengaturan, input akun, dan tombol di dalam pengaturan; `0.35rem` untuk `kbd` di dialog bantuan.
+- Pil penuh (`999px` atau `50%`) hanya untuk switch, meter, dot status, titik indikator hero, dan tombol ikon bulat (retry halaman reader, share detail, back pengaturan, clear pencarian). Avatar dan penanda state memakai berlian, bukan pil. Bukan untuk tombol utama atau kartu.
+
+### Ruang dan lebar
+
+- Beranda: `.home-main` maksimal 1180 px, menjadi 1320 px mulai 1024 px. Gutter `--home-gutter` 0.875rem di ponsel dan 1.5rem mulai 640 px. Padding mobile 0.85rem atas, 0.875rem samping.
+- Pustaka: maksimal 1320 px, padding samping 1rem, 1.5rem mulai 768 px. Layout desktop mulai 900 px: kolom index 218 px dan celah `clamp(1.75rem, 3.5vw, 3rem)`.
+- Detail: maksimal 1320 px, padding 1.25rem 1rem 4rem; mulai 768 px 1.75rem 1.5rem 5rem; ponsel 0.6rem 0.9rem 2.5rem.
+- Pengaturan: satu kolom, lebar maksimal 760 px, padding 1.5rem 1rem 7rem. Di dalam shell beranda mulai 1024 px lebarnya tetap 760 px dan tidak dipecah menjadi multi-kolom.
+- Pencarian: maksimal 1040 px. Akun: maksimal 760 px. Unduhan: maksimal 1320 px. Footer: maksimal 1160 px.
+- Celah grid tile: katalog/cari/koleksi ponsel 3 kolom dengan gap 0.55rem horizontal dan 1.0 sampai 1.15rem vertikal; Pustaka 1.4rem 0.7rem di ponsel, 1.8rem 1rem mulai 768 px.
+
+### Garis, bayangan, blur
+
+- Garis 1 px membawa struktur. Aksen 2 px dipakai untuk underline tab aktif, progress bar, meter gate/ranking, dan aksen tipis pada top border beberapa blok.
+- Bayangan hanya untuk lapisan yang benar-benar mengambang atau menonjol:
+  - `nav-pop`: `0 18px 40px rgba(0,0,0,0.22)` (Paper `rgba(23,19,15,0.12)`).
+  - `.reader-bottom-nav`: `0 -12px 28px rgba(0,0,0,0.28)`; `.reader-mobile-top`: `0 12px 28px rgba(0,0,0,0.28)`; aktif hanya saat bar terlihat dan dihapus saat tersembunyi.
+  - `.reader-gate`: `0 -18px 44px rgba(0,0,0,0.42)`.
+  - `.reader-page-retry`: `0 12px 28px rgba(0,0,0,0.35)`.
+  - `.auth-card`: `0 28px 80px rgba(0,0,0,0.48)` plus inset highlight 1 px; Paper `0 24px 64px rgba(24,24,27,0.12)` plus inset putih.
+  - `.home-hero-cta`: `0 10px 28px rgba(0,0,0,0.24)`; chip genre hero `0 1px 3px rgba(0,0,0,0.16)`.
+  - `catalog-logo`: `drop-shadow(0 10px 24px rgba(241,90,59,0.25))`.
+  - Badge tile: `drop-shadow(0 1px 2px rgba(0,0,0,0.7))` pada bendera; `tile-color` tanpa filter.
+  - Toast reader dan overlay sheet/dialog memakai latar redup `rgba(0,0,0,0.58)` sampai `0.62`.
+- Blur hanya ada di dua tempat:
+  - Kartu auth desktop: `backdrop-filter: blur(24px) saturate(120%)` di atas showcase sampul.
+  - Tombol panah hero di bawah 900 px: `backdrop-filter: blur(4px)` pada latar `rgba(8,10,14,0.5)`. Di 900 px ke atas panah menjadi kotak 4.125rem yang diputar 45° dengan permukaan halaman solid, tanpa blur.
+- Navbar, rail, sheet, dialog, popover, dan halaman utama tetap permukaan solid.
+- Tanpa background grid, noise, atau pola dot. Pola kotak-kotak hanya di halaman gambar reader yang gagal.
+
+### Scrollbar
+
+Scrollbar disembunyikan di seluruh aplikasi lewat `scrollbar-width: none`, `-ms-overflow-style: none`, dan `::-webkit-scrollbar { display: none }`. Gulir tetap berjalan lewat wheel, sentuh, pan, dan keyboard. Ini keputusan tampilan, bukan tanda area tidak bisa di-scroll.
+
+## Komponen inti
+
+### Tombol dan aksi
+
+- `.btn-primary`: min-height 2.65rem, padding 0 1rem, radius 8 px, latar dan border `--ui-accent`, teks `--ui-accent-ink`, 0.78rem 800, hover `--ui-accent-strong`. Varian kontekstual: submit auth 3rem (ponsel 3.4rem), apply pengaturan 3rem, retry catalog 2.75rem, tombol detail 2.45rem font 0.68rem.
+- `.btn-secondary`: min-height 2.65rem, transparan, border `--ui-line`, teks utama 700; hover border muted dan teks aksen. Varian `.is-active` di detail memakai border dan teks aksen.
+- `.btn-text`: min-height 2.65rem, border bawah 1 px, 700; hover aksen.
+- `.icon-btn`: kotak 2.75rem, radius 8 px, transparan, ikon muted; hover `--ui-surface-raised` dan teks utama; `.is-active` memakai `--ui-accent-soft` dan teks aksen.
+- `.nav-rail-toggle`: 2.75rem, radius 0.55rem, ikon 1.15rem stroke 1.9; hanya tampil mulai 1024 px.
+- Di perangkat sentuh (767 px ke bawah), tombol utama, ikon, chip, dan bottom nav mendapat `:active` scale 0.96 dengan durasi transisi 0.08s agar umpan balik terasa sebelum navigasi selesai.
+
+### Tab, chip, dan filter
+
+- `.segmented`: deretan tab underline, gap 1.15rem, border bawah `--ui-line`, tombol min-height 2.25rem, 0.73rem 700; aktif memakai teks utama dan `inset 0 -2px 0 var(--ui-accent)`. Di beranda ponsel tab melebar sama rata, min-height 2.5rem.
+- `.detail-tabs` hanya tampil di 767 px ke bawah: scroll horizontal, gap 1.2rem, min-height 2.5rem, underline aksen 2 px.
+- `.chip`: min-height 1.9rem, radius 8 px, border `--ui-line`, 0.58rem 800; pressed mengisi aksen penuh dengan tinta aksen. Dipakai untuk filter chapter.
+- Chip genre detail `.detail-genre`: radius 4 px, 0.55rem 700 uppercase, border garis.
+- Chip genre hero desktop: latar putih, teks `#d9362a`, radius 3 px, min-height 1.9rem (2rem mulai 768 px), capitalize.
+- `.pustaka-type`: min-height 2.2rem, radius 4 px, 0.7rem 800 uppercase tracking 0.06em, border transparan; pressed memakai `--ui-accent-soft` dan teks aksen tanpa border. Di bawah 768 px keempat tombol melebar sama rata.
+
+### Field dan switch
+
+- Field pengaturan: input umur 4rem x 2.5rem, radius 6 px, latar `--ui-bg`, teks aksen 0.95rem 800, angka spinner disembunyikan; select min-width 7.5rem, tinggi 2.5rem, radius 6 px, 0.8rem 700. Fokus memakai border aksen tanpa outline tambahan.
+- Input akun: tinggi 2.8rem, radius 6 px, 0.85rem; fokus border aksen plus `box-shadow: 0 0 0 3px var(--ui-accent-soft)`.
+- Switch pengaturan: 2.6rem x 1.5rem, padding 0.2rem, thumb 1.1rem, radius pil, border garis saat mati; saat aktif latar dan border aksen, thumb `--ui-accent-ink` bergeser ke kanan.
+- Field auth memakai label mengambang di dalam control. Desktop (`>=901px`): tinggi control 3rem, label 0.88rem di tengah lalu naik ke border menjadi 0.7rem 700 saat fokus atau terisi, latar label memotong border dengan gradien dua warna permukaan. Ikon dekoratif di dalam field disembunyikan; tombol reveal tetap ada. Fokus memakai border aksen dan `inset 0 0 0 1px` aksen. Ponsel (`<=900px`): tinggi 3.35rem, radius 8 px, latar `--ui-surface-raised`, border `--ui-line-soft`, input 1rem, label awal 1rem, reveal 2.75rem.
+- Search desktop di navbar: `.search-shell` memakai `--ui-surface-raised`, radius 8 px, input tinggi 2.25rem 0.8rem; fokus mengubah border menjadi aksen dan latar menjadi `--ui-bg`. Tombol submit berupa ikon panah.
+- Search halaman: ponsel bergaya editorial, input Bricolage besar dengan garis bawah 2 px dan tombol submit aksen 2.5rem; mulai 768 px menjadi field berbingkai radius 12 px, latar surface, lebar maks 680 px, input Manrope 1rem, submit 2.25rem. Form halaman disembunyikan mulai 1024 px karena navbar sudah punya field.
+
+### Tile manga
+
+- Cover rasio 3:4, radius 8 px, border 1 px `--ui-line`, latar surface. Di rak beranda (`home-sections` dan ranking beranda) cover tampil tanpa border dengan radius 12 px; di Pustaka, katalog, pencarian, dan rail lain memakai default 8 px.
+- Badge pojok kiri atas berukuran 1.25rem: `tile-color` (belah ketupat dengan sudut kanan bawah membulat, isi conic-gradient atau monokrom) sebagai latar dan bendera asal 1rem di bulatan putih berborder putih di atasnya.
+- Judul Manrope 700, clamp 2 baris, `min-height: 2.7em` di rail/grid supaya baris meta sejajar. Deskripsi 1 baris; di katalog dan pencarian ponsel deskripsi disembunyikan.
+- Foot meta 0.62rem 600 satu baris. Progress baca berupa garis 2 px `--ui-line` dengan isian aksen.
+- Hover: cover `opacity: 0.9` dan judul berubah aksen; transisi cover 0.16s opacity dan 0.25s transform. Focus-visible tile memakai outline aksen 2 px offset 3 px.
+- Kepadatan grid: katalog/cari/koleksi ponsel 3 kolom; Pustaka 3 kolom (2 kolom di bawah 360 px, 4 mulai 768 px, 3 mulai 900 px karena ada kolom index, 4 mulai 1200 px, 5 mulai 1500 px). Di beranda ponsel tile rail selebar `clamp(88px, 23vw, 116px)`; desktop rail 142 sampai 188 px, feed 152 sampai 196 px.
+
+### Popover, sheet, dan dialog
+
+- Popover pengaturan desktop `.nav-pop`: lebar 340 px, permukaan solid, border `--ui-line`, radius 8 px, tinggi maksimal `min(78dvh, 560px)`, shadow 18/40 px, animasi `ui-fade-in-up` 0.16s. Isinya input umur (5 sampai 100), daftar genre dengan switch, dan tombol penuh "Terapkan perubahan".
+- Sheet reader ponsel: radius atas 8 px, tinggi maksimal `min(86dvh, 640px)`, permukaan solid, header sticky, padding bawah safe area, transisi transform 0.2s ease-out. Overlay `rgba(0,0,0,0.58)` dengan fade 0.18s.
+- Dialog bantuan reader: lebar maksimal 28rem, tinggi maksimal `min(86dvh, 38rem)`, radius 8 px, permukaan solid, overlay `rgba(0,0,0,0.62)`. Tombol `kbd` memakai border bawah 2 px, radius 0.35rem, tinggi minimal 1.6rem.
+
+### Fokus
+
+- Default global `:where(a, button, input, select, textarea, [tabindex]):focus-visible` memakai outline 2 px `--ui-accent` dengan offset 2 px.
+- Pengecualian yang disengaja: item rail dan penanda tablet tidak memakai kotak fokus; fokus menyalakan outline berlian plus `drop-shadow(0 0 2px var(--ui-accent))`, sama seperti ikon berkas. Tile memakai offset 3 px. Beberapa kontrol di dalam daftar memakai offset -2 px atau 1 px agar outline tidak terpotong.
+- `touch-action: manipulation` pada tombol, tautan, dan `[role="button"]`. Matikan ketukan highlight bawaan hanya di ponsel.
 
 ## Ikon
 
-Ikon antarmuka memakai set Lucide karena stroke-nya konsisten dan setiap glif punya hubungan langsung dengan tujuan: House untuk beranda, Search untuk cari, LibraryBig untuk pustaka, Bookmark untuk koleksi, Download untuk unduhan, Settings untuk pengaturan, Play/Pause untuk auto-scroll. Ikon navigasi memakai stroke 1.7 saat diam dan 2.3 saat aktif. Tidak ada sparkle, star, magic, atau orb. Lambang sumber Manga, Manhwa, dan Manhua memakai bingkai berlian yang sama dengan penanda state.
+- Ikon antarmuka memakai Lucide karena stroke konsisten dan setiap glif punya hubungan langsung dengan tujuan: House untuk Beranda, Search untuk Cari, LibraryBig untuk Pustaka, Bookmark untuk Koleksi, Download untuk Unduhan, Settings untuk Pengaturan, Play/Pause untuk auto-scroll.
+- Stroke ikon bottom nav: 1.7 saat diam, 2.3 saat aktif. Rail dan tautan tablet: 1.8. Ikon rail dan tautan tablet berukuran 1rem; ikon bottom nav 1.35rem di dalam wadah 2.6rem x 1.5rem; ikon panah CTA hero stroke 3.
+- Tidak ada sparkle, star, magic, atau orb dekoratif. Bintang hanya muncul di artwork bendera China di `RailOriginIcon`/`OriginFlag`.
+- Lambang asal Manga, Manhwa, Manhua di rail memakai bingkai berlian yang sama dengan penanda state.
+
+## Shell dan navigasi
+
+Root `.app` adalah kolom flex setinggi minimal viewport. Halaman non-bare memakai kelas `desktop-shell` dengan `pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0`. Halaman bare (reader, auth, catalog, age gate) melepas padding itu beserta navbar, rail, footer, dan bottom nav.
+
+### Ringkasan breakpoint
+
+| Rentang | Navigasi |
+|---|---|
+| `<768px` | Top bar ponsel: wordmark, tombol tema, tautan Pengaturan. Bottom nav 5 tujuan. Rail belum ada. |
+| `768–1023px` | Top bar tablet: wordmark plus tautan ikon Pustaka, Cari, Koleksi, tema, Pengaturan. Bottom nav dan rail tersembunyi. |
+| `>=1024px` | Rail samping 248 px (80 px saat ciut). Top bar membentang penuh: merek di kiri di atas rail, search di tengah, aksi kanan. Bottom nav hilang. |
+
+### Top bar
+
+- Fixed penuh, `z-50`, latar `--nav-bg` (sama dengan `--ui-bg`), border bawah 1 px `--nav-border`, padding 0.4rem di ponsel dan 0.625rem 1.5rem mulai 768 px. Tinggi total yang dikompensasi shell: 61 px ponsel, 65 px `md+`.
+- Desktop memakai grid `1fr minmax(0, 320px) 1fr`; mulai 1280 px kolom tengah melebar menjadi maksimal 440 px. Brand group selebar rail (248 px minus 1.5rem) saat rail terbuka, sehingga toggle rail sejajar dengan tepi rail. Saat ciut, toggle kembali di samping merek.
+- Ponsel: merek 1.18rem, tombol ikon 2.3rem dengan ikon 1rem. Hanya tema dan Pengaturan di kanan.
+- Tablet: `.nav-actions` menampilkan Pustaka, Cari, Koleksi, tema, dan Pengaturan sebagai `.nav-mark-btn` 2.75rem dengan berlian `RailDiamond` di belakang ikon 1rem. Pencarian memakai rute `/cari`; pengaturan memakai rute beranda dengan `?mobile_view=settings`. Search field desktop, popover pengaturan, dan akun disembunyikan.
+- Desktop: aksi kanan berisi tautan akun/avatar berlian, toggle tema, dan tombol pengaturan yang membuka popover "Umur & filter". Tautan Koleksi di bar disembunyikan karena sudah ada di rail.
+- `data-tauri-drag-region` dipasang di navbar dan kontainer dalam untuk jendela native.
+
+### Bottom nav ponsel
+
+- Fixed bawah, `z-999`, latar `--ui-bg`, border atas 1 px campuran garis, padding 0.3rem 0.35rem plus safe area. Di bawah 768 px saja.
+- Tujuan: Beranda (`/`), Cari (`/cari`), Pustaka (`/pustaka`), Koleksi (`/?mobile_view=bookmark`), Unduhan (`/unduhan`, hanya jika `supportsOfflineDownloads()`); web publik menyembunyikan Unduhan.
+- Ikon 1.35rem di atas label uppercase 0.58rem 600 tracking 0.08em. Item aktif memakai warna aksen, ikon naik 1 px, stroke lebih tebal, tanpa latar pil. Tidak ada item yang disembunyikan secara total saat rute tidak dikenal.
+- Umpan balik tekan memakai `pointerdown` dengan timer rilis 180 ms, karena `:active` di WebView Android sering terlambat. Ini disengaja.
+
+### Rail samping desktop
+
+- Fixed mulai `top: 65px`, lebar 248 px (80 px ciut), latar solid `--ui-surface`, border kanan `--ui-line-soft`, padding 1.15rem 0.75rem 1.25rem (ciut 0.5rem). State disimpan di `toonamora_rail_collapsed_v2`; `.desktop-shell` mendapat padding kiri 248 px atau 80 px.
+- Grup "Menu": Beranda, Cari, Koleksi, Unduhan (bila didukung), Pengaturan. Grup "Jelajahi": Pustaka, Manga, Manhwa, Manhua dengan lambang asal.
+- Label grup uppercase 0.68rem 800 tracking 0.1em, margin kiri 0.55rem. Panah/tautan min-height 2.5rem, gap 0.9rem, teks 0.88rem 600, ikon 1rem stroke 1.8. Antar grup dipisah border `--ui-line-soft` dan jarak 1.1rem.
+- Penanda aktif adalah berlian SVG di belakang ikon: outline tipis `color-mix(text 18%)` saat diam, isi `--ui-accent-soft` saat hover, isi aksen penuh saat aktif. Di rail terbuka, berlian membesar menjadi 2.65rem setinggi baris dan latar `--ui-accent-soft` dimulai dari pusat ikon (`left: 1.5625rem`) sehingga membentuk takik di tepi kiri baris. Teks aktif memakai `--ui-text`, ikon aktif `#fff` (khusus rail terbuka; di Paper pun tetap putih di atas wajah aksen).
+- Saat ciut: label, foot, dan panah grup hilang; baris menjadi ikon terpusat; tooltip kustom `data-label` muncul saat hover/focus. Lebar rail tidak bertransisi; yang bertransisi hanya warna hover dan ukuran berlian 0.15s.
+- Focus rail menyorot outline berlian dan tidak menampilkan kotak fokus.
+- Foot rail: label "Katalog", teks "Komiku, Wurmz, CGBUM".
+
+### Footer
+
+- Border atas `--ui-line`, wordmark gambar besar dengan padding atas 3rem (1.75rem di ponsel), baris tautan dan deskripsi kecil 0.8125rem.
+- Baris tautan disembunyikan di bawah 768 px. Tautan eksternal mencakup Android, Windows, macOS, Linux, Cara pasang, FAQ, Sumber, GitHub, Rilis, dan Lisensi.
+
+## Pager tab mobile
+
+Satu pager bersama menangani rute tab ponsel (`<768px`): Beranda, Cari, Pustaka, Koleksi, dan Unduhan bila didukung. `/bookmark` bukan rute pager.
+
+### Susunan dan siklus hidup
+
+- Tab dengan route `/` + `mobile_view=settings` tidak memakai pager; pengaturan dirender di shell beranda biasa.
+- Hanya pane aktif yang dipasang saat awal. Tetangga kiri/kanan dipasang 450 ms setelah tab aktif stabil. Tidak ada prewarm semua tab.
+- Setiap pane punya konteks location sendiri yang stabil. Pane nonaktif tidak ikut me-render ulang saat tab lain aktif.
+- Membuka detail `/manga/:slug` mempertahankan pane tab yang sudah terpasang tetapi menyembunyikannya (`aria-hidden`, `inert`, `hidden` pada viewport), sehingga data, kartu, dan scroll tidak dibangun ulang saat kembali. Pengaturan, reader, dan auth melepas pane dan mengosongkan memori scroll.
+- Tinggi viewport pager mengikuti tinggi pane aktif lewat `ResizeObserver` dan dibulatkan ke atas. `.tab-pane` memakai `contain: layout style`, posisi absolut, dan `visibility: hidden` sampai aktif atau menjadi peek.
+- Posisi scroll tiap tab diingat via listener scroll pasif. Saat kembali atau pindah tab, posisi dipulihkan dengan `window.scrollTo({ behavior: 'instant' })` lalu diulang sekali di `requestAnimationFrame` bila tinggi pane belum final.
+- `ScrollToTop` global melewati rute pager tab mobile (kecuali `/bookmark`) supaya tidak melawan pemulihan scroll pager.
+
+### Gestur swipe
+
+- Mengetuk bottom nav berpindah tab tanpa animasi geser. Hanya swipe nyata yang memakai transisi.
+- Ambang dan timing: `MIN_SWIPE_PX=48`, `EDGE_GUARD_PX=18` (sentuhan 18 px dari tepi kiri/kanan diabaikan), ambang commit `min(86, max(48, lebar * 16%))`, fast flick bila durasi <260 ms, jarak >28 px, dan kecepatan >0.35 px/ms. Arah horizontal harus dominan.
+- Swipe dimulai setelah gerak horizontal 8 px; gerak vertikal 24 px dengan rasio 1.2 membatalkan calon drag, dan 32 px dengan rasio 1.5 saat drag membatalkan dengan snap-back.
+- Swipe diblokir di input, textarea, select, contenteditable, navigasi, app nav, dialog modal, `data-swipe-ignore`, dan scroller horizontal nyata (`overflow-x: auto/scroll` dengan isi lebih lebar).
+- Saat menyeret, tetangga ditandai `is-peek` dan track mengikuti `translate3d`. Tarikan melewati lebar layar mendapat perlawanan karet 0.15.
+- Commit memakai slide 210 ms dengan easing `cubic-bezier(0.22, 0.72, 0.2, 1)`, lalu navigasi setelah 10 ms tambahan. Snap-back 160 ms dengan easing sama. Klik ditahan selama 400 ms setelah swipe agar tidak membuka kartu yang tidak sengaja.
+- Track hanya memakai `will-change: transform` selama drag.
+
+## Home
+
+### Hero
+
+- Pemilih hero: pilihan harian berbasis tanggal yang di-cache di `komiku_daily_hero`, lalu daftar rekomendasi, lalu item terbaru sebagai cadangan dingin. Maksimal 4 slide. Kicker pilihan harian: "Pilihan hari ini".
+- **Ponsel (`<=767px`, `HomeMobileHero`)**: `.mobile-hero` min-height 340 px (300 px di 639 px ke bawah), radius 24 px, latar `#131316`, object-position `center 14%`, scrim dua lapis gelap. Judul `clamp(1.7rem, 6.4vw, 2.7rem)`, tracking `-0.04em`. Meta tipe dan chapter 0.76rem (0.72rem di 639 px ke bawah). Deskripsi disembunyikan. Kicker menjadi uppercase `#ffd0c0` 0.62rem tracking 0.14em di 639 px ke bawah. Aksi dua kolom di 639 px ke bawah: "Baca sekarang" (primary) dan "Simpan"/"Tersimpan" (kaca gelap tipis, border putih 48%), masing-masing min-height 2.6rem.
+- **Desktop/tablet (`>=768px`)**: `.home-hero` min-height 400 px, 430 px mulai 768 px, 460 px mulai 900 px dengan margin samping 2rem. Latar `#101013`, object-position `center 30%`, scrim gelap dua lapis. Judul mengikuti skala tabel tipografi. Deskripsi 2 baris clamp, min-height 3.1em. Chip genre putih dengan teks `#d9362a`. CTA "Lihat lebih lanjut" berwarna aksen, radius 2 px, uppercase tracking 0.07em, min-height 3.2rem (3.4rem mulai 768 px), ikon chevron di kotak terpisah.
+- Navigasi korsel: di bawah 900 px panah berbentuk kotak 2.4rem di kanan atas dengan blur 4 px; mulai 900 px panah menjadi kotak 4.125rem diputar 45° yang menonjol di tepi kiri/kanan hero, inti berwarna aksen gelap, hover putih. Dots tersembunyi di bawah 900 px. Salinan hero memakai animasi `hero-copy-in` 0.35s (`translateY(8px)`), aktif hanya saat slide berganti. Hover zoom cover 1.025 selama 0.35s (ponsel) atau 1.02 selama 0.5s (desktop).
+- Skeleton hero memakai tinggi yang sama dan tiga batang shimmer.
+
+### Struktur section
+
+- Section beranda memakai permukaan datar tanpa border atas dan tanpa kotak. Heading section 1.32rem (1.5rem mulai 640 px), mobile 1.15rem. Kicker section disembunyikan di beranda.Tautan section 0.74rem 700 muted, hover aksen.
+- Urutan render mencakup browser genre (desktop), rekomendasi, feed Update Terbaru, peringkat, index genre, Baru Ditambahkan, dan rak genre. Di ponsel feed Update Terbaru tampil paling atas, diikuti section lain dengan heading rapat; padding mobile 0.85rem atas, 0.875rem samping, dan gap section 1.2rem di 639 px ke bawah. Nilai dasar `HomeLayout.css` 1.85rem, lalu 2.4rem mulai 640 px; `HomeMobile.css` yang diimpor setelahnya menimpa gap menjadi 1.2rem di ponsel.
+- Feed Update Terbaru (`#update-terbaru`): rak horizontal dengan scroll-snap `x mandatory` di bawah 1024 px, judul dan link "Semua". Mulai 1024 px menjadi grid poster di kolom kiri.
+- Peringkat (`#ranking-section`): data maksimal 10 item di ponsel, 8 di desktop. Di ponsel berupa rak poster horizontal dengan badge nomor di pojok cover (nomor teratas berwarna aksen), cover 3:4 radius 12 px, lebar `clamp(86px, 23vw, 116px)` di bawah 640 px. Mulai 1024 px menjadi grid 2 kolom di kolom kanan dengan garis kiri `--ui-line`, 3 kolom mulai 1280 px (3 x 3 untuk 8 item). Tiap card memuat cover, nomor, judul 2 baris, chapter, dan di desktop metadata genre, tipe, views, dan meter 2 px.
+- Genre index (`#genre-index`): maksimal 12 genre ditampilkan di beranda, sisanya lewat dialog "Genre lainnya" (`role="dialog"`, grid 2 kolom di ponsel, 3 mulai 640 px). Di bawah 1024 px tiap genre adalah kartu gambar `min-height: 4.35rem` dengan artwork object-position `center 22%`, overlay mask kiri-ke-kanan, judul putih uppercase 2 baris, dan outline aksen 2 px saat aktif/pressed. Grid 2 kolom di ponsel, 4 kolom mulai 768 px. Mulai 1024 px menjadi daftar bernomor satu kolom di kolom kanan dengan border kiri 1.6rem, baris min-height 2.6rem (3.1rem mulai 1280 px) dan border bawah lembut.
+- Baru Ditambahkan: tab Semua/Manga/Manhwa/Manhua, maksimal 12 item di ponsel dan 8 item di desktop. Di bawah 480 px grid 3 kolom; mulai 1024 px grid 4 kolom di kolom kiri (6 item di 1024 sampai 1279 px).
+- Rekomendasi: rail horizontal; di desktop menjadi blok lebar penuh dan mengikuti aturan rak lain, yaitu grid 6 kolom dengan maksimal 6 tile (5 kolom dan 5 tile di 1024 sampai 1279 px).
+- Rak genre: di ponsel/tablet berupa rail horizontal; mulai 1024 px rak genre diganti satu browser genre bertab di kolom kiri dengan tab underline aksen, maksimal 6 tile per genre, grid 6 kolom (5 kolom dan maksimal 5 tile di 1024 sampai 1279 px). Rak genre individual disembunyikan.
+
+### Grid desktop
+
+Mulai 1024 px `.home-main` selebar 1320 px dan `.home-sections` menjadi grid 12 kolom dengan gap `2.6rem 1.75rem`:
+
+- feed `Update Terbaru`: kolom 1 sampai 9, 4 kolom tile (3 kolom di 1024 sampai 1279 px), maksimal tampil 8 item (6 di laptop).
+- peringkat: kolom 9 sampai 13, border kiri garis, grid 2 kolom (3 kolom mulai 1280 px).
+- `#baru-ditambahkan`: kolom 1 sampai 9, grid 4 kolom, maksimal 8 item (6 di laptop).
+- `#genre-index`: kolom 9 sampai 13, padding kiri 1.6rem dan border kiri garis.
+- rekomendasi: lebar penuh.
+- browser genre: lebar penuh, grid 6 kolom dengan maksimal 6 tile (5 kolom dan maksimal 5 tile di 1024 sampai 1279 px).
+
+Rak lain di desktop menjadi grid 6 kolom dengan maksimal 6 tile (5 kolom dan maksimal 5 di 1024 sampai 1279 px), bukan strip gulir. Rail horizontal hanya tersisa di ponsel/tablet.
+
+### Pencarian dan Koleksi
+
+- Pencarian ponsel memakai `.search-main` maks 1040 px, form editorial besar dengan underline, grid hasil 3 kolom rapat mulai 639 px ke bawah. Mulai 768 px field menjadi field tools dan grid 4 kolom; mulai 1024 px grid 5 kolom dan form halaman disembunyikan karena field navbar tersedia.
+- Koleksi ponsel (`#library-section`) memakai ritme rak beranda: 3 kolom rapat, judul tile 0.74rem, deskripsi disembunyikan, foot 0.62rem. Empty state ringkas tanpa border atas, dengan rekomendasi di bawahnya. Di desktop koleksi memakai baris horizontal untuk kartu pustaka.
+
+## Pustaka
+
+Pustaka adalah halaman indeks, bukan feed kedua.
+
+- `.pustaka-main` maks 1320 px, padding 0 1rem 4.5rem (1.5rem mulai 768 px). Toolbar atas berisi filter tipe Semua/Manga/Manhwa/Manhua dengan border bawah garis dan padding 0.85rem 0 (diringkas di ponsel).
+- Tombol tipe aktif memakai latar `--ui-accent-soft` dan teks aksen tanpa border. Di ponsel keempat tombol melebar sama rata dan toolbar lebih rapat.
+- **Di bawah 900 px**: index genre berupa accordion. Header toggle min-height 2.7rem, chevron berputar 0.16s saat buka. Pencarian genre di dalam panel memakai field radius 4 px dengan ikon dan tombol clear bulat 1.6rem. Daftar genre berupa grid 2 kolom kartu gambar, `min-height: 4.35rem`, latar `#050508`, artwork dengan mask gradien, judul putih uppercase 2 baris, outline aksen 2 px saat dipilih. Tinggi daftar maksimal 55vh dan scroll internal. Saat ada query pencarian, daftar terbuka otomatis.
+- Panel aksi mobile "Reset" dan "Terapkan" fixed di atas bottom nav (`bottom: calc(3.24rem + safe-area)`, `z-998`), dua tombol sejajar min-height 2.45rem radius 4 px.
+- **Mulai 900 px**: layout 2 kolom, index genre 218 px sticky di `top: 5.25rem`, tinggi maksimal `calc(100vh - 6rem)`, scroll internal, tanpa toggle; daftar genre satu kolom baris-baris bernomor kecil warna ochre. Grid hasil di kanan.
+- Grid hasil: 3 kolom (2 kolom di bawah 360 px, 4 mulai 768 px, 3 mulai 900 px, 4 mulai 1200 px, 5 mulai 1500 px). Judul tile dipaksa `min-height: 2.7em` supaya baris sejajar.
+- State: skeleton grid dengan rasio cover 3:4 dan shimmer, empty state terpusat min-height 42vh, error/inline notice dengan tombol "Coba lagi", tombol muat lebih banyak bergaya teks dengan spinner 1s, dan pesan "Semua hasil telah ditampilkan". Hasil punya `scroll-margin-top: 10rem` agar tidak tertutup navbar saat dilompati.
+
+## Detail manga
+
+- `.detail-main` maks 1320 px. Top bar detail: tombol kembali uppercase 0.66rem 800 tracking 0.1em dengan panah bergeser 2 px saat hover, breadcrumb uppercase 0.58rem tracking 0.13em yang dipotong ellipsis, tombol share bulat 2.15rem.
+- Hero detail: satu kolom di ponsel, grid `235px minmax(0, 1fr)` mulai 768 px dengan gap 3rem, menjadi `270px` dengan gap 4rem mulai 1120 px.
+- Cover: rasio 4:5, radius 8 px, border garis. Batas tinggi dasar 54vh, tetapi pada media query ponsel (`<=767px`) aturan berikutnya menimpanya menjadi `max-height: 50vh` dengan lebar penuh. Mulai 768 px menjadi rasio 3:4 tanpa batas tinggi.
+- Aksi utama di bawah cover: tombol primary dan secondary fleksibel sejajar, min-height 2.45rem, font 0.68rem, radius 8 px. Tombol simpan aktif memakai border dan teks aksen.
+- Fakta singkat 3 kolom (label uppercase 0.52rem, nilai Bricolage 0.92rem 700). Baris sumber memakai label sumber dengan border radius 4 px; CGBUM berwarna ochre, Wurmz memakai aksen kuat.
+- Judul `clamp(1.9rem, 4.6vw, 3.25rem)`, tracking `-0.05em`, line-height 0.98. Genre chip uppercase radius 4 px. Sinopsis maks 72ch, 0.86rem line-height 1.7, clamp 3 baris di desktop dan 4 baris di ponsel, dengan tombol "Selengkapnya" bergaya outline.
+- Metadata detail: grid 1 kolom, menjadi 2 kolom mulai 560 px; tiap item border bawah `--ui-line-soft`, key uppercase 0.53rem, value 0.76rem 700.
+- Tab `Preview`, `Chapter`, dan `Mirip` hanya muncul di bawah 768 px, berupa tab underline 2 px aksen. Mulai 768 px tab hilang dan panel chapter lalu section "Mungkin Anda suka" tampil berurutan dalam alur halaman.
+- Toolbar chapter: link lompat chapter, tombol urut min-height 2.1rem radius 8 px uppercase 0.6rem, filter chip radius 8 px, select chapter radius 8 px. Di ponsel tombol urut 1.9rem dan link lompat disembunyikan.
+- Grid chapter: 2 kolom di ponsel, 3 mulai 768 px, 4 mulai 1024 px. Item min-height 2.75rem (2.55rem di ponsel), border bawah lembut, hover border dan teks aksen. Label chapter 0.68rem, tanggal 0.5rem di ponsel.
+- Judul serupa di desktop menjadi grid `repeat(auto-fill, minmax(150px, 1fr))` dengan gap 1.6rem 1rem, bukan rail yang terpotong.
+- Panel error memakai catatan terpusat dengan tombol coba lagi. Preview chapter (tab `Preview` di bawah 768 px) maks 720 px dengan bingkai garis, memuat maksimal 15 halaman lalu menautkan ke chapter penuh.
+
+## Pengaturan
+
+- Satu kolom, `.settings-page` maks 760 px, padding 1.5rem 1rem 7rem. Di dalam shell beranda lapisan desktop, padding disederhanakan dan lebar tetap 760 px. Sengaja tidak dipecah menjadi dua kolom di desktop.
+- Menu utama: kicker "ToonAmora", h1 "Pengaturan" 1.65rem, lalu grup "Akun", "Preferensi", "Aplikasi", "Dukungan". Baris menu min-height 4.15rem, ikon berlian 2.25rem, judul 0.95rem 650, deskripsi 0.76rem, chevron 1rem. Hover mengubah teks dan wajah berlian menjadi aksen.
+- Grup "Akun" membuka `/akun`; baris akun memakai avatar berlian dan status sinkronisasi.
+- Grup "Preferensi": Tampilan, Konten & filter, Notifikasi, dan Penyimpanan (hanya bila unduhan offline didukung). Grup "Aplikasi" menyesuaikan kemampuan build: Pembaruan, Latar belakang, Mirror node, Buka tautan. "Dukungan": Traktir kopi dengan QR.
+- Subhalaman memakai query `?section=...`, judul detail 1.4rem (1.35rem di ponsel) dengan tombol kembali bulat 2.35rem. Posisi scroll menu diingat saat masuk dan keluar subhalaman.
+- Label grup uppercase 0.64rem 800 tracking 0.08em (0.63rem di ponsel). Baris pengaturan min-height 3.5rem, teks 0.95rem, deskripsi 0.76rem. Disclosure min-height 3.4rem dengan chevron berputar 0.18s.
+- Switch, input umur, dan select mengikuti spesifikasi komponen. Tombol aksi kecil pengaturan (bersihkan cache, periksa pembaruan, tautan) memakai radius 6 px, min-height 2.4rem, font 0.78rem 700; aksi destruktif memakai border dan teks `--ui-danger`.
+- Panel "Terapkan perubahan" hanya muncul bila ada perubahan dan valid. Fixed di bawah, di ponsel di atas bottom nav (`bottom: calc(4.5rem + safe-area)`, native shell 4.5rem), mulai 768 px `bottom: 1.5rem`. Tombolnya lebar maksimal 560 px, min-height 3rem, radius 8 px, dengan animasi masuk 0.18s.
+
+## Auth dan akun
+
+### Desktop (`>=901px`)
+
+- Latar showcase foto sampul fixed penuh dengan mask radial (`transparent` di 16%, `rgba(0,0,0,0.5)` di 54%, `#000` di 92%), object-position `50% 42%`, filter gelap `saturate(1.02) brightness(0.56)` (Paper `saturate(0.88) brightness(0.9)`), lalu scrim radial dan gradien vertikal. Dua glow radial aksen di kiri atas dan kanan bawah ditempatkan di `z-1`.
+- Panel auth di `z-2`, tinggi minimal 100dvh, padding vertikal `clamp(3.5rem, 7vh, 5rem)` dan samping 1.5rem. Kolom form maksimal 25.5rem. Brand di atas kartu 2rem.
+- Kartu auth: border 1 px `rgba(255,255,255,0.11)` (Paper `rgba(24,24,27,0.1)`), radius 20 px, latar `rgba(20,20,23,0.76)` (Paper `rgba(255,255,255,0.88)`), `backdrop-filter: blur(24px) saturate(120%)`, shadow besar 28/80 px plus inset highlight 1 px.
+- Form `margin-top: 1.65rem` dengan `gap: 1rem`, field tinggi 3rem, radius 8 px, label mengambang, submit min-height 3rem. Alert error/sukses memakai latar semitransparan dan warna semantik.
+
+### Ponsel (`<=900px`)
+
+- Showcase, glow fixed, dan kartu kaca dihapus. Latar halaman memakai radial `--ui-accent-soft` dari kanan atas.
+- Top bar auth sticky dengan grid `1fr auto 1fr`: tombol kembali kiri, wordmark tengah 1.35rem, padding aman atas (native shell tidak menggandakan inset), border bawah `--ui-line-soft`.
+- Kartu transparan tanpa border, radius, atau bayangan. Konten form memakai lebar penuh maksimal 30rem, padding samping 1.1rem. Judul `clamp(2rem, 8.8vw, 2.55rem)` dengan `text-wrap: balance`.
+- Field tinggi 3.35rem, radius 8 px, latar `--ui-surface-raised`, input 1rem, label mengambang 1rem menjadi 0.7rem, reveal 2.75rem, submit min-height 3.4rem radius 8 px font 0.95rem.
+- Tautan bawah dan teks legal tidak memakai garis pemisah lagi; tautan memakai underline tipis. Di bawah 480 px padding bar dan konten mengecil.
+
+### Akun
+
+- `.account-page` maks 760 px, padding 1.5rem 1rem 7rem; header border bawah dengan judul 1.7 sampai 2.15rem dan lede 0.86rem.
+- Kartu akun memakai radius 18 px, border garis, latar surface. Statistik 3 kolom dengan angka Bricolage 1.5rem dan pemisah vertikal `--ui-line-soft`.
+- Status memakai dot 0.4rem: hijau `#34d399` untuk tersinkron, aksen untuk sinkronisasi (pulse 1.2s), kuning `#fbbf24` untuk offline, bahaya untuk error. Input akun radius 6 px. Tombol keluar berupa teks dengan ikon, hover bahaya.
+- Spinner auth 0.8s linear; pulse status sinkronisasi berhenti di reduced-motion.
+
+## Pencarian, catalog, unduhan, dan halaman status
+
+- **Catalog first-run** (`CatalogGate`): halaman splash logo saja, latar `--ui-bg`, logo lebar `clamp(4.5rem, 11vw, 6rem)` dengan drop-shadow aksen. Error memakai teks `--ui-danger` dan tombol aksen min-height 2.75rem radius 8 px. Spinner tombol 0.95s.
+- **Unduhan**: `.downloads-main` maks 1320 px, padding 1.5rem 1rem 7rem (2rem 1.5rem 5rem mulai 768 px). Header border bawah, sub 0.86rem line-height 1.65. Empty state memakai ikon aksen 1.6rem, judul Bricolage 1.35rem, salinan 0.86rem, dan tombol aksi. Progress unduhan 0.32rem radius pil dengan isian aksen (indeterminate 1.2s). Toast reader untuk umpan balik offline.
+- **404**: kolom maks 760 px, kicker "Jalan buntu", angka "404." raksasa warna aksen, h1 "Halaman tidak ditemukan", salinan 0.9rem, dua tombol: "Kembali ke beranda" dan "Cari komik".
+- **Age gate**: overlay penuh latar `--ui-bg`, ponsel satu kolom, mulai 860 px dua kolom dengan gap 5rem. Display raksasa `clamp(5rem, 20vw, 11rem)` dengan titik aksen, lede 0.9rem, form dengan border atas 2 px teks utama, input angka Bricolage 2.6rem bergaris bawah, tombol nonaktif menjadi outline muted. Kartu unduh aplikasi radius 12 px.
+
+## Reader
+
+Reader adalah shell sendiri: navbar, rail, footer, dan bottom nav tab disembunyikan.
+
+### Halaman dan bingkai
+
+- Halaman mengalir vertikal dalam kolom maksimal 820 px (lebar penuh di ponsel). Latar halaman dan gambar memakai `--t-slate-950` (`#09090b` di Ink, `#e4e4e7` di Paper), sehingga Paper tetap netral terang tanpa membuat tepi gambar menyatu dengan putih murni.
+- Desktop: top bar fixed min-height 3.9rem, konten dalam maksimal 1180 px, padding 0.45rem 1.25rem. Berisi tombol kembali outline (min 2.1rem, uppercase 0.6rem), eyebrow 0.52rem uppercase di atas judul 0.78rem, lalu auto-scroll (play/pause + kecepatan), kontrol kenyamanan native, layar penuh, bagikan, unduh/PDF, dan bantuan `?`.
+- Bottom nav desktop fixed selebar layar dengan isi maks 820 px: tombol chapter sebelumnya/berikutnya dan posisi chapter, min-height 2.35rem, radius 8 px. Shadow atas hanya saat terlihat.
+- Progress bar 2 px di bawah top bar desktop (`width` bertransisi 0.12s linear). Di ponsel progress bar 2 px tetap menempel di tepi atas layar, `z-70`, tidak ikut tersembunyi.
+- Ponsel: top bar dan bottom nav fixed mengambang. Tombol ikon top bar berukuran 2.75rem, meta eyebrow 0.5rem, dan judul 0.7rem. Keduanya bersembunyi saat pengguna menggulir ke bawah atau setelah interaksi, dan muncul kembali saat layar diketuk atau menggulir ke atas; transisi transform 0.2s. Stage mengisi penuh tanpa reserve band atas/bawah.
+- Bar reader dan mobile memakai permukaan solid dan shadow karena benar-benar mengambang di atas halaman. Native shell dan mode immersive (`html.reader-immersive`) menyesuaikan padding safe area agar tidak dobel.
+
+### Gambar, zoom, dan posisi
+
+- Setiap halaman memakai placeholder rasio aspek dari ukuran yang diketahui (`readPageSizes`) agar gambar tidak menggeser halaman saat selesai dimuat. Preload memakai satu `IntersectionObserver` bersama dengan `rootMargin: 1400px 0px 1400px 0px`; gambar dekat atau halaman aktif dimuat lebih awal. Placeholder loader memakai spinner fungsional.
+- Halaman gagal menampilkan latar kotak-kotak 28 px dan tombol retry bulat 3.4rem di tengah, latar `#3f3f46`, ikon putih 1.45rem, shadow 12/28 px, active scale 0.94. Retry menambah parameter `_retry`, bukan me-reload seluruh reader.
+- Zoom memakai CSS `zoom` pada stage saja, langkah 0.25 (`READER_ZOOM_STEP`), sehingga bar fixed tidak ikut membesar. Pinch dua jari didukung; saat zoom > 1, stage memakai `touch-action: pan-x pan-y`, cursor grab/grabbing, dan scroll horizontal dimiliki dokumen (`html.reader-zoomed`). Zoom reset ke 1 dengan tombol atau `0`.
+- Posisi baca disimpan berdasarkan halaman yang terlihat, bukan persentase kasar, dan dipulihkan sebelum frame pertama. Posisi dihapus saat chapter selesai dibaca sampai habis.
+
+### Auto-scroll dan keyboard
+
+- Kecepatan `AUTO_SCROLL_SPEEDS = [30, 45, 60, 90, 120]` px per detik dengan label `0.5x, 0.75x, 1x, 1.5x, 2x`. Default indeks 2 (1x), disimpan di `komiku_autoscroll_speed`.
+- Auto-scroll berhenti sendiri di dasar halaman. Menyentuh, menggulir, atau menekan tombol jeda menghentikan sementara, lalu lanjut otomatis setelah 2500 ms (`AUTO_SCROLL_RESUME_DELAY_MS`). Saat auto-scroll aktif di ponsel, ketukan stage menjeda dan menampilkan kontrol; menu ponsel juga menjeda.
+- Pintasan keyboard (desktop, diabaikan bila modifier ditekan atau dialog terbuka): Spasi memulai/menjeda, panah kiri/kanan atau A/D pindah chapter, `+`/`-` zoom 0.25, `0` reset zoom, `F` layar penuh, `?` atau Shift+`/` membuka bantuan, `Esc` menutup bantuan atau keluar layar penuh.
+- Dialog bantuan: judul "Pintasan reader", daftar `kbd` untuk Spasi, panah/A-D, +/-, 0, F, ?, Esc, dan catatan perilaku auto-scroll, pinch, serta ketuk layar. Overlay `rgba(0,0,0,0.62)`, dialog lebar maksimal 28rem.
+- Lembar menu ponsel: header sticky dengan judul chapter dan sub info, berisi posisi chapter, auto-scroll (Mulai/Jeda, kecepatan), kontrol kenyamanan native (layar tetap menyala, kunci orientasi), dan filter promo. Radius atas 8 px, tinggi maksimal `min(86dvh, 640px)`, latar solid, safe area.
+
+### Gate chapter
+
+- Panel gate fixed di dasar layar, radius atas 1.1rem, border atas garis, latar `--ui-bg`, shadow 0 -18px 44px, transform `translate3d(0, 100%, 0)` saat tertutup dan terbuka penuh saat tarikan dimulai (supaya meter terlihat sejak 0%).
+- Konstanta: `GATE_PULL_MAX = 180`, threshold 120 px, hold 220 ms. Tarikan di bawah threshold kembali ke nol. Meter lebar `min(18rem, 100%)` tinggi 0.4rem radius pil dengan isian aksen.
+- Di dalam isian meter ada pita kilau shimmer yang makin cepat dan makin terang saat tarikan bertambah: durasi `2.2 - (persen/100 * 1.5)` detik (minimum 0.7s), opacity `0.45 + (persen/100 * 0.35)` (maksimum 0.8). Kilau dan transisi meter dinonaktifkan di reduced-motion.
+- Selesai chapter menampilkan blok `.reader-end` dengan border atas, judul Bricolage, salinan 0.74rem, dan aksi chapter berikutnya/beranda; di ponsel tombol menumpuk penuh.
+
+## Motion
+
+| Gerak | Durasi dan easing |
+|---|---|
+| Hover/focus warna, border, background | 150 ms ease (footer 170 ms) |
+| `ui-fade-in` / `ui-fade-in-up` | 0.16s / 0.18s ease-out, fade-up menggeser 5 px |
+| Popover `nav-pop` | `ui-fade-in-up` 0.16s |
+| Salinan hero | `hero-copy-in` 0.35s, `translateY(8px)` |
+| Zoom cover hero | 0.35s (ponsel 1.025) / 0.5s (desktop 1.02) |
+| Cover tile | opacity 0.16s, transform 0.25s |
+| Chevron disclosure / index | 0.18s / 0.16s |
+| Swipe pager | slide 210 ms, snap 160 ms, `cubic-bezier(0.22, 0.72, 0.2, 1)` |
+| Bar reader, sheet, overlay | transform 0.2s (overlay fade 0.18s), ease-out |
+| Progress bar reader | width 0.12s linear |
+| Gate | transform 0.16s ease-out, meter 0.14s linear, kilau 2.2s turun sampai 0.7s |
+| Skeleton shimmer | 1.6s linear infinite |
+| Spinner | 1s linear (auth 0.8s, catalog 0.95s) |
+| Progress unduhan indeterminate | 1.2s ease-in-out |
+| Status sinkronisasi | pulse 1.2s ease-in-out |
+
+Tidak ada parallax atau bounce. `prefers-reduced-motion: reduce` menetapkan durasi animasi dan transisi global ke 0.01 ms dengan iterasi 1, mematikan smooth scroll, dan menambahkan aturan khusus untuk hero (animasi salinan dan zoom hover mati), rail (transisi mati), reader (bar, sheet, overlay, gate, meter, kilau mati), auth (spinner dan pulse mati), toast reader, skeleton tombol catalog, progress unduhan, dan transisi lain yang didefinisikan per komponen.
 
 ## Copy
 
@@ -87,20 +464,45 @@ Ikon antarmuka memakai set Lucide karena stroke-nya konsisten dan setiap glif pu
 - Tidak ada angka, statistik, atau testimoni karangan.
 - Sumber yang disebut hanya yang benar-benar dipakai: Komiku, Wurmz, CGBUM.
 - Tidak ada em dash di teks UI.
-- Tombol menyebut aksinya: "Jelajahi pustaka", "Simpan chapter", "Coba lagi", "Baca sekarang", "Mulai", "Jeda".
-- Label navigasi memakai kata benda singkat. Status memakai kalimat yang menjelaskan apa yang terjadi dan langkah berikutnya.
+- Tombol menyebut aksinya: "Baca sekarang", "Simpan", "Tersimpan", "Lihat lebih lanjut", "Jelajahi pustaka", "Simpan chapter", "Coba lagi", "Mulai", "Jeda", "Terapkan perubahan".
+- Label navigasi memakai kata benda singkat: Beranda, Cari, Pustaka, Koleksi, Unduhan, Pengaturan, Manga, Manhwa, Manhua. Heading bisa lebih editorial: "Update Terbaru", "Peringkat ToonAmora", "Baru Ditambahkan", "Jelajahi genre", "Pilihan hari ini".
+- Status memakai kalimat yang menjelaskan apa yang terjadi dan langkah berikutnya, misalnya "Dijeda sebentar, scroll akan lanjut sendiri." atau "Semua hasil telah ditampilkan.".
 
 ## State
 
-Setiap layar data punya empat state: loading, kosong, error, dan terisi. Loading memakai skeleton shimmer atau spinner fungsional, bukan animasi dekoratif. Empty state menyebut sebab dan langkah berikutnya. Error state menyebut apa yang gagal dan menyediakan tombol coba lagi. Gambar reader memakai rasio aspek yang diketahui sebelumnya supaya memuat gambar tidak menggeser halaman, dan halaman yang gagal punya state coba lagi sendiri.
+Setiap layar data punya empat state: loading, kosong, error, dan terisi.
+
+- Loading memakai skeleton shimmer (`--ui-skeleton` ke `--ui-skeleton-strong`, 1.6s) untuk halaman, rak, dan grid; spinner fungsional untuk aksi yang sedang berjalan. Skeleton halaman mempertahankan tinggi hero 340 px sebagai dasar, 300 px di bawah 640 px, dan 400 px mulai 1024 px; grid 3 kolom di ponsel dan 6 mulai 768 px.
+- Empty state menyebut sebab dan langkah berikutnya, dengan CTA konkret. Di ponsel `.search-empty` dan `.bookmark-empty` terpusat dan ringkas; di koleksi mobile tanpa garis pemisah.
+- Error state menyebut apa yang gagal dan menyediakan tombol coba lagi. Di reader, gambar yang gagal mempertahankan rasio halamannya dengan tombol retry sendiri; di detail, panel error berada di dalam alur panel chapter; di Pustaka, error inline dan tombol retry; di catalog, pesan error dan tombol retry.
+- Reader memakai placeholder rasio aspek untuk mencegah layout shift dan memulihkan posisi berbasis halaman terlihat. Halaman yang belum dekat viewport belum diunduh.
+- Overlay dialog dan sheet memakai `aria-modal`, peran dialog, dan tombol tutup dengan label; pane pager nonaktif memakai `aria-hidden` dan `inert`.
+
+## Aksesibilitas dan interaksi
+
+- Fokus keyboard memakai outline aksen 2 px; rail dan penanda tablet memakai sorotan berlian sebagai pengganti kotak.
+- Semua tombol ikon punya `aria-label` dan `title`; tautan nav memakai `aria-current="page"` saat aktif. Tab memakai `role="tab"`/`aria-selected`, chip dan switch memakai `aria-pressed`/`aria-checked`.
+- Target sentuh utama 2.3 sampai 2.75rem (bottom nav, ikon top bar, field auth, tombol pengaturan, sheet). Beberapa kontrol sekunder di dalam baris lebih kecil tetapi tetap dalam area baris yang dapat disentuh.
+- `touch-action: manipulation` mengurangi delay ketukan; bottom nav memberi umpan balik `pointerdown`; form auth dan search memakai `font-size: 1rem` di ponsel untuk input utama agar nyaman di layar sentuh.
+- Scroll horizontal di rail/tab memakai `scroll-snap-type: x mandatory` dan gutter padding yang sama dengan halaman. Tab pager memakai `inert` pada pane nonaktif dan tidak mengganggu scroller horizontal.
+- Reader dapat dipakai tanpa mouse: pintasan keyboard, tombol auto-scroll, tombol zoom, dan dialog bantuan `kbd`.
+- Gambar dekoratif memakai `alt=""` dan `aria-hidden`, kecuali bendera asal tanpa mode dekoratif yang memberi label "Manga dari Jepang" dan sejenisnya.
 
 ## Keputusan yang mudah disalahpahami
 
-- Penanda aktif rail adalah berlian dan takik aksen di tepi baris, bukan bar 3 px. Bentuk itu penanda lokasi nyata dan tetap terlihat saat rail ciut.
+- Penanda aktif rail adalah berlian dan takik aksen di tepi baris, bukan bar 3 px. Bentuk itu penanda lokasi nyata dan tetap terlihat saat rail ciut. Avatar dan ikon pengaturan memakai berlian yang sama, bukan lingkaran.
 - Rail memakai permukaan solid, bukan blur. Transisi lebar rail dihapus total; yang bertransisi hanya warna hover dan ukuran berlian.
-- Umpan balik tekan bottom nav sengaja memakai `pointerdown`, bukan hanya `:active`, supaya terasa instan di WebView Android.
-- Tab mobile yang diketuk tidak dianimasikan geser. Hanya swipe nyata yang memakai transisi; ini membuat perpindahan lewat tombol terasa langsung.
-- Pane tab dipertahankan saat masuk detail agar data, posisi baca kartu, dan scroll tidak dibangun ulang. Pane dilepas di reader/pengaturan/auth, dan global `ScrollToTop` tidak mereset rute tab mobile karena pager yang mengelola scroll-nya.
-- Gradien, bayangan, dan blur bukan larangan mutlak tanpa konteks. Semuanya hanya boleh muncul untuk fungsi yang jelas: keterbacaan di atas gambar, lapisan mengambang, atau suasana halaman auth.
+- Umpan balik tekan bottom nav sengaja memakai `pointerdown`, bukan hanya `:active`, supaya terasa instan di WebView Android. Bottom nav juga tidak memakai pil latar untuk item aktif.
+- Tab mobile yang diketuk tidak dianimasikan geser. Hanya swipe nyata yang memakai transisi; perpindahan lewat tombol terasa langsung.
+- Pane tab dipertahankan saat masuk detail agar data, posisi baca kartu, dan scroll tidak dibangun ulang. Pane dilepas di reader/pengaturan/auth, dan `ScrollToTop` global tidak mereset rute tab mobile karena pager yang mengelola scroll-nya.
+- Pager hanya memasang pane aktif dan tetangga setelah jeda 450 ms. Jangan menambah prewarm semua tab.
+- Gradien, bayangan, dan blur bukan larangan mutlak. Semuanya hanya muncul untuk fungsi jelas: keterbacaan di atas gambar, lapisan mengambang, pola status halaman gagal, atau suasana halaman auth. Kartu auth memakai blur 24 px dengan saturasi 120%; tombol panah hero memakai blur 4 px hanya di bawah 900 px.
 - Scrollbar tersembunyi di seluruh aplikasi adalah keputusan desain. Jangan menambahkannya kembali hanya karena area tampak "tidak bisa di-scroll".
+- Tidak ada aturan "semua teks sentuh minimal 16 px". Body base 16 px, tetapi teks UI, tile, meta, dan label memakai rem kecil (0.58 sampai 0.95rem) dengan kontras yang dijaga. Input utama auth dan search tetap 1rem di ponsel.
+- Top bar ponsel tetap menampilkan wordmark lengkap, bukan hanya tombol tema dan Pengaturan. Wordmark mengecil ke 1.18rem di app bar dan tombol ikon menjadi 2.3rem.
+- Cover detail di ponsel memakai rasio 4:5 dengan batas tinggi efektif 50vh karena media query ponsel menimpa aturan dasar 54vh. Di 768 px ke atas cover menjadi 3:4 tanpa batas tinggi.
+- Peringkat desktop dirender maksimal 8 item (10 di ponsel). Di 1024 px ke atas tampil grid 2 kolom; mulai 1280 px menjadi 3 kolom. Karena hanya 8 item, grid 3 kolom tidak pernah terisi penuh 3 x 3.
+- Reader memakai `--t-slate-950` untuk latar halaman, sehingga di Paper edisi terang latarnya `#e4e4e7`, bukan putih murni. Top bar desktop dan bottom nav tetap solid dengan shadow karena mengambang di atas halaman.
 - Reader memulihkan posisi berdasarkan halaman yang sedang terlihat sebelum frame pertama, bukan persentase kasar, dan menghapus posisi tersimpan saat chapter sudah dibaca sampai habis.
+- Pengaturan sengaja satu kolom di semua lebar layar. Jangan memecahnya menjadi dua kolom di desktop.
+- Gate chapter terbuka penuh sejak tarikan dimulai dan meter selalu terlihat dari 0%; yang berubah hanyalah tinggi isian, kecepatan, dan kecerahan kilaunya.
