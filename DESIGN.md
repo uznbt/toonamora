@@ -348,11 +348,11 @@ Pustaka adalah halaman indeks, bukan feed kedua.
 
 ## Detail manga
 
-- `.detail-main` maks 1320 px. Top bar detail: tombol kembali uppercase 0.66rem 800 tracking 0.1em dengan panah bergeser 2 px saat hover, breadcrumb uppercase 0.58rem tracking 0.13em yang dipotong ellipsis, tombol share bulat 2.15rem.
+- `.detail-main` maks 1320 px. Top bar detail: tombol kembali ikon bulat 2.25rem tanpa label teks dengan panah bergeser 2 px saat hover, breadcrumb uppercase 0.58rem tracking 0.13em yang dipotong ellipsis, tombol share bulat 2.15rem. Di ponsel top bar diletakkan rapat di bawah navbar dengan padding atas 0.15rem.
 - Hero detail: satu kolom di ponsel, grid `235px minmax(0, 1fr)` mulai 768 px dengan gap 3rem, menjadi `270px` dengan gap 4rem mulai 1120 px.
 - Cover: rasio 4:5, radius 8 px, border garis. Batas tinggi dasar 54vh, tetapi pada media query ponsel (`<=767px`) aturan berikutnya menimpanya menjadi `max-height: 50vh` dengan lebar penuh. Mulai 768 px menjadi rasio 3:4 tanpa batas tinggi.
-- Aksi utama di bawah cover: tombol primary dan secondary fleksibel sejajar, min-height 2.45rem, font 0.68rem, radius 8 px. Tombol simpan aktif memakai border dan teks aksen.
-- Fakta singkat 3 kolom (label uppercase 0.52rem, nilai Bricolage 0.92rem 700). Baris sumber memakai label sumber dengan border radius 4 px; CGBUM berwarna ochre, Wurmz memakai aksen kuat.
+- Aksi utama di bawah cover: tombol primary dan secondary sejajar dengan lebar sama (`flex: 1 1 0`), min-height 2.45rem, font 0.68rem, radius 8 px, label panjang dipotong ellipsis. Lebar tidak berubah saat tombol simpan berubah menjadi tersimpan; status aktif memakai border dan teks aksen.
+- Baris sumber memakai label sumber dengan border radius 4 px; CGBUM berwarna ochre, Wurmz memakai aksen kuat.
 - Judul `clamp(1.9rem, 4.6vw, 3.25rem)`, tracking `-0.05em`, line-height 0.98. Genre chip uppercase radius 4 px. Sinopsis maks 72ch, 0.86rem line-height 1.7, clamp 3 baris di desktop dan 4 baris di ponsel, dengan tombol "Selengkapnya" bergaya outline.
 - Metadata detail: grid 1 kolom, menjadi 2 kolom mulai 560 px; tiap item border bawah `--ui-line-soft`, key uppercase 0.53rem, value 0.76rem 700.
 - Tab `Preview`, `Chapter`, dan `Mirip` hanya muncul di bawah 768 px, berupa tab underline 2 px aksen. Mulai 768 px tab hilang dan panel chapter lalu section "Mungkin Anda suka" tampil berurutan dalam alur halaman.

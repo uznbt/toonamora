@@ -497,7 +497,7 @@ export default function MangaDetail() {
     return (
       <main className="detail-main animate-fade-in">
         <div className="detail-topbar">
-          <div className="skeleton-shimmer h-9 w-24" />
+          <div className="skeleton-shimmer h-9 w-9" />
           <div className="skeleton-shimmer hidden h-3 w-32 sm:block" />
         </div>
         <div className="detail-hero">
@@ -697,9 +697,8 @@ export default function MangaDetail() {
   return (
     <main className="detail-main animate-fade-in">
       <div className="detail-topbar">
-        <button type="button" onClick={goBack} className="detail-back" aria-label="Kembali">
+        <button type="button" onClick={goBack} className="detail-back" aria-label="Kembali" title="Kembali">
           <ArrowLeft aria-hidden="true" />
-          <span>Kembali</span>
         </button>
         <div className="detail-topbar-end">
           <p className="detail-breadcrumb">
@@ -736,12 +735,12 @@ export default function MangaDetail() {
                 className="btn-primary"
               >
                 <ExternalLink aria-hidden="true" />
-                Baca di {sourceName}
+                <span className="detail-action-label">Baca di {sourceName}</span>
               </a>
             ) : primaryChapter ? (
               <ChapterLink manga={manga} slug={slug} chapter={primaryChapter} className="btn-primary">
                 <BookOpen aria-hidden="true" />
-                {primaryLabel}
+                <span className="detail-action-label">{primaryLabel}</span>
               </ChapterLink>
             ) : null}
 
@@ -752,24 +751,9 @@ export default function MangaDetail() {
               className={`btn-secondary ${isBookmarked ? 'is-active' : ''}`}
             >
               <Bookmark className={isBookmarked ? 'fill-current' : ''} aria-hidden="true" />
-              {isBookmarked ? 'Tersimpan' : 'Simpan'}
+              <span className="detail-action-label">{isBookmarked ? 'Tersimpan' : 'Simpan'}</span>
             </button>
           </div>
-
-          <dl className="detail-facts">
-            <div>
-              <dt>Chapter</dt>
-              <dd>{chapters.length}</dd>
-            </div>
-            <div>
-              <dt>Genre</dt>
-              <dd>{manga.genres?.length || 0}</dd>
-            </div>
-            <div>
-              <dt>Sumber</dt>
-              <dd>{sourceName}</dd>
-            </div>
-          </dl>
         </aside>
 
         <div className="detail-content">
