@@ -3046,6 +3046,27 @@ html.native-shell .mobile-nav {
   color: var(--ui-text);
 }
 
+/* Expanded-rail hover mirrors the active row so both share the same squared,
+   fading shape instead of swapping in a rounded box on hover. */
+html:not(.rail-collapsed) .rail-link:hover:not(.is-active) {
+  background: transparent;
+  border-radius: 0;
+}
+
+html:not(.rail-collapsed) .rail-link:hover:not(.is-active)::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 1.5625rem;
+  z-index: -1;
+  border-radius: 0;
+  background: linear-gradient(90deg, var(--ui-surface-raised) 0%, transparent 100%);
+}
+
+html:not(.rail-collapsed) .rail-link:hover:not(.is-active) .rail-icon > .rail-diamond {
+  width: 2.65rem;
+  height: 2.65rem;
+}
+
 .rail-link:hover .rail-icon > .rail-diamond path {
   fill: var(--ui-accent-soft);
 }
