@@ -3054,7 +3054,7 @@ html:not(.rail-collapsed) .rail-link:hover:not(.is-active) {
 }
 
 .rail-link:hover .rail-icon > .rail-diamond path {
-  fill: var(--ui-accent-soft);
+  stroke: color-mix(in srgb, var(--ui-text) 38%, transparent);
 }
 
 .rail-link:focus-visible {
