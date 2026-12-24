@@ -9,7 +9,12 @@ export const DEFAULT_HIDDEN_GENRES = [
   'yuri',
   'hentai',
   'mature',
+  'shounen-ai',
+  'shoujo-ai',
+  'violence',
 ];
+
+export const STRICT_HIDDEN_GENRES = [...DEFAULT_HIDDEN_GENRES, 'seinen'];
 
 // Keep aliases aligned with rust-server/src/util.rs normalize_genre_key so a
 // blocked genre matches the same entries the API filters.

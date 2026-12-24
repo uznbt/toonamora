@@ -31,6 +31,7 @@ import { readNotifyPrefs, writeNotifyPrefs } from '../lib/notifyPrefs';
 import { isPromoFilterEnabled, setPromoFilterEnabled } from '../lib/promoFilter';
 import { notifyTest } from '../lib/systemNotify';
 import { fetchGenres } from '../lib/catalogApi';
+import { DEFAULT_HIDDEN_GENRES, STRICT_HIDDEN_GENRES } from '../lib/genreFilters';
 import {
   tunnelStatus,
   setTunnelEnabled,
@@ -127,13 +128,12 @@ const genreEntry = (slug) => ({
   name: slug.replace(/-/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase()),
 });
 
-const DEFAULT_SENSITIVE_GENRES = ['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'hentai', 'mature'].map(genreEntry);
+const DEFAULT_SENSITIVE_GENRES = DEFAULT_HIDDEN_GENRES.map(genreEntry);
 const DEFAULT_OTHER_GENRES = ['action', 'adventure', 'comedy', 'drama', 'fantasy', 'historical', 'horror', 'isekai', 'josei', 'martial-arts', 'mecha', 'mystery', 'psychological', 'romance', 'school-life', 'sci-fi', 'seinen', 'shoujo', 'shounen', 'slice-of-life', 'sports', 'supernatural', 'thriller', 'tragedy'].map(genreEntry);
 const GENRE_CACHE_KEY = 'toonamora_genre_catalog_v1';
-const SENSITIVE_GENRE_SLUGS = ['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'hentai', 'mature'];
 
 function splitGenres(genres) {
-  const sensitiveSet = new Set(SENSITIVE_GENRE_SLUGS);
+  const sensitiveSet = new Set(DEFAULT_HIDDEN_GENRES);
   const sensitive = [];
   const other = [];
   for (const g of genres) {
@@ -323,7 +323,7 @@ export default function SettingsMobile() {
     loadGenres();
     window.addEventListener('online', reloadGenres);
 
-    const saved = JSON.parse(localStorage.getItem('hidden_genres') || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]');
+    const saved = JSON.parse(localStorage.getItem('hidden_genres') || JSON.stringify(DEFAULT_HIDDEN_GENRES));
     setInactiveGenres(saved);
     setInitialGenres(saved);
     setInitialDark(document.documentElement.classList.contains('light') === false);
@@ -843,8 +843,7 @@ export default function SettingsMobile() {
 
     // Auto-block sensitive content strictly if age is under 18
     if (ageNum < 18) {
-      const strictFilter = ["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","mature","seinen","hentai"];
-      const union = Array.from(new Set([...inactiveGenres, ...strictFilter]));
+      const union = Array.from(new Set([...inactiveGenres, ...STRICT_HIDDEN_GENRES]));
       localStorage.setItem('hidden_genres', JSON.stringify(union));
     } else {
       localStorage.setItem('hidden_genres', JSON.stringify(inactiveGenres));

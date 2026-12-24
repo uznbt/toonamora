@@ -6,6 +6,7 @@ import { AccountProviders } from './lib/AccountProviders.jsx'
 import { parseDeepLinkRoute } from './lib/deepLink.js'
 import { HOME_CACHE_KEY } from './lib/homeCache.js'
 import { fetchGenres, invalidateCatalogCache } from './lib/catalogApi.js'
+import { DEFAULT_HIDDEN_GENRES } from './lib/genreFilters.js'
 import { startCelebrationThemeSync } from './lib/celebrationIcons.js'
 import './index.css'
 import './HomeMobile.css'
@@ -19,7 +20,7 @@ window.fetch = async function (resource, options = {}) {
   
   if (urlString.startsWith('/api/') || urlString.includes('/api/')) {
     const age = localStorage.getItem('komiku_user_age') || '99';
-    const blocked = localStorage.getItem('hidden_genres') || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]';
+    const blocked = localStorage.getItem('hidden_genres') || JSON.stringify(DEFAULT_HIDDEN_GENRES);
     const retention = localStorage.getItem('toonamora_download_retention_days') || '0';
     
     options.headers = {

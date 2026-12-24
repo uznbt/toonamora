@@ -7,9 +7,8 @@ import RailDiamond from './RailDiamond';
 import { useAuth } from '../lib/authContext';
 import { useUnreadNotificationCount } from '../lib/notifications';
 import { fetchGenres } from '../lib/catalogApi';
+import { DEFAULT_HIDDEN_GENRES, STRICT_HIDDEN_GENRES } from '../lib/genreFilters';
 import { isTunnelCommand, tunnelPassphrase, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
-
-const DEFAULT_INACTIVE = ['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'hentai', 'mature'];
 
 function notificationBadgeLabel(count) {
   return count > 99 ? '99+' : String(count);
@@ -71,8 +70,8 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
     if (stored) {
       setInactiveGenres(JSON.parse(stored));
     } else {
-      setInactiveGenres(DEFAULT_INACTIVE);
-      localStorage.setItem('hidden_genres', JSON.stringify(DEFAULT_INACTIVE));
+      setInactiveGenres(DEFAULT_HIDDEN_GENRES);
+      localStorage.setItem('hidden_genres', JSON.stringify(DEFAULT_HIDDEN_GENRES));
     }
 
     const savedAge = parseInt(localStorage.getItem('komiku_user_age') || '18');
@@ -156,8 +155,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
     }
 
     if (ageNum < 18) {
-      const strictFilter = ['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'mature', 'seinen', 'hentai'];
-      const union = Array.from(new Set([...inactiveGenres, ...strictFilter]));
+      const union = Array.from(new Set([...inactiveGenres, ...STRICT_HIDDEN_GENRES]));
       localStorage.setItem('hidden_genres', JSON.stringify(union));
     } else {
       localStorage.setItem('hidden_genres', JSON.stringify(inactiveGenres));

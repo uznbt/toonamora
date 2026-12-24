@@ -16,7 +16,7 @@ import { useReadingQueue } from '../lib/readingQueue';
 import { cleanDescToGenreAndView, parseRankingMeta, sourceLabelFor } from '../lib/format';
 import { buildProfileSignature, readRecommendationCache, writeRecommendationCache } from '../lib/recommendations';
 import { coverFullSize, coverHeroSize } from '../lib/covers';
-import { createCatalogFilter, normalizeGenreKey } from '../lib/genreFilters';
+import { createCatalogFilter, DEFAULT_HIDDEN_GENRES, normalizeGenreKey } from '../lib/genreFilters';
 import { writeHomeCache } from '../lib/homeCache';
 import { fetchGenres, fetchHome } from '../lib/catalogApi';
 import {
@@ -636,7 +636,7 @@ export default function Home() {
   };
 
   const hiddenGenresRaw = localStorage.getItem('hidden_genres')
-    || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]';
+    || JSON.stringify(DEFAULT_HIDDEN_GENRES);
   const localBlockedRaw = localStorage.getItem('local_blocked_slugs') || '[]';
   const userAgeRaw = localStorage.getItem('komiku_user_age') || '99';
   const filterSignature = `${hiddenGenresRaw}|${localBlockedRaw}|${userAgeRaw}`;

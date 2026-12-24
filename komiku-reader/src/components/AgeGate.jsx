@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Download } from 'lucide-react';
 import { isLocalServer, isMobileBrowser } from '../lib/mobileApp';
+import { DEFAULT_HIDDEN_GENRES, STRICT_HIDDEN_GENRES } from '../lib/genreFilters';
 
 export default function AgeGate() {
   const [isOpen, setIsOpen] = useState(false);
@@ -34,17 +35,15 @@ export default function AgeGate() {
     localStorage.setItem('komiku_user_age', ageNum.toString());
 
     if (ageNum < 18) {
-      const strictFilter = ["harem", "ecchi", "adult", "smut", "doujinshi", "gore", "yaoi", "yuri", "mature", "seinen", "hentai"];
       let stored = [];
       try {
         const parsed = JSON.parse(localStorage.getItem('hidden_genres') || '[]');
         if (Array.isArray(parsed)) stored = parsed;
       } catch (e) {}
-      localStorage.setItem('hidden_genres', JSON.stringify([...new Set([...stored, ...strictFilter])]));
+      localStorage.setItem('hidden_genres', JSON.stringify([...new Set([...stored, ...STRICT_HIDDEN_GENRES])]));
     } else {
-      const defaultFilter = ["harem", "ecchi", "adult", "smut", "doujinshi", "gore", "yaoi", "yuri", "hentai", "mature"];
       if (!localStorage.getItem('hidden_genres')) {
-        localStorage.setItem('hidden_genres', JSON.stringify(defaultFilter));
+        localStorage.setItem('hidden_genres', JSON.stringify(DEFAULT_HIDDEN_GENRES));
       }
     }
 
