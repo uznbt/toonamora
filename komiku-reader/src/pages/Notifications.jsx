@@ -166,7 +166,7 @@ export default function Notifications() {
 
   return (
     <main className="notifications-page">
-      <header className="notifications-head">
+      <header className="notifications-topbar">
         <button
           type="button"
           className="notifications-back"
@@ -176,9 +176,6 @@ export default function Notifications() {
         >
           <BackIcon />
         </button>
-      </header>
-
-      <div className="notifications-toolbar">
         <div className="segmented notifications-tabs" role="group" aria-label="Filter notifikasi">
           {NOTIFICATION_TABS.map((tab) => {
             const count = unreadByTab[tab.key] || 0;
@@ -200,7 +197,7 @@ export default function Notifications() {
             );
           })}
         </div>
-      </div>
+      </header>
       {items.length > 0 && (
         <div className="notifications-controls">
           <button

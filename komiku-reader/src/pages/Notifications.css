@@ -5,9 +5,10 @@
   flex: 1;
 }
 
-.notifications-head {
+.notifications-topbar {
   display: flex;
   align-items: center;
+  gap: 0.5rem;
 }
 
 .notifications-back {
@@ -40,15 +41,6 @@
 .notifications-back svg {
   width: 1.25rem;
   height: 1.25rem;
-}
-
-.notifications-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-  margin-top: 0.9rem;
 }
 
 .notifications-tabs {
@@ -406,14 +398,6 @@
     width: 2.75rem;
     height: 2.75rem;
     margin-left: -0.6rem;
-  }
-
-  .notifications-toolbar {
-    align-items: stretch;
-  }
-
-  .notifications-tabs {
-    width: 100%;
   }
 
   .notifications-tabs.segmented button {
