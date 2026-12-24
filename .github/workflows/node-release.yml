@@ -1,8 +1,8 @@
 name: Build Node Data
 
 # Workflow manual khusus komponen node. Jangan menambahkan trigger
-# pull_request/pull_request_target: job ini memakai secret tunnel dan release
-# key. Jalankan hanya dari branch utama oleh maintainer.
+# pull_request/pull_request_target: job ini memakai release key. Jalankan hanya
+# dari branch utama oleh maintainer.
 on:
   workflow_dispatch:
     inputs:
@@ -172,7 +172,7 @@ jobs:
           unzip -Z1 "$APK" | grep -qx "lib/$ABI/libcloudflared.so" \
             || { echo "::error::$APK tidak memuat cloudflared $ABI."; exit 1; }
           if unzip -Z1 "$APK" | grep -qE '^assets/vault/|vault\.json$'; then
-            echo "::error::APK dukungan $APK membawa vault; seharusnya diunduh saat kunci dimasukkan."
+            echo "::error::APK dukungan $APK masih membawa berkas vault lama."
             exit 1
           fi
           CERT_SHA256="8f78bf158ae20165e847ba9b184c869a6b3ce5cd94cf97c0ef47b597672edf99"
@@ -256,27 +256,6 @@ jobs:
           .node-data/cloudflared-linux-amd64 --version
           ls -lh .node-data
 
-      - name: Siapkan vault token
-        env:
-          TOONAMORA_TUNNEL_TOKEN: ${{ secrets.OMNITOON_TUNNEL_TOKEN }}
-          TOONAMORA_TUNNEL_PASSPHRASE: ${{ secrets.OMNITOON_TUNNEL_PASSPHRASE }}
-        run: |
-          set -euo pipefail
-          if [ -z "${TOONAMORA_TUNNEL_TOKEN:-}" ] || [ -z "${TOONAMORA_TUNNEL_PASSPHRASE:-}" ]; then
-            echo "::error::Secret TOONAMORA_TUNNEL_TOKEN dan TOONAMORA_TUNNEL_PASSPHRASE wajib diisi untuk node-data."
-            exit 1
-          fi
-          echo "::add-mask::$TOONAMORA_TUNNEL_TOKEN"
-          echo "::add-mask::$TOONAMORA_TUNNEL_PASSPHRASE"
-          node .github/scripts/embed-tunnel-token.mjs --json .node-data/vault.json
-          test -s .node-data/vault.json
-          grep -q '"kdf": "pbkdf2-sha256"' .node-data/vault.json
-          grep -q '"iterations": 600000' .node-data/vault.json
-          if grep -q -F -- "$TOONAMORA_TUNNEL_PASSPHRASE" .node-data/vault.json; then
-            echo "::error::Kunci tunnel bocor ke vault."
-            exit 1
-          fi
-
       - name: Bangun manifest node
         run: |
           set -euo pipefail
@@ -293,7 +272,6 @@ jobs:
         run: |
           set -euo pipefail
           ASSETS=(
-            .node-data/vault.json
             .node-data/node-manifest.json
             .node-data/cloudflared-linux-amd64
             .node-data/cloudflared-linux-arm64
@@ -308,10 +286,11 @@ jobs:
           cat > .node-data/NOTES.md <<'EOF'
           Data node ToonAmora
 
-          Berisi vault token terenkripsi, cloudflared resmi per platform, dan
-          aplikasi dukungan Android tanpa ikon peluncur. Aplikasi hanya
-          mengunduh isi rilis ini setelah kunci tunnel dimasukkan. Tidak ada
-          token atau kata sandi dalam bentuk teks.
+          Berisi cloudflared resmi per platform dan aplikasi dukungan Android
+          tanpa ikon peluncur. Aplikasi mengunduh isi rilis ini saat fitur
+          mirror dipakai. Tidak ada token, kata sandi, atau berkas rahasia lain
+          di rilis ini; token Cloudflare Tunnel dimasukkan pengguna lewat
+          `kunci <token>` di aplikasi dan disimpan di perangkat.
 
           Periksa node-manifest.json untuk ukuran dan SHA-256 setiap berkas.
           EOF

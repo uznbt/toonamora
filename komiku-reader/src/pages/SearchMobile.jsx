@@ -10,7 +10,7 @@ import { readRecommendationCache } from '../lib/recommendations';
 import { writeHomeCache } from '../lib/homeCache';
 import { fetchHome } from '../lib/catalogApi';
 import { createCatalogFilter } from '../lib/genreFilters';
-import { isTunnelCommand, tunnelPassphrase, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
+import { isTunnelCommand, tunnelToken, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
 
 const formatCount = (value) => {
   const count = Number(value);
@@ -200,12 +200,11 @@ export default function SearchMobile() {
               setSearchInput('');
               setKeyNote(null);
               if (tunnelPlatform() === 'web' || unlocking) return;
-              const passphrase = tunnelPassphrase(value);
-              // A bare `kunci` stays silent; a wrong passphrase gets a short
-              // note from the desktop bridge so the case-sensitive key is clear.
-              if (!passphrase) return;
+              const token = tunnelToken(value);
+              // A bare `kunci` stays silent; an invalid token gets a short note.
+              if (!token) return;
               setUnlocking(true);
-              const result = await unlockTunnel(passphrase);
+              const result = await unlockTunnel(token);
               setUnlocking(false);
               const note = tunnelResultNote(result);
               if (note) setKeyNote(note);

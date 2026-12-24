@@ -1,8 +1,7 @@
 // Desktop node data is not shipped inside the app. After the user types
-// `kunci <passphrase>`, the encrypted vault is fetched from the public
-// `node-data` release, decrypted in memory, and the Cloudflare connector is
-// downloaded on first use. Nothing about the tunnel exists in the package
-// before that point.
+// `kunci <token>`, the Cloudflare Tunnel token stays in memory and the
+// connector is downloaded from the public `node-data` release on first use.
+// Nothing about the tunnel exists in the package or on disk before that point.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -11,9 +10,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-use aes_gcm::aead::{Aead, KeyInit};
-use aes_gcm::{Aes256Gcm, Nonce};
-use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::Manager;
@@ -44,19 +40,8 @@ struct Asset {
 #[derive(Deserialize)]
 struct Manifest {
     version: u32,
-    vault: Asset,
     #[serde(default)]
     platforms: HashMap<String, Asset>,
-}
-
-#[derive(Deserialize)]
-struct Vault {
-    version: u32,
-    kdf: String,
-    iterations: u32,
-    salt: String,
-    nonce: String,
-    chunks: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -186,76 +171,12 @@ async fn fetch_manifest(app: &tauri::AppHandle) -> Result<Manifest, String> {
     }
 }
 
-async fn fetch_vault(app: &tauri::AppHandle, manifest: &Manifest) -> Result<Vec<u8>, String> {
-    let cache = node_dir(app)?.join(&manifest.vault.file);
-    let cached = std::fs::read(&cache)
-        .ok()
-        .filter(|bytes| bytes.len() <= 1_000_000);
-    if let Some(bytes) = cached.as_ref() {
-        if verify_asset(bytes, &manifest.vault).is_ok() {
-            return Ok(bytes.clone());
-        }
-    }
-
-    let url = format!("{NODE_ORIGIN}/{}", manifest.vault.file);
-    match fetch_bytes(&client()?, &url).await {
-        Ok(bytes) => {
-            if bytes.len() > 1_000_000 {
-                return Err("ukuran vault tidak wajar".to_string());
-            }
-            verify_asset(&bytes, &manifest.vault)?;
-            if let Some(dir) = cache.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-            if let Err(err) = std::fs::write(&cache, &bytes) {
-                eprintln!("[TOONAMORA] gagal menyimpan vault: {err}");
-            }
-            Ok(bytes)
-        }
-        Err(err) => cached
-            .filter(|bytes| verify_asset(bytes, &manifest.vault).is_ok())
-            .ok_or_else(|| format!("{err}; vault belum pernah diunduh")),
-    }
-}
-
-fn decrypt(vault_bytes: &[u8], passphrase: &str) -> Result<Vec<u8>, String> {
-    let vault: Vault =
-        serde_json::from_slice(vault_bytes).map_err(|err| format!("vault rusak: {err}"))?;
-    if vault.version < 2 || vault.kdf != "pbkdf2-sha256" {
-        return Err("format vault tidak didukung".to_string());
-    }
-
-    let salt = base64::engine::general_purpose::STANDARD
-        .decode(vault.salt.as_bytes())
-        .map_err(|_| "salt vault rusak".to_string())?;
-    let nonce = base64::engine::general_purpose::STANDARD
-        .decode(vault.nonce.as_bytes())
-        .map_err(|_| "nonce vault rusak".to_string())?;
-    if nonce.len() != 12
-        || salt.len() < 8
-        || !(100_000..=5_000_000).contains(&vault.iterations)
-        || vault.chunks.len() > 64
-    {
-        return Err("vault rusak".to_string());
-    }
-
-    let mut sealed = Vec::new();
-    for chunk in &vault.chunks {
-        let part = base64::engine::general_purpose::STANDARD
-            .decode(chunk.as_bytes())
-            .map_err(|_| "bagian vault rusak".to_string())?;
-        sealed.extend_from_slice(&part);
-    }
-
-    let mut key = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<Sha256>(passphrase.as_bytes(), &salt, vault.iterations, &mut key);
-    let cipher =
-        Aes256Gcm::new_from_slice(&key).map_err(|_| "kunci AES tidak valid".to_string())?;
-    let result = cipher
-        .decrypt(Nonce::from_slice(&nonce), sealed.as_ref())
-        .map_err(|_| "kunci salah".to_string());
-    key.fill(0);
-    result
+fn valid_token(token: &str) -> bool {
+    let bytes = token.as_bytes();
+    (20..=4096).contains(&bytes.len())
+        && bytes.iter().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'=' | b'_' | b'-')
+        })
 }
 
 fn cached_cloudflared(app: &tauri::AppHandle) -> Result<Option<PathBuf>, String> {
@@ -493,32 +414,24 @@ pub fn tunnel_status(state: tauri::State<'_, TunnelState>) -> TunnelStatus {
 }
 
 #[tauri::command]
-pub async fn unlock_tunnel(app: tauri::AppHandle, passphrase: String) -> TunnelResult {
-    if passphrase.is_empty() {
+pub fn unlock_tunnel(app: tauri::AppHandle, token: String) -> TunnelResult {
+    let token = token.trim();
+    if token.is_empty() {
         return TunnelResult::error("kunci kosong");
     }
-
-    let manifest = match fetch_manifest(&app).await {
-        Ok(manifest) => manifest,
-        Err(error) => return TunnelResult::error(error),
-    };
-    let vault = match fetch_vault(&app, &manifest).await {
-        Ok(vault) => vault,
-        Err(error) => return TunnelResult::error(error),
-    };
-    match decrypt(&vault, &passphrase) {
-        Ok(token) => {
-            let state = app.state::<TunnelState>();
-            if let Ok(mut slot) = state.token.lock() {
-                if let Some(old) = slot.as_mut() {
-                    old.fill(0);
-                }
-                *slot = Some(token);
-            }
-            TunnelResult::ok()
-        }
-        Err(error) => TunnelResult::error(error),
+    if !valid_token(token) {
+        return TunnelResult::error("token tidak valid");
     }
+
+    let state = app.state::<TunnelState>();
+    let Ok(mut slot) = state.token.lock() else {
+        return TunnelResult::error("gagal menyimpan token");
+    };
+    if let Some(old) = slot.as_mut() {
+        old.fill(0);
+    }
+    *slot = Some(token.as_bytes().to_vec());
+    TunnelResult::ok()
 }
 
 #[tauri::command(async)]
@@ -604,10 +517,12 @@ mod tests {
     }
 
     #[test]
-    fn parses_single_file_vault() {
-        let vault = br#"{"version":2,"kdf":"pbkdf2-sha256","iterations":1,"salt":"","nonce":"","chunks":["AA=="]}"#;
-        let parsed: Vault = serde_json::from_slice(vault).unwrap();
-        assert_eq!(parsed.chunks.len(), 1);
-        assert!(decrypt(vault, "x").is_err());
+    fn validates_token_format() {
+        assert!(valid_token("abcdefghijklmnopqrst"));
+        assert!(valid_token("abcdefghijklmnopqrst+/=_-0123456789"));
+        assert!(!valid_token(""));
+        assert!(!valid_token("pendek"));
+        assert!(!valid_token("abcdefghijklmnopqrst space"));
+        assert!(!valid_token(&"a".repeat(4097)));
     }
 }

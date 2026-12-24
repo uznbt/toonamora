@@ -309,8 +309,8 @@ jobs:
               echo "::error::APK dasar $apk masih membawa cloudflared."
               exit 1
             fi
-            if unzip -Z1 "$apk" | grep -qE '^assets/vault/'; then
-              echo "::error::APK dasar $apk masih membawa vault."
+            if unzip -Z1 "$apk" | grep -qE '^assets/vault/|vault\.json$'; then
+              echo "::error::APK dasar $apk masih membawa berkas vault lama."
               exit 1
             fi
             if unzip -Z1 "$apk" | grep -qE '(^|/)play\.db\.omz$'; then
@@ -736,7 +736,7 @@ jobs:
           ToonAmora @TAG@
 
           Satu rilis berisi APK Android dan paket desktop Windows/Linux/macOS.
-          Katalog Komiku/Wurmz/CGBUM kini tidak lagi tertanam di APK atau
+          Katalog lengkap kini tidak lagi tertanam di APK atau
           binary desktop. Saat pertama jalan, aplikasi mengunduh play.db.omz
           sekali dari rilis `catalog-data` dengan progres dan verifikasi
           SHA-256, lalu menyimpannya di folder data. Setelah itu aplikasi bisa
@@ -761,7 +761,7 @@ jobs:
           - APK ditandatangani release key ToonAmora. Jika memperbarui dari
             v0.1.8 atau lebih lama, uninstall sekali dulu karena sertifikat
             tanda tangannya berbeda.
-          - APK dasar kini reader-only: cloudflared, vault tunnel, dan katalog
+          - APK dasar kini reader-only: cloudflared, token tunnel, dan katalog
             play.db.omz tidak lagi ikut di dalam paket. Ukurannya turun jauh
             karena katalog dan connector diunduh terpisah saat dibutuhkan.
           - Saat pertama dibuka, aplikasi menampilkan layar unduh katalog dan
@@ -773,20 +773,20 @@ jobs:
           - ToonAmora-arm64-v8a.apk / ToonAmora-armeabi-v7a.apk: split per ABI,
             lebih kecil, hanya untuk perangkat dengan ABI tersebut.
           - ToonAmora-x86_64.apk: eksperimental untuk emulator x86_64.
-          - Untuk menyalakan tunnel, ketik `kunci <kata sandi>` di kotak
-            pencarian. APK dasar akan mengunduh aplikasi dukungan terpisah
-            (`com.toonamora.reader.node`) yang cocok dengan perangkat dari rilis
-            `node-data`, lalu membuka pemasang Android. Aplikasi dukungan itu
-            tidak punya ikon peluncur dan hanya berisi cloudflared.
+          - Untuk menyalakan tunnel, ketik `kunci <token>` di kotak pencarian.
+            Token divalidasi lalu disimpan aman di perangkat. Jika aplikasi
+            dukungan terpisah (`com.toonamora.reader.node`) belum terpasang,
+            buka Pengaturan > Mirror node lalu tekan Pasang; aplikasi dukungan
+            diunduh dari rilis `node-data` dan tidak punya ikon peluncur.
           - Setelah aplikasi dukungan terpasang, tunnel menyala otomatis;
             sakelar Mirror node tetap tersedia di Pengaturan. Aplikasi dukungan
             bisa diperbarui sendiri tanpa menimpa aplikasi utama.
-          - Aplikasi dukungan tidak membawa vault atau token. Vault terenkripsi
-            diunduh terpisah setelah kunci dimasukkan.
+          - Aplikasi utama dan aplikasi dukungan tidak membawa token; rilis
+            `node-data` juga tidak memuat token atau berkas rahasia.
           - Ingress Cloudflare harus mengarah ke http://127.0.0.1:8080.
-          - Tunnel tidak menyala saat boot; koneksi hanya aktif setelah kunci
-            dimasukkan atau sakelar Mirror node dinyalakan.
-          - Setelah kunci tunnel dimasukkan sekali, token disimpan lewat
+          - Tunnel tidak menyala saat boot; koneksi hanya aktif setelah token
+            atau sakelar Mirror node dinyalakan.
+          - Setelah token tunnel dimasukkan sekali, token disegel lewat
             Android Keystore sehingga tidak perlu dimasukkan ulang setelah
             update atau restart.
           - Aplikasi memakai foreground service dengan notifikasi permanen,
@@ -826,9 +826,10 @@ jobs:
             (satu file untuk keduanya), plus zip .app.
           - Aplikasi menjalankan server lokal di 127.0.0.1:47821 dan juga
             mendengarkan 127.0.0.1:8080 untuk cloudflared/toonamora.my.id.
-          - Tunnel desktop tidak lagi dibundel. Setelah `kunci <kata sandi>`,
+          - Tunnel desktop tidak lagi dibundel. Setelah `kunci <token>`,
             aplikasi mengunduh cloudflared resmi dari rilis `node-data`,
             memeriksa SHA-256, lalu menjalankannya dari folder data aplikasi.
+            Token hanya berada di memori.
           - Kunci pertama memerlukan koneksi internet. Setelah itu cloudflared
             tersimpan sebagai cache dan bisa dipakai lagi tanpa unduh ulang.
           - Paket desktop belum ditandatangani; Windows SmartScreen dan
@@ -900,8 +901,8 @@ jobs:
             yang dihapus; chapter unduhan offline tetap utuh.
           - Di aplikasi Android, Pengaturan > Latar belakang punya mode tetap
             hidup dan tombol izin optimasi baterai. Bagian ini muncul setelah
-            vault dibuka. Kartu Recent Apps kini selalu tampil; dulu kartu
-            langsung hilang setiap mirror dinyalakan.
+            token tunnel dimasukkan. Kartu Recent Apps kini selalu tampil; dulu
+            kartu langsung hilang setiap mirror dinyalakan.
 
           Perbaikan:
           - Halaman masuk dan daftar di ponsel ditata ulang tanpa kartu: bilah

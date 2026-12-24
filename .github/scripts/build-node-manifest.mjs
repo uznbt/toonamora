@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Builds node-manifest.json for the public `node-data` release. Every desktop
-// connector, the encrypted vault, and the Android helper APKs are listed with
-// size and SHA-256 so the app can reject a truncated or mismatched download.
+// connector and the Android helper APKs are listed with size and SHA-256 so
+// the app can reject a truncated or mismatched download. No tunnel token is
+// stored in the release.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -47,8 +48,6 @@ function describe(name) {
   };
 }
 
-const vault = describe('vault.json');
-
 const platforms = {};
 const platformFiles = {
   'linux-amd64': 'cloudflared-linux-amd64',
@@ -87,11 +86,9 @@ for (const abi of abis) {
 const manifest = {
   version: 1,
   app: version,
-  vault,
   platforms,
   android,
 };
 
 writeFileSync(join(dir, 'node-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(`manifest: ${Object.keys(platforms).length} platform, ${Object.keys(android).length} APK`);
-console.log(`vault: ${vault.size} byte, sha256 ${vault.sha256.slice(0, 16)}…`);

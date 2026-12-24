@@ -1,9 +1,10 @@
-// The tunnel passphrase is entered as `kunci <passphrase>` in the app search
-// box. Web builds have no native bridge, so the same command is refused there.
+// The Cloudflare Tunnel token is entered as `kunci <token>` in the app search
+// box. Web builds have no native bridge, so the command is refused there.
 // Android exposes window.ToonAmoraNative; desktop exposes Tauri IPC because
 // tauri.conf.json enables withGlobalTauri.
 
 const COMMAND = /^kunci(?:\s+|$)/i;
+const TOKEN_PATTERN = /^[A-Za-z0-9+/=_-]{20,4096}$/;
 
 function androidBridge() {
   const bridge = window.ToonAmoraNative;
@@ -30,6 +31,10 @@ function parseJson(value) {
   }
 }
 
+export function isTunnelToken(value) {
+  return TOKEN_PATTERN.test(String(value || '').trim());
+}
+
 export function tunnelPlatform() {
   if (androidBridge()) return 'android';
   if (tauriInvoke()) return 'desktop';
@@ -40,7 +45,7 @@ export function isTunnelCommand(value) {
   return COMMAND.test(value.trim());
 }
 
-export function tunnelPassphrase(value) {
+export function tunnelToken(value) {
   return value.trim().replace(COMMAND, '').trim();
 }
 
@@ -126,6 +131,17 @@ function installNodeSupport() {
   ) {
     return { ok: true, upToDate: true, versionName: String(support.versionName) };
   }
+  if (!support.installed) {
+    // Native menjadwalkan tunnel menyala otomatis begitu helper selesai
+    // dipasang dan pengguna kembali ke aplikasi.
+    if (typeof bridge.setNodeEnabled !== 'function') {
+      return { ok: false, error: 'build ini belum bisa menjadwalkan tunnel' };
+    }
+    const scheduled = parseJson(bridge.setNodeEnabled(true));
+    if (!scheduled.ok) {
+      return { ok: false, error: scheduled.error || 'gagal menjadwalkan tunnel' };
+    }
+  }
   bridge.installUpdate(support.url, JSON.stringify({
     kind: 'node',
     size: Number(support.size) || 0,
@@ -156,9 +172,10 @@ export function tunnelNodeUpdate() {
   }
 }
 
-export async function unlockTunnel(passphrase) {
-  const secret = String(passphrase || '');
+export async function unlockTunnel(input) {
+  const secret = String(input || '').trim();
   if (!secret) return { ok: false, error: 'kunci kosong' };
+  if (!isTunnelToken(secret)) return { ok: false, error: 'token tidak valid' };
 
   const bridge = androidBridge();
   if (bridge) {
@@ -166,11 +183,12 @@ export async function unlockTunnel(passphrase) {
       return { ok: false, error: 'build ini tidak mendukung tunnel' };
     }
     const result = parseJson(bridge.unlockNode(secret));
-    if (!result.ok) return { ok: false, error: result.error || 'kunci salah' };
+    if (!result.ok) return { ok: false, error: result.error || 'token tidak valid' };
     if (result.install) {
-      const support = installNodeSupport();
-      if (!support.ok) return support;
-      return { ok: true, install: true, upToDate: Boolean(support.upToDate) };
+      // Token is valid and already remembered. Settings now shows Mirror node
+      // so the user can install the helper; the pending-start flag turns the
+      // tunnel on as soon as the helper is installed and the activity resumes.
+      return { ok: true, install: true };
     }
     const started = parseJson(bridge.setNodeEnabled(true));
     if (!started.ok) return { ok: false, error: started.error || 'gagal menyalakan tunnel' };
@@ -180,8 +198,8 @@ export async function unlockTunnel(passphrase) {
   const invoke = tauriInvoke();
   if (invoke) {
     try {
-      const result = await invoke('unlock_tunnel', { passphrase: secret });
-      if (!result?.ok) return { ok: false, error: result?.error || 'kunci salah' };
+      const result = await invoke('unlock_tunnel', { token: secret });
+      if (!result?.ok) return { ok: false, error: result?.error || 'token tidak valid' };
       const started = await invoke('set_tunnel_enabled', { enabled: true });
       if (!started?.ok) return { ok: false, error: started?.error || 'gagal menyalakan tunnel' };
       return { ok: true };
@@ -211,20 +229,14 @@ export async function lockTunnel() {
   return { ok: false, error: 'tidak didukung' };
 }
 
-// A wrong passphrase used to fail silently, which made the desktop app look
-// broken. Now the note tells the user the passphrase is case-sensitive without
-// exposing anything to web builds, where the bridge is simply unavailable.
 export function tunnelFailureNote(error) {
   const message = String(error || '').trim();
   if (!message || /kunci kosong/i.test(message)) return null;
-  if (/kunci salah/i.test(message)) {
-    return 'Kunci tidak cocok. Kata sandi peka huruf besar-kecil.';
+  if (/token tidak valid|format token/i.test(message)) {
+    return 'Format token tunnel tidak valid. Salin ulang token dari dashboard Cloudflare.';
   }
-  if (/vault belum bisa diunduh|vault belum pernah diunduh/i.test(message)) {
-    return 'Vault belum bisa diunduh. Periksa koneksi lalu coba lagi.';
-  }
-  if (/vault rusak|format vault|salt vault|nonce vault|bagian vault/i.test(message)) {
-    return 'Vault tunnel dari CDN rusak atau tidak cocok.';
+  if (/terkunci|belum dimasukkan/i.test(message)) {
+    return 'Token tunnel belum dimasukkan. Ketik `kunci <token>` di pencarian.';
   }
   if (/manifest node|checksum|ukuran berkas|server node|mengunduh node|unduhan node/i.test(message)) {
     return 'Data node gagal diambil atau tidak cocok. Coba lagi.';
@@ -238,18 +250,18 @@ export function tunnelFailureNote(error) {
   if (/belum bisa memasang dukungan|APK dukungan|aplikasi dukungan/i.test(message)) {
     return 'Aplikasi dukungan tunnel tidak tersedia untuk perangkat ini.';
   }
-  return 'Tunnel belum bisa dinyalakan.';
+  return 'Tunnel belum bisa dinyalakan. Coba lagi.';
 }
 
 export function tunnelResultNote(result) {
   if (result?.install) {
     return {
       tone: 'ok',
-      text: 'Kunci benar. Memasang aplikasi dukungan tunnel; setelah terpasang tunnel menyala otomatis.',
+      text: 'Token valid. Buka Pengaturan → Mirror node untuk memasang aplikasi dukungan; tunnel menyala otomatis setelah terpasang.',
     };
   }
   if (result?.ok) {
-    return { tone: 'ok', text: 'Kunci benar. Cloudflare Tunnel menyala.' };
+    return { tone: 'ok', text: 'Token valid. Cloudflare Tunnel menyala.' };
   }
   const text = tunnelFailureNote(result?.error);
   return text ? { tone: 'error', text } : null;

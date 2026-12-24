@@ -144,8 +144,13 @@ kalau capability menyebut command-nya. Command tunnel didaftarkan di
 ACL dan kotak pencarian tampak tidak melakukan apa-apa. Pola remote memakai
 `http://127.0.0.1:*` karena core pindah ke port acak bila `47821` terpakai.
 
-Kata sandi tunnel peka huruf besar-kecil. Ketik `kunci 12fauzan` dengan huruf
-kecil, bukan `KUNCI 12FAUZAN`.
+Ketik `kunci <token>` di kotak pencarian dengan token Cloudflare Tunnel dari
+dashboard Cloudflare. Token tidak disimpan ke disk desktop; hanya berada di
+memori selama aplikasi berjalan.
+
+> **Jangan taruh token asli di dokumentasi publik, commit, atau pesan publik.**
+> Jika token pernah bocor, segera rotasi di dashboard Cloudflare dan perbarui
+> `OMNITOON_TUNNEL_TOKEN` di GitHub Secrets bila dipakai.
 
 ## Android
 
@@ -198,46 +203,45 @@ UI bisa memuat server loopback internal.
 Ada dua paket Android terpisah:
 
 - **APK utama** (`com.toonamora.reader`) — reader-only, tanpa cloudflared dan
-  tanpa vault. Ini yang diunduh dari `/api/apk`, situs, dan rilis utama.
+  tanpa token. Ini yang diunduh dari `/api/apk`, situs, dan rilis utama.
 - **Aplikasi dukungan node** (`com.toonamora.reader.node`) — APK terpisah tanpa
   activity dan tanpa ikon peluncur, jadi tidak muncul di daftar aplikasi.
-  Isinya hanya `NodeTunnelService` dan `libcloudflared.so`; tidak ada vault,
-  token, atau UI. Hanya bisa diikat oleh APK utama yang ditandatangani dengan
+  Isinya hanya `NodeTunnelService` dan `libcloudflared.so`; tidak ada token
+  atau UI. Hanya bisa diikat oleh APK utama yang ditandatangani dengan
   release key yang sama lewat izin signature
   `com.toonamora.reader.permission.CONTROL_NODE`.
 
 Alurnya:
 
-1. Pengguna mengetik `kunci <kata sandi>` di kotak pencarian.
-2. `TokenVault` mengunduh `vault.json` terbaru dari rilis publik `node-data`,
-   lalu menurunkan kunci AES dari kata sandi dengan PBKDF2-HMAC-SHA256
-   600.000 iterasi dan mendekripsi token ke memori. Saat offline, salinan
-   terenkripsi di cache dipakai.
-3. `NodeManifest` membaca `node-manifest.json`, memilih aplikasi dukungan
-   sesuai ABI perangkat, lalu meneruskannya ke DownloadManager. Pemasang
-   Android terbuka; setelah update, token tetap tersedia lewat Android
-   Keystore dan tunnel dinyalakan otomatis sekali.
-4. `NodeService` di APK utama mengikat `NodeTunnelService` di aplikasi
+1. Pengguna mengetik `kunci <token>` di kotak pencarian. `TokenVault`
+   memvalidasi format token Cloudflare Tunnel (20–4096 karakter,
+   `[A-Za-z0-9+/=_-]`), menyimpannya di memori, lalu menyegelnya dengan
+   Android Keystore. Tidak ada unduhan token saat proses ini.
+2. Setelah token valid, menu **Pengaturan → Mirror node** tampil. Bila aplikasi
+   dukungan belum terpasang, buka menu itu lalu tekan **Pasang**; `NodeManifest`
+   membaca `node-manifest.json`, memilih APK sesuai ABI perangkat, lalu
+   meneruskannya ke DownloadManager. Pemasang Android terbuka; setelah terpasang,
+   token tetap tersedia lewat Android Keystore dan tunnel dinyalakan otomatis
+   saat pengguna kembali ke aplikasi.
+3. `NodeService` di APK utama mengikat `NodeTunnelService` di aplikasi
    dukungan, mengirim token lewat Binder, dan menjaga foreground service.
    Aplikasi dukungan menjalankan cloudflared dari
    `applicationInfo.nativeLibraryDir`. Binary tidak pernah diunduh ke folder
    data dan tidak pernah dieksekusi dari sana.
-5. Pembaruan aplikasi dukungan juga diambil dari `node-data` (dengan
+4. Pembaruan aplikasi dukungan juga diambil dari `node-data` (dengan
    `versionCode` di manifest), supaya update tidak menimpa aplikasi utama.
    Aplikasi dukungan mati saat APK utama berhenti mengikatnya, jadi tunnel
    tidak bisa hidup tanpa server loopback yang dilayaninya. cloudflared juga
    dijalankan lewat pengawas kecil yang mematikan connector bila proses
    aplikasi dukungan hilang tanpa sempat menjalankan `onDestroy`, misalnya
    saat aplikasi dicopot.
-6. APK pembaruan disimpan per paket di folder unduhan aplikasi. Kalau pengguna
+5. APK pembaruan disimpan per paket di folder unduhan aplikasi. Kalau pengguna
    menutup pemasang Android sebelum menekan Install, tombol pembaruan memakai
    berkas yang sudah diverifikasi itu alih-alih mengunduh ulang.
 
-Vault adalah satu berkas JSON berisi salt, nonce, jumlah iterasi PBKDF2, dan
-`chunks` base64 dari ciphertext AES-256-GCM. Tidak ada token atau kata sandi
-dalam bentuk teks, baik di APK maupun di cache. Cache vault disimpan di
-`filesDir/node/vault.json`; token yang sudah dibuka disegel Android Keystore
-dan dihapus saat `kunci` dikunci ulang.
+Token tunnel tidak pernah disertakan di APK atau rilis `node-data`. Di Android
+token disegel Android Keystore; berkas cache lama di `filesDir/node/` dihapus
+saat aplikasi diperbarui. Token dapat dihapus lewat jembatan `lockNode`.
 
 Membangun aplikasi dukungan secara lokal:
 
@@ -281,8 +285,8 @@ Workflow rilis reader (`.github/workflows/release.yml`) membuat APK utama untuk
 `universal`, `arm64-v8a`, `armeabi-v7a`, dan `x86_64`. Workflow
 `.github/workflows/node-release.yml` membangun aplikasi dukungan
 (`arm64-v8a`, `armeabi-v7a`, `x86_64`) dari `node-helper`, lalu
-menggabungkannya dengan vault dan cloudflared desktop menjadi rilis
-`node-data`. APK universal tidak dibuat untuk dukungan karena ukurannya
+menggabungkannya dengan cloudflared desktop menjadi rilis `node-data` tanpa
+token. APK universal tidak dibuat untuk dukungan karena ukurannya
 akan menggandakan cloudflared arm64 + armv7.
 
 Catatan x86_64: Cloudflare tidak merilis cloudflared Android x86_64, jadi APK
@@ -308,35 +312,32 @@ Saat mirror node diaktifkan dari Pengaturan:
 6. Service tetap hidup setelah task di-swipe. Saat aplikasi dibuka lagi,
    activity baru memasang WebView biasa ke core yang masih berjalan; origin
    `127.0.0.1:47821` tetap sama sehingga localStorage tidak hilang.
-7. Setelah reboot, buka aplikasi lalu aktifkan lagi Mirror node di Pengaturan;
-   core Rust hanya bisa start dari activity Tauri dan tunnel tidak menyala
-   otomatis.
+7. Setelah reboot, buka aplikasi; mirror menyala lagi otomatis bila token
+   tersimpan dan aplikasi dukungan masih terpasang. Core Rust hanya bisa start
+   dari activity Tauri.
 
-Karena `node-data` publik, siapa pun bisa mengunduh vault terenkripsi itu.
-Token hanya bisa dipulihkan dengan kata sandi yang benar; PBKDF2 600.000
-iterasi memperlambat brute-force, tetapi kata sandi pendek tetap lebih lemah
-daripada frasa panjang. Jangan membagikan kata sandi tunnel.
+Karena `node-data` publik tidak memuat token, keamanan bergantung pada token
+Cloudflare Tunnel yang dimasukkan pengguna. Jangan membagikan token; rotasi di
+dashboard Cloudflare jika pernah bocor.
 
-APK utama tidak memuat vault maupun cloudflared sama sekali. Aplikasi
-dukungan baru bisa dipasang setelah kunci dimasukkan dan tidak punya ikon
+APK utama tidak memuat token maupun cloudflared sama sekali. Aplikasi
+dukungan baru bisa dipasang setelah token dimasukkan dan tidak punya ikon
 peluncur; tanpa APK utama yang menandatangani dan mengikatnya, service itu
 tidak melakukan apa pun.
 
 ### Tunnel desktop
 
-Paket desktop tidak lagi membawa cloudflared atau vault. Saat pengguna
-mengetik `kunci <kata sandi>`:
+Paket desktop tidak membawa cloudflared atau token. Saat pengguna mengetik
+`kunci <token>`:
 
-1. `tunnel.rs` mengunduh `node-manifest.json` dari rilis `node-data`
-   (menggunakan cache bila offline).
-2. `vault.json` diunduh, ukuran + SHA-256 diperiksa, lalu token didekripsi di
-   memori dengan PBKDF2-HMAC-SHA256 600.000 iterasi.
-3. Saat tunnel dinyalakan, cloudflared untuk platform ini diunduh dari
-   `node-data`, checksum-nya diverifikasi, lalu disimpan di
+1. `tunnel.rs` memvalidasi format token lalu menyimpannya hanya di memori.
+2. Saat tunnel dinyalakan, `node-manifest.json` diambil dari rilis `node-data`
+   (memakai cache bila offline), cloudflared untuk platform diunduh, checksum
+   dan ukurannya diverifikasi, lalu disimpan di
    `<app data>/node/cloudflared` (Windows: `cloudflared.exe`). Salinan cache
    dipakai lagi pada unlock berikutnya.
-4. Token hanya berada di memori setelah kata sandi benar, dan cloudflared
-   dijalankan dengan `TUNNEL_TOKEN` di environment, bukan argumen proses.
+3. Token hanya berada di memori dan cloudflared dijalankan dengan
+   `TUNNEL_TOKEN` di environment, bukan argumen proses.
 
 `src-tauri/src/tunnel.rs` mengekspos empat command Tauri (`tunnel_status`,
 `unlock_tunnel`, `lock_tunnel`, `set_tunnel_enabled`). WebView desktop
@@ -345,11 +346,11 @@ memanggilnya lewat `window.__TAURI__` karena `tauri.conf.json` menyalakan
 loopback `http://127.0.0.1:47821`.
 
 Build desktop tidak membutuhkan secret. Workflow
-`.github/workflows/node-release.yml` yang membuat vault dari
-`TOONAMORA_TUNNEL_TOKEN` + `TOONAMORA_TUNNEL_PASSPHRASE`, mengunduh cloudflared
-resmi untuk Linux/Windows/macOS, dan mempublikasikan semuanya ke rilis
-`node-data`. Build lokal tanpa akses ke rilis itu tetap bisa membaca katalog;
-perintah tunnel akan melaporkan kegagalan unduh saat `kunci` dipakai.
+`.github/workflows/node-release.yml` membangun APK dukungan, mengunduh
+cloudflared resmi untuk Linux/Windows/macOS, dan mempublikasikan semuanya ke
+rilis `node-data` tanpa token. Build lokal tanpa akses ke rilis itu
+tetap bisa membaca katalog; perintah tunnel akan melaporkan kegagalan unduh
+saat `kunci` dipakai.
 
 ### Halaman unduh APK
 
@@ -376,8 +377,8 @@ desktop, letakkan `toonamora.apk` di folder data atau set `TOONAMORA_APK`.
 
 Peringatan:
 
-- Rilis `node-data` bersifat publik dan berisi vault terenkripsi. Keamanan
-  token bergantung pada kekuatan kata sandi; gunakan frasa panjang.
+- Rilis `node-data` bersifat publik, tetapi tidak pernah memuat token. Token
+  hanya dimasukkan lewat `kunci <token>` dan tidak disimpan ke disk desktop.
 - cloudflared diunduh saat runtime di desktop. Jangan menaruh token di
   argumen proses atau berkas teks.
 - `cloudflared` bukan binary resmi Android. Uji di HP nyata; beberapa OEM

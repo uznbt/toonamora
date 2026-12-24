@@ -187,10 +187,10 @@ open class MainActivity : TauriActivity() {
     }
   }
 
-  // After the passphrase opens the vault the reader may hand over to the
-  // system installer for the node helper. When the activity resumes with the
-  // helper installed and the token restored from Keystore, finish what the
-  // user asked for: start the tunnel.
+  // After the token unlocks the tunnel the reader may hand over to the system
+  // installer for the node helper. When the activity resumes with the helper
+  // installed and the token restored from Keystore, finish what the user asked
+  // for: start the tunnel.
   private fun maybeStartPendingNode() {
     val prefs = getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
     val pending = prefs.getBoolean(NodeProtocol.PREF_PENDING_START, false)
@@ -202,7 +202,7 @@ open class MainActivity : TauriActivity() {
     if (!TokenVault.isUnlocked()) return
     if (!NodeManifest.installed(this)) return
     if (pending) {
-      // The passphrase flow means "start the mirror". Persist that intent so
+      // The token flow means "start the mirror". Persist that intent so
       // NodeService keeps the tunnel on after this activity is recreated.
       prefs.edit()
         .putBoolean(NodeProtocol.PREF_PENDING_START, false)
@@ -770,9 +770,9 @@ open class MainActivity : TauriActivity() {
           runOnUiThread { openOemAutostartSettings() }
         }
 
-        // The reader APK has no connector binary. After the passphrase opens
-        // the vault, this reports the signed helper APK for the device ABI so
-        // the WebView can hand it to the system installer.
+        // The reader APK has no connector binary. After the user enters the
+        // tunnel token, this reports the signed helper APK for the device ABI
+        // so the WebView can hand it to the system installer.
         @JavascriptInterface
         fun nodeSupport(): String = NodeManifest.support(this@MainActivity).toString()
 
@@ -781,15 +781,14 @@ open class MainActivity : TauriActivity() {
         @JavascriptInterface
         fun nodeUpdate(): String = NodeManifest.update(this@MainActivity).toString()
 
-        // The passphrase never leaves the WebView except for this call. PBKDF2
-        // runs off the UI thread because 600k iterations can take a moment on
-        // older phones. The vault is downloaded here, after the key is typed.
+        // The token never leaves the WebView except for this call. It is
+        // validated and sealed with Android Keystore; no network is used here.
         @JavascriptInterface
-        fun unlockNode(passphrase: String): String {
+        fun unlockNode(token: String): String {
           val error = try {
-            TokenVault.unlock(this@MainActivity, passphrase)
+            TokenVault.unlock(this@MainActivity, token)
           } catch (failure: Throwable) {
-            failure.message ?: "gagal membuka vault"
+            failure.message ?: "gagal menyimpan token"
           }
           if (error != null) {
             return JSONObject().put("ok", false).put("error", error).toString()
@@ -813,7 +812,7 @@ open class MainActivity : TauriActivity() {
             .edit()
             .remove(NodeProtocol.PREF_PENDING_START)
             .apply()
-          // Locking the vault stops the tunnel. The keep-alive service is a
+          // Locking the token stops the tunnel. The keep-alive service is a
           // separate switch, so the reader can still survive in background.
           // setTunnel persists the current keep-alive choice before clearing
           // node_enabled.
@@ -828,9 +827,16 @@ open class MainActivity : TauriActivity() {
             return JSONObject().put("ok", false).put("error", "terkunci").toString()
           }
           if (enabled && !NodeManifest.installed(this@MainActivity)) {
+            // Remember the request while the helper APK is still being
+            // installed. maybeStartPendingNode() starts the tunnel once the
+            // helper is present and the activity resumes.
+            getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
+              .edit()
+              .putBoolean(NodeProtocol.PREF_PENDING_START, true)
+              .apply()
             return JSONObject()
-              .put("ok", false)
-              .put("error", "dukungan tunnel belum terpasang")
+              .put("ok", true)
+              .put("pendingInstall", true)
               .toString()
           }
           runOnUiThread {

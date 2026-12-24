@@ -3320,7 +3320,7 @@ html.reader-immersive .tunnel-note { bottom: calc(1.25rem + env(safe-area-inset-
   border-color: var(--ui-danger);
 }
 
-/* Passphrase feedback for the tunnel unlock command in the search box. */
+/* Token feedback for the tunnel unlock command in the search box. */
 .tunnel-note {
   position: fixed;
   left: 50%;

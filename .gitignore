@@ -18,10 +18,6 @@ komiku-reader/src-tauri/gen/android/.gradle/
 # Data node sementara untuk rilis node-data
 .node-data/
 
-# Vault tunnel hasil embed (rahasia), hanya .gitkeep yang dilacak
-komiku-reader/src-tauri/resources/vault/manifest.json
-komiku-reader/src-tauri/resources/vault/tkn_*.bin
-
 # Binary hasil unduhan, bukan source
 ngrok
 ngrok.exe

@@ -520,7 +520,7 @@
 
         <!-- Keeps the reader process alive after the task is swiped away. When
              the mirror is enabled it also binds the separate node helper, but
-             the keep-alive half works without the vault or the helper.
+             the keep-alive half works without the tunnel token or the helper.
              connectedDevice matches the long-lived network connection this
              service maintains and needs no special-use declaration. -->
         <service

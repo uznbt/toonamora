@@ -6,7 +6,7 @@ komiku-reader/node-helper, is licensed under GPL-3.0-only. See LICENSE.
 
 The "node-data" release also contains separate components:
 - cloudflared binaries (Cloudflare, Apache-2.0)
-- encrypted tunnel vault (vault.json)
+- node support APKs built from this repository
 - third-party catalog data
 
 The node support APKs in that release are built from the GPL-3.0 source in this

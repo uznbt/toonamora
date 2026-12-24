@@ -15,7 +15,7 @@
 <h3 align="center">Rak baca manga dan komik, langsung di perangkatmu.</h3>
 
 <p align="center">
-  ToonAmora menyatukan katalog <b>Komiku</b>, <b>Wurmz</b>, dan <b>CGBUM</b> dalam satu aplikasi.
+  ToonAmora menyatukan katalog manga dan komik dalam satu aplikasi.
   Lebih dari <b>25.000 judul</b> bisa dijelajahi lewat Pustaka terkurasi, pencarian,
   dan genre pilihan. Backend Rust berjalan lokal, katalog diunduh sekali saat
   pertama jalan, dan chapter bisa dibaca lewat browser, desktop, atau HP Android.
@@ -37,7 +37,7 @@
 
 | | Fitur | Keterangan |
 |:---:|---|---|
-| 📚 | **Satu rak, banyak sumber** | Katalog Komiku, Wurmz, dan CGBUM dalam satu antarmuka. |
+| 📚 | **Satu rak, banyak pilihan** | Katalog terkurasi luas dalam satu antarmuka. |
 | 🗂️ | **Pustaka terkurasi** | 34 genre pilihan dengan tab Manga, Manhwa, dan Manhua. Bukan daftar tag mentah seperti situs sumber. |
 | 🛡️ | **Filter orang tua** | Umur di bawah 18 otomatis menyembunyikan genre sensitif. Genre dewasa dipisah di Pengaturan dan bisa dinyalakan sendiri. |
 | 📖 | **Reader yang nyaman** | Mode baca vertikal, riwayat chapter, dan bookmark tersimpan lokal. Scroll otomatis berhenti sebentar saat disentuh lalu lanjut sendiri, dengan pintasan keyboard lengkap (`Spasi`, `+`/`-`, `F`, `?`). Layar bisa dijaga tetap menyala dan orientasi dikunci di Android. Di akhir chapter ada batas dengan meter gulir; chapter berikutnya baru dimuat setelah batas itu ditarik dan dilepas. |
@@ -52,8 +52,8 @@
 
 ## Katalog
 
-Katalog bawaan per Desember 2026 berisi **±25.000 judul**: Komiku ±8.200,
-Wurmz ±11.900, dan CGBUM ±4.800. Pustaka memakai 34 genre kurasi, sedangkan
+Katalog bawaan per Desember 2026 berisi **±25.000 judul**. Pustaka memakai
+34 genre kurasi, sedangkan
 `/api/genres` menyediakan 230 genre dengan penanda `sensitive` untuk konten
 dewasa. Genre sensitif disembunyikan secara default dan bisa diaktifkan lewat
 **Pengaturan → Konten sensitif**.
@@ -227,15 +227,22 @@ publik.
 ## Keamanan
 
 > [!WARNING]
-> Rilis `node-data` menyertakan vault token Cloudflare Tunnel yang terenkripsi.
-> Token tidak disimpan sebagai teks, tetapi tetap bisa diekstrak dari perangkat
-> setelah vault dibuka. Rilis `catalog-data` bersifat publik dan berisi katalog
-> manga.
+> Rilis `node-data` bersifat publik dan berisi cloudflared serta APK dukungan
+> Android. Token Cloudflare Tunnel tidak disertakan di rilis mana pun dan hanya
+> disimpan di perangkat setelah dimasukkan lewat `kunci <token>`.
 
-- Simpan salinan komponen node hanya di perangkat tepercaya. Jika vault atau
-  token bocor, segera ganti token tunnel.
-- Tunnel tidak menyala saat aplikasi pertama dibuka. Aktifkan mirror node
-  lewat **Pengaturan** saat ingin membagikan situs. Setelah itu, mirror menyala
+- Masukkan token Cloudflare Tunnel lewat `kunci <token>` di kotak pencarian
+  aplikasi Android atau desktop. Jangan menaruh token asli di dokumentasi,
+  commit, atau pesan publik. Jika token bocor, segera rotasi di dashboard
+  Cloudflare dan perbarui `OMNITOON_TUNNEL_TOKEN` di GitHub Secrets bila dipakai.
+- Di Android, token divalidasi lalu disegel dengan Android Keystore; di desktop
+  token hanya berada di memori selama aplikasi berjalan. Aplikasi tidak pernah
+  mengunduh token dari rilis publik.
+- Rilis `catalog-data` bersifat publik dan berisi katalog.
+- Tunnel tidak menyala saat aplikasi pertama dibuka. Setelah token dimasukkan,
+  jika aplikasi dukungan Android belum terpasang, buka **Pengaturan → Mirror
+  node** lalu tekan **Pasang**. Tunnel menyala otomatis setelah aplikasi
+  dukungan terpasang dan kamu kembali ke ToonAmora. Setelah itu, mirror menyala
   lagi saat aplikasi Android dibuka, termasuk setelah HP reboot. Aplikasi
   Android memakai foreground service dengan notifikasi permanen agar tetap
   hidup setelah keluar atau di-swipe dari Recent Apps. Notifikasi layanan
@@ -244,8 +251,8 @@ publik.
   di-swipe, notifikasi dipasang ulang cepat selama beberapa detik dan memakai
   flag anti-hapus agar jedanya sekecil mungkin. Tunnel sendiri tetap menunggu
   aplikasi dibuka. Mode ini menyala otomatis sejak awal dan bisa dimatikan di
-  **Pengaturan → Latar belakang** (muncul setelah vault dibuka). Pengaturan
-  juga menyediakan tombol langsung ke Autostart serta panduan untuk
+  **Pengaturan → Latar belakang** (muncul setelah token tunnel dimasukkan).
+  Pengaturan juga menyediakan tombol langsung ke Autostart serta panduan untuk
   MIUI/HyperOS, ColorOS/realme UI, Funtouch OS, OxygenOS, dan EMUI: aktifkan
   Autostart, pilih baterai tanpa batasan, lalu kunci kartu ToonAmora di Recent
   Apps. Di MIUI/HyperOS, aplikasi yang kartunya tidak dikunci akan dihentikan
@@ -289,8 +296,8 @@ hanya secara sadar dengan `TOONAMORA_HOST=0.0.0.0` atau `npm run dev -- --host 0
 ## Source code
 
 Repositori ini berisi source **reader** (React/Vite + Tauri), **backend Rust**,
-dan **aplikasi dukungan node Android**. Binary siap pakai (APK dukungan,
-cloudflared, dan vault) tetap diterbitkan lewat rilis
+dan **aplikasi dukungan node Android**. Binary siap pakai (APK dukungan dan
+cloudflared) tetap diterbitkan lewat rilis
 [`node-data`](https://github.com/uznbt/toonamora/releases/tag/node-data).
 
 ### Build dari source
@@ -326,8 +333,9 @@ cd komiku-reader/node-helper
 ../src-tauri/gen/android/gradlew assembleRelease -PtoonamoraAbi=arm64-v8a
 ```
 
-Build resmi memakai release key dan secret tunnel; instruksi lengkap ada di
+Build resmi memakai release key; instruksi lengkap ada di
 [`komiku-reader/src-tauri/README.md`](komiku-reader/src-tauri/README.md).
+Token tunnel tidak ditanam saat build.
 
 Workflow rilis membangun `play.db.omz` dari repo menjadi rilis
 `catalog-data` (`play.db.omz` + `catalog-manifest.json`), jadi Aplikasi tidak
@@ -364,7 +372,8 @@ bundel tampilan frontend (`ui.zip` + `ui-manifest.json`) yang diperbarui
 terpisah dari APK. Rilis
 [`node-data`](https://github.com/uznbt/toonamora/releases/tag/node-data)
 juga memuat komponen terpisah: binary cloudflared (karya Cloudflare,
-Apache-2.0) dan vault token terenkripsi. APK dukungan node dibangun dari source
+Apache-2.0) dan APK dukungan node. Token tunnel tidak disertakan di rilis
+mana pun. APK dukungan node dibangun dari source
 GPL-3.0 di repo ini; cloudflared dan materi pihak ketiga tidak dilisensikan
 ulang di bawah GPL-3.0.
 

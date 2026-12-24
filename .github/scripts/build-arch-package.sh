@@ -48,7 +48,7 @@ docker run --rm \
 [Desktop Entry]
 Type=Application
 Name=ToonAmora
-Comment=Rak baca manga dan node katalog Komiku/Wurmz/CGBUM
+Comment=Rak baca manga dan node katalog ToonAmora
 Exec=toonamora
 StartupWMClass=toonamora
 Icon=toonamora-mark
@@ -60,7 +60,7 @@ DESKTOP
 pkgname=toonamora-bin
 pkgver=${PKGVER}
 pkgrel=1
-pkgdesc="ToonAmora — rak baca manga dan node katalog Komiku/Wurmz/CGBUM"
+pkgdesc="ToonAmora — rak baca manga dan node katalog"
 arch=(x86_64)
 url="https://toonamora.my.id"
 license=(MIT)
@@ -70,10 +70,6 @@ package() {
   install -Dm755 /home/builder/build/root/toonamora "\$pkgdir/usr/lib/toonamora/toonamora"
   if [ -x /home/builder/build/root/bin/cloudflared ]; then
     install -Dm755 /home/builder/build/root/bin/cloudflared "\$pkgdir/usr/lib/toonamora/bin/cloudflared"
-  fi
-  if [ -f /home/builder/build/root/vault/manifest.json ]; then
-    install -Dm644 /home/builder/build/root/vault/manifest.json "\$pkgdir/usr/lib/toonamora/vault/manifest.json"
-    install -Dm644 /home/builder/build/root/vault/tkn_*.bin "\$pkgdir/usr/lib/toonamora/vault/"
   fi
   mkdir -p "\$pkgdir/usr/bin"
   ln -s /usr/lib/toonamora/toonamora "\$pkgdir/usr/bin/toonamora"

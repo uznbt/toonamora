@@ -599,7 +599,8 @@ export default function Settings({ layout = 'mobile' }) {
       return;
     }
     if (next && !nodeStatus.installed) {
-      setNodeNote('Aplikasi dukungan tunnel belum terpasang.');
+      setNodeNote('Pasang aplikasi dukungan dulu; tunnel akan menyala otomatis setelah terpasang.');
+      await installNode();
       return;
     }
     setNodeNote('');
@@ -676,7 +677,7 @@ export default function Settings({ layout = 'mobile' }) {
       setNodeNote(
         result.upToDate
           ? `Aplikasi dukungan v${result.versionName} sudah versi terbaru.`
-          : 'Pemasang aplikasi dukungan dibuka. Setelah terpasang, nyalakan Mirror node.'
+          : 'Unduhan aplikasi dukungan dimulai. Setelah terpasang, tunnel menyala otomatis saat kembali ke ToonAmora.'
       );
     } catch (error) {
       setNodeNote(`Gagal memasang dukungan: ${String(error)}`);
@@ -1741,7 +1742,7 @@ export default function Settings({ layout = 'mobile' }) {
                     <p className="mt-0.5 text-[11px] text-slate-500">
                       {nodeStatus.installed
                         ? `Terpasang${nodeStatus.helperVersion ? ` v${nodeStatus.helperVersion}` : ''}. Hanya berisi cloudflared, tanpa ikon peluncur.`
-                        : 'Belum terpasang. Aplikasi terpisah tanpa ikon peluncur, hanya berisi cloudflared.'}
+                        : 'Belum terpasang. Tekan Pasang dulu; aplikasi terpisah ini hanya berisi cloudflared tanpa ikon peluncur.'}
                     </p>
                   </div>
                   <button
@@ -1760,7 +1761,9 @@ export default function Settings({ layout = 'mobile' }) {
                   <p className="mt-0.5 text-[11px] text-slate-500">
                     {nodeStatus.running
                       ? 'Aktif — HP ini sedang membagikan ToonAmora ke internet.'
-                      : 'Mati — tunnel tidak berjalan dan tidak menyala otomatis.'}
+                      : nodeStatus.platform === 'android' && !nodeStatus.installed
+                        ? 'Mati — pasang aplikasi dukungan dulu; tunnel menyala otomatis setelah terpasang.'
+                        : 'Mati — tunnel tidak berjalan dan tidak menyala otomatis.'}
                   </p>
                 </div>
                 <Switch
@@ -1772,6 +1775,12 @@ export default function Settings({ layout = 'mobile' }) {
             </div>
             {nodeNote && (
               <p className="settings-links-hint mt-2 text-amber-400" role="status">{nodeNote}</p>
+            )}
+            {nodeStatus.platform === 'android' && !nodeStatus.installed && (
+              <p className="settings-links-hint mt-2" role="status">
+                Langkah 1: tekan Pasang untuk memasang aplikasi dukungan. Setelah
+                terpasang, kembali ke ToonAmora dan tunnel menyala otomatis.
+              </p>
             )}
             <p className="settings-links-hint mt-2">
               Nyalakan hanya saat HP ini mau dipakai sebagai mirror toonamora.my.id.

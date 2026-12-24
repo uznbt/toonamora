@@ -35,8 +35,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * A plain WebView app is a cached process: Android may kill it as soon as the
  * task leaves the screen. A foreground service with a persistent notification
  * keeps the reader alive even after the task is swiped away. The helper still
- * lives in its own package and only gets bound after the vault is unlocked, so
- * the tunnel can never outlive the reader process that serves its origin.
+ * lives in its own package and only gets bound after the tunnel token is
+ * entered, so the tunnel can never outlive the reader process that serves its
+ * origin.
  */
 class NodeService : Service() {
   private val running = AtomicBoolean(false)
@@ -155,7 +156,7 @@ class NodeService : Service() {
       ACTION_STOP -> {
         // Stop this session only. Keep-alive is on by default, so writing
         // keep_alive=false here left users without the notification on every
-        // later launch with no way to turn it back on while the vault stayed
+        // later launch with no way to turn it back on while the token stayed
         // locked. A permanent opt-out is only the switch in Settings.
         getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
           .edit()
@@ -320,7 +321,7 @@ class NodeService : Service() {
   private fun sendStart() {
     val target = helper ?: return
     val token = try {
-      TokenVault.environmentValue(this)
+      TokenVault.token(this)
     } catch (error: Throwable) {
       Log.w(TAG, "token hilang saat mengirim ke helper: ${error.message}")
       stopTunnel()

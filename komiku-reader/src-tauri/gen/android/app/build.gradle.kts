@@ -27,8 +27,8 @@ val tauriProperties = Properties().apply {
 
 // The reader APK is always reader-only. cloudflared and the tunnel supervisor
 // live in the separate com.toonamora.reader.node helper, built from
-// komiku-reader/node-helper and published in the node-data release. The vault
-// is fetched from that release only after the user types the passphrase.
+// komiku-reader/node-helper and published in the node-data release. The tunnel
+// token is entered by the user with `kunci <token>` and stored on-device.
 android {
     compileSdk = 37
     namespace = "com.toonamora.reader"

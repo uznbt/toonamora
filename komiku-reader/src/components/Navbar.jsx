@@ -8,7 +8,7 @@ import { useAuth } from '../lib/authContext';
 import { useUnreadNotificationCount } from '../lib/notifications';
 import { fetchGenres } from '../lib/catalogApi';
 import { DEFAULT_HIDDEN_GENRES, STRICT_HIDDEN_GENRES } from '../lib/genreFilters';
-import { isTunnelCommand, tunnelPassphrase, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
+import { isTunnelCommand, tunnelToken, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
 
 function notificationBadgeLabel(count) {
   return count > 99 ? '99+' : String(count);
@@ -122,12 +122,11 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
       setSearchQuery('');
       setKeyNote(null);
       if (tunnelPlatform() === 'web' || unlocking) return;
-      const passphrase = tunnelPassphrase(value);
-      // A bare `kunci` stays silent; a wrong passphrase gets a short note
-      // from the desktop bridge so the case-sensitive key is clear.
-      if (!passphrase) return;
+      const token = tunnelToken(value);
+      // A bare `kunci` stays silent; an invalid token gets a short note.
+      if (!token) return;
       setUnlocking(true);
-      const result = await unlockTunnel(passphrase);
+      const result = await unlockTunnel(token);
       setUnlocking(false);
       const note = tunnelResultNote(result);
       if (note) setKeyNote(note);
