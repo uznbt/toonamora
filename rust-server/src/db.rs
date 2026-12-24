@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -58,9 +59,105 @@ pub(crate) fn metadata_to_json(metadata: &BTreeMap<String, String>) -> Value {
     Value::Object(map)
 }
 
-pub fn open() -> rusqlite::Result<Connection> {
+const MAX_IDLE_DB_CONNECTIONS: usize = 2;
+
+struct ConnectionPool {
+    idle: HashMap<PathBuf, Vec<Connection>>,
+    epoch: u64,
+}
+
+fn connection_pool() -> &'static Mutex<ConnectionPool> {
+    static POOL: OnceLock<Mutex<ConnectionPool>> = OnceLock::new();
+    POOL.get_or_init(|| {
+        Mutex::new(ConnectionPool {
+            idle: HashMap::new(),
+            epoch: 0,
+        })
+    })
+}
+
+fn lock_connection_pool() -> std::sync::MutexGuard<'static, ConnectionPool> {
+    connection_pool()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Close idle pooled connections and prevent active ones from returning to the
+/// pool. Call before replacing or rewriting the catalog file.
+pub fn reset_pool() {
+    let drained = {
+        let mut pool = lock_connection_pool();
+        pool.epoch = pool.epoch.wrapping_add(1);
+        std::mem::take(&mut pool.idle)
+    };
+    drop(drained);
+}
+
+/// A checked-out SQLite connection that goes back to the pool when dropped.
+///
+/// The compressed VFS keeps a decoded chunk cache per connection, so reusing
+/// the connection is what makes that cache useful across calls.
+pub struct PooledConnection {
+    conn: Option<Connection>,
+    path: PathBuf,
+    epoch: u64,
+}
+
+impl Deref for PooledConnection {
+    type Target = Connection;
+
+    fn deref(&self) -> &Connection {
+        self.conn.as_ref().expect("koneksi pool sudah dilepas")
+    }
+}
+
+impl DerefMut for PooledConnection {
+    fn deref_mut(&mut self) -> &mut Connection {
+        self.conn.as_mut().expect("koneksi pool sudah dilepas")
+    }
+}
+
+impl Drop for PooledConnection {
+    fn drop(&mut self) {
+        let Some(conn) = self.conn.take() else {
+            return;
+        };
+        if !conn.is_autocommit() && conn.execute_batch("ROLLBACK").is_err() {
+            return;
+        }
+        let mut pool = lock_connection_pool();
+        if pool.epoch != self.epoch {
+            return;
+        }
+        let idle = pool.idle.entry(self.path.clone()).or_default();
+        if idle.len() < MAX_IDLE_DB_CONNECTIONS {
+            idle.push(conn);
+        }
+    }
+}
+
+fn open_pooled_at(path: &Path) -> rusqlite::Result<PooledConnection> {
+    let path = path.to_path_buf();
+    let (cached, epoch) = {
+        let mut pool = lock_connection_pool();
+        let epoch = pool.epoch;
+        let cached = pool.idle.get_mut(&path).and_then(Vec::pop);
+        (cached, epoch)
+    };
+    let conn = match cached {
+        Some(conn) => conn,
+        None => open_at(&path)?,
+    };
+    Ok(PooledConnection {
+        conn: Some(conn),
+        path,
+        epoch,
+    })
+}
+
+pub fn open() -> rusqlite::Result<PooledConnection> {
     let path = util::db_path();
-    open_at(&path)
+    open_pooled_at(&path)
 }
 
 /// True when `path` is an unhydrated Git LFS pointer instead of a database.
@@ -147,6 +244,8 @@ fn catalog_fingerprint(bytes: &[u8]) -> String {
 pub fn seed_compressed_store_from(embedded: &[u8]) -> Result<(), String> {
     use std::io::Write as _;
 
+    reset_pool();
+    crate::db_vfs::clear_registry();
     let db = util::db_path();
     let container = crate::db_vfs::container_path(&db);
     let parent = container.parent().unwrap_or_else(|| Path::new("."));
@@ -2683,6 +2782,44 @@ mod tests {
             .unwrap();
         assert_eq!(genres, 1);
         assert!(sync_done(&conn, "wurmz", false).unwrap().contains(&row.slug));
+    }
+
+    #[test]
+    fn pooled_connection_is_reused_until_pool_reset() {
+        let dir = temp_dir("pool");
+        let path = dir.join("play.db");
+        let conn = init_at(&path).unwrap();
+        drop(conn);
+
+        {
+            let conn = open_pooled_at(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TEMP TABLE pooled_marker(value INTEGER);
+                 INSERT INTO pooled_marker VALUES (7);",
+            )
+            .unwrap();
+        }
+        {
+            let conn = open_pooled_at(&path).unwrap();
+            let value: i64 = conn
+                .query_row("SELECT value FROM temp.pooled_marker", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(value, 7);
+        }
+
+        reset_pool();
+        {
+            let conn = open_pooled_at(&path).unwrap();
+            let tables: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_temp_master WHERE name='pooled_marker'",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(tables, 0);
+        }
+        reset_pool();
     }
 
     #[test]
