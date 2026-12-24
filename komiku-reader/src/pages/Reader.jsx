@@ -344,7 +344,6 @@ export default function Reader() {
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [isAutoScrolling, setIsAutoScrolling] = useState(false);
   const [autoScrollHeld, setAutoScrollHeld] = useState(false);
-  const [readProgress, setReadProgress] = useState(0);
   const [promoFilterOn, setPromoFilterOn] = useState(() => isPromoFilterEnabled());
   const [hiddenPromoPages, setHiddenPromoPages] = useState(() => new Set());
   const [autoScrollSpeedIndex, setAutoScrollSpeedIndex] = useState(() => {
@@ -360,7 +359,7 @@ export default function Reader() {
   const gateSpringRafRef = useRef(0);
   const gateReleaseTimerRef = useRef(null);
   const gateCommittingRef = useRef(false);
-  const gateCommitCountRef = useRef(0);
+  const gateCommitUrlRef = useRef('');
   const isAutoScrollingRef = useRef(false);
   const autoScrollResumeTimerRef = useRef(null);
   const autoScrollHeldRef = useRef(false);
@@ -381,6 +380,9 @@ export default function Reader() {
   const pageSizesRef = useRef(new Map());
   const dirtySizesRef = useRef(new Set());
   const sizeSaveTimerRef = useRef(null);
+  const desktopProgressRef = useRef(null);
+  const mobileProgressRef = useRef(null);
+  const readProgressRef = useRef(0);
 
   const [mangaInfo, setMangaInfo] = useState(null);
   const [savedChapterItems, setSavedChapterItems] = useState([]);
@@ -425,6 +427,16 @@ export default function Reader() {
     if (holdMs > 0) {
       noteTimerRef.current = window.setTimeout(() => setDownloadNote(null), holdMs);
     }
+  }, []);
+
+  // Progress bar diperbarui lewat DOM langsung supaya scroll tidak memicu
+  // render ulang seluruh daftar halaman chapter.
+  const paintReadProgress = useCallback((value) => {
+    const next = Math.round(Math.min(100, Math.max(0, Number(value) || 0)));
+    if (next === readProgressRef.current) return;
+    readProgressRef.current = next;
+    if (desktopProgressRef.current) desktopProgressRef.current.style.width = `${next}%`;
+    if (mobileProgressRef.current) mobileProgressRef.current.style.width = `${next}%`;
   }, []);
 
   // Catat ukuran asli tiap halaman agar kunjungan berikutnya bisa menyiapkan
@@ -1123,9 +1135,10 @@ export default function Reader() {
 
   useEffect(() => {
     setIsAutoScrolling(false);
-    setReadProgress(0);
+    paintReadProgress(0);
     gatePullRef.current = 0;
     gateCommittingRef.current = false;
+    gateCommitUrlRef.current = '';
     setGatePercent(0);
     setGateOpen(false);
     zoomRef.current = 1;
@@ -1135,7 +1148,7 @@ export default function Reader() {
       stageRef.current.style.width = '';
       stageRef.current.classList.remove('is-zoomed', 'is-panning');
     }
-  }, [chapterUrl]);
+  }, [chapterUrl, paintReadProgress]);
 
   useEffect(() => {
     const handleFullscreenChange = () => setIsFullscreen(!!document.fullscreenElement);
@@ -1379,7 +1392,7 @@ export default function Reader() {
         const history = JSON.parse(localStorage.getItem('komiku_history') || '[]');
         const idx = history.findIndex(item => item.slug === slug);
         const newProgress = Math.round(progress);
-        setReadProgress(newProgress);
+        paintReadProgress(newProgress);
 
         // Kalau chapter sudah tembus sampai bawah, posisi terakhirnya tidak
         // perlu diingat lagi. Saat dibuka ulang, pembaca mulai dari atas.
@@ -1452,7 +1465,7 @@ export default function Reader() {
     handleScroll();
 
     return () => window.removeEventListener('scroll', onScroll);
-  }, [activeChapter, slug]);
+  }, [activeChapter, slug, paintReadProgress]);
 
   // Kembalikan posisi baca sebelum frame pertama dilukis. Ukuran halaman dari
   // server/cache sudah menyiapkan tinggi gambar sebelum bitmapnya selesai
@@ -1605,9 +1618,12 @@ export default function Reader() {
       try {
         const data = await fetchChapterData(nextChapterUrl);
         setNextLoadError('');
-        setLoadedChapters(prev => {
-          return [...prev, data];
-        });
+        paintReadProgress(0);
+        // Hanya chapter aktif yang dipertahankan di DOM. Chapter sebelumnya
+        // sudah selesai dibaca dan tinggi halamannya bisa puluhan ribu piksel,
+        // jadi menyimpannya membuat DOM dan gambar terus membengkak.
+        setLoadedChapters([data]);
+        setActiveChapter(data);
         return true;
       } catch (err) {
         console.error("Gagal memuat chapter selanjutnya:", err);
@@ -1620,7 +1636,7 @@ export default function Reader() {
       }
     }
     return false;
-  }, [mangaChapters, loadedChapters, loadingNext]);
+  }, [mangaChapters, loadedChapters, loadingNext, paintReadProgress]);
 
   useEffect(() => {
     isAutoScrollingRef.current = isAutoScrolling;
@@ -1706,7 +1722,7 @@ export default function Reader() {
     window.cancelAnimationFrame(gateSpringRafRef.current);
     gateSpringRafRef.current = 0;
     gateCommittingRef.current = true;
-    gateCommitCountRef.current = loadedChapters.length;
+    gateCommitUrlRef.current = loadedChapters[loadedChapters.length - 1]?.url || '';
     setGatePercent(100);
     setNextLoadError('');
     loadNextChapter().then((loaded) => {
@@ -1715,7 +1731,7 @@ export default function Reader() {
         springGatePull();
       }
     });
-  }, [loadedChapters.length, loadNextChapter, springGatePull]);
+  }, [loadedChapters, loadNextChapter, springGatePull]);
 
   // 4. Chapter gate. Gate meluncur sebagai panel dari bawah saat pembaca
   // menarik ekstra di dasar dokumen; halaman berhenti di halaman terakhir.
@@ -1897,10 +1913,10 @@ export default function Reader() {
       springGatePull();
       return;
     }
-    if (loadedChapters.length > gateCommitCountRef.current) {
+    const newestChapter = loadedChapters[loadedChapters.length - 1];
+    if (newestChapter?.url && newestChapter.url !== gateCommitUrlRef.current) {
       gateCommittingRef.current = false;
-      const newestChapter = loadedChapters[loadedChapters.length - 1];
-      settleGatePull(newestChapter?.url);
+      settleGatePull(newestChapter.url);
     }
   }, [loadedChapters, nextLoadError, settleGatePull, springGatePull]);
 
@@ -2349,7 +2365,7 @@ export default function Reader() {
           </div>
         </div>
         <div className="reader-progress" aria-hidden="true">
-          <span style={{ width: `${readProgress}%` }} />
+          <span ref={desktopProgressRef} />
         </div>
       </header>
 
@@ -2380,7 +2396,7 @@ export default function Reader() {
       </header>
 
       <div className="reader-progress reader-mobile-progress" aria-hidden="true">
-        <span style={{ width: `${readProgress}%` }} />
+        <span ref={mobileProgressRef} />
       </div>
 
       <nav

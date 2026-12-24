@@ -399,6 +399,7 @@ html.reader-immersive .mobile-reader-sheet { padding-bottom: env(safe-area-inset
 
 .reader-progress span {
   display: block;
+  width: 0;
   height: 100%;
   background: var(--ui-accent);
   transition: width 0.12s linear;
