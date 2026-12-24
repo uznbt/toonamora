@@ -109,7 +109,7 @@ nonaktif (404).
 - `GET /api/home`, `/api/genres`, `/api/search?q=naruto`,
   `/api/pustaka?tipe=manhwa` mengembalikan data.
 - Bila katalog belum siap, endpoint publik selain `/api/catalog/*`,
-  `/api/ui/status`, `/api/push/*` akan mengembalikan HTTP 503
+  `/api/ui/status`, `/api/releases`, `/api/push/*` akan mengembalikan HTTP 503
   `{"error":"Katalog belum siap diunduh.","code":"catalog_required"}`.
 
 ## 5. Cron perawatan
@@ -185,7 +185,7 @@ Langkah aktivasi (butuh akses akun Cloudflare + DNS registrar):
    - `/api/proxy_image*` → cache eligible, Edge TTL dan Browser TTL
      **respect origin** (origin mengirim cache publik + `immutable`).
    - Opsional endpoint publik: `/api/genres`, `/api/catalog/status`,
-     `/api/ui/status` → cache eligible, respect origin.
+     `/api/ui/status`, `/api/releases` → cache eligible, respect origin.
    - **Jangan** cache di edge: `/api/home`, `/api/pustaka`, `/api/search`,
      `/api/manga`, `/api/chapter`, `/api/download_chapter`, `/api/push/*`.
      Responsnya bergantung pada header filter pengguna (umur/genre diblokir);

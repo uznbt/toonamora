@@ -43,6 +43,7 @@ final class Api
             '/api/catalog/status',
             '/api/catalog/download',
             '/api/ui/status',
+            '/api/releases',
         ], true) || str_starts_with($path, '/api/push/');
 
         if (!$gateAllowed && $method !== 'OPTIONS' && !self::catalogReady()) {
@@ -108,6 +109,10 @@ final class Api
                     'percent' => 0,
                     'error' => null,
                 ], false, self::publicCacheHeaders(60, 60));
+                return;
+            case '/api/releases':
+                self::requireGet($method);
+                self::apiReleases();
                 return;
             case '/api/push/register':
                 self::requireMethod($method, 'POST');
@@ -223,6 +228,19 @@ final class Api
             'counts' => $counts,
             'db_genres' => Catalog::allDbGenres(),
         ];
+    }
+
+    private static function apiReleases(): void
+    {
+        try {
+            $payload = Releases::latest();
+            Http::ok($payload, false, self::publicCacheHeaders(600, 600));
+        } catch (Throwable $e) {
+            $message = trim($e->getMessage());
+            Http::json(502, [
+                'error' => $message !== '' ? $message : 'Daftar rilis tidak bisa dimuat.',
+            ]);
+        }
     }
 
     private static function apiCatalogStatus(): void

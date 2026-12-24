@@ -24,6 +24,7 @@ $out .= "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n";
 foreach ([
     ['', 'daily', '1.0'],
     ['/pustaka', 'daily', '0.8'],
+    ['/download', 'weekly', '0.6'],
     ['/cari', null, '0.5'],
 ] as [$path, $changefreq, $priority]) {
     $out .= '  <url><loc>' . $site . '/' . ltrim($path, '/') . '</loc>';

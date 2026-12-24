@@ -18,6 +18,7 @@ require_once __DIR__ . '/WebPush.php';
 require_once __DIR__ . '/Catalog.php';
 require_once __DIR__ . '/Filters.php';
 require_once __DIR__ . '/Scrapers.php';
+require_once __DIR__ . '/Releases.php';
 require_once __DIR__ . '/Pdf.php';
 require_once __DIR__ . '/Api.php';
 

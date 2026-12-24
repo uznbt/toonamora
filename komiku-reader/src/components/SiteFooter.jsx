@@ -1,19 +1,23 @@
-const DOWNLOAD_SITE = 'https://download.toonamora.my.id';
+import { Link } from 'react-router-dom';
+import { supportsOfflineDownloads } from '../lib/mobileApp';
 
 const FOOTER_LINKS = [
-  { label: 'Android', href: `${DOWNLOAD_SITE}/android` },
-  { label: 'Windows', href: `${DOWNLOAD_SITE}/windows` },
-  { label: 'macOS', href: `${DOWNLOAD_SITE}/macos` },
-  { label: 'Linux', href: `${DOWNLOAD_SITE}/linux` },
-  { label: 'Cara pasang', href: `${DOWNLOAD_SITE}/pasang` },
-  { label: 'FAQ', href: `${DOWNLOAD_SITE}/faq` },
-  { label: 'Sumber', href: `${DOWNLOAD_SITE}/sumber` },
+  { label: 'Android', to: '/download#android', downloadOnly: true },
+  { label: 'Windows', to: '/download#windows', downloadOnly: true },
+  { label: 'macOS', to: '/download#macos', downloadOnly: true },
+  { label: 'Linux', to: '/download#linux', downloadOnly: true },
+  { label: 'Cara pasang', to: '/download#pasang', downloadOnly: true },
+  { label: 'FAQ', to: '/download#faq', downloadOnly: true },
+  { label: 'Sumber', to: '/download#sumber', downloadOnly: true },
   { label: 'GitHub', href: 'https://github.com/uznbt/toonamora' },
   { label: 'Rilis', href: 'https://github.com/uznbt/toonamora/releases' },
   { label: 'Lisensi', href: 'https://github.com/uznbt/toonamora/blob/main/LICENSE' },
 ];
 
 export default function SiteFooter() {
+  const appInstalled = supportsOfflineDownloads();
+  const links = FOOTER_LINKS.filter((link) => !appInstalled || !link.downloadOnly);
+
   return (
     <footer className="site-footer">
       <div className="footer-wordmark footer-wrap" aria-hidden="true">
@@ -39,15 +43,21 @@ export default function SiteFooter() {
       <div className="footer-row footer-wrap">
         <p>ToonAmora. Rak baca manga untuk Android dan desktop.</p>
         <nav aria-label="Tautan footer">
-          {FOOTER_LINKS.map((link) => (
-            <a
-              key={link.label}
-              href={link.href}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {link.label}
-            </a>
+          {links.map((link) => (
+            link.to ? (
+              <Link key={link.label} to={link.to}>
+                {link.label}
+              </Link>
+            ) : (
+              <a
+                key={link.label}
+                href={link.href}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {link.label}
+              </a>
+            )
           ))}
         </nav>
       </div>

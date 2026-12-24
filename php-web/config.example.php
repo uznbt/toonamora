@@ -30,6 +30,9 @@ return [
     // Opsional: ganti public key admin push (base64 32 byte).
     'push_public_key' => 'uHNhd0f7dnhdPgztxRy//e0VKOetdqKxJwOeQkalZeo=',
 
+    // Opsional: token GitHub untuk endpoint /api/releases (menaikkan kuota API GitHub).
+    'github_token' => '',
+
     // Opsional: rahasia untuk menjalankan tools lewat web (tidak diaktifkan bila kosong).
     'tool_token' => '',
 ];

@@ -202,7 +202,7 @@ export default function App() {
   const isReaderPage = location.pathname.startsWith('/read/');
   const isDownloadPage = location.pathname === '/download';
   const isAuthPage = location.pathname === '/masuk' || location.pathname === '/daftar';
-  const isBarePage = isReaderPage || isDownloadPage || isAuthPage;
+  const isBarePage = isReaderPage || isAuthPage;
   const readerSlug = isReaderPage
     ? decodeURIComponent(location.pathname.split('/')[2] || '')
     : '';
