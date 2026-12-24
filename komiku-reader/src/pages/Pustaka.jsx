@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronDown, Loader2, Search, X } from 'lucide-react';
 import MangaCard from '../components/MangaCard';
-import { coverUrl } from '../lib/covers';
+import GenreCard from '../components/GenreCard';
 import { isGenreHidden, normalizeGenreKey, readHiddenGenres } from '../lib/genreFilters';
 import './Pustaka.css';
 
@@ -462,30 +462,13 @@ export default function Pustaka() {
               const isActive = activeGenreKeys.has(genreMatchKey(slug));
               return (
                 <li key={slug}>
-                  <button
-                    type="button"
-                    className="pustaka-genre"
-                    aria-pressed={isActive}
+                  <GenreCard
+                    name={item.label}
+                    cover={item.cover}
+                    index={item.no}
+                    pressed={isActive}
                     onClick={() => toggleGenre(slug)}
-                  >
-                    {item.cover && (
-                      <img
-                        className="pustaka-genre-art"
-                        src={coverUrl(item.cover)}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        aria-hidden="true"
-                        onError={(event) => {
-                          event.currentTarget.style.display = 'none';
-                        }}
-                      />
-                    )}
-                    <span className="pustaka-genre-no" aria-hidden="true">
-                      {String(item.no).padStart(2, '0')}
-                    </span>
-                    <span className="pustaka-genre-name">{item.label}</span>
-                  </button>
+                  />
                 </li>
               );
             })}

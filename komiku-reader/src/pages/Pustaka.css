@@ -273,60 +273,15 @@
   padding: 0.3rem 0 0.4rem;
 }
 
-.pustaka-genre-art { display: none; }
-
 .pustaka-index.is-open .pustaka-genre-list,
 .pustaka-index.has-query .pustaka-genre-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 1.1rem;
+  column-gap: 0.55rem;
+  row-gap: 0.55rem;
 }
 
-.pustaka-genre {
-  display: flex;
-  width: 100%;
-  min-height: 2rem;
-  align-items: center;
-  gap: 0.55rem;
-  border-bottom: 1px solid var(--ui-line-soft);
-  color: var(--ui-muted);
-  text-align: left;
-  transition: color 0.15s ease;
-}
-
-.pustaka-genre-no {
-  width: 1.3rem;
-  flex: 0 0 auto;
-  color: var(--ui-ochre);
-  font-family: var(--font-display);
-  font-size: 0.56rem;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.04em;
-}
-
-.pustaka-genre-name {
-  min-width: 0;
-  overflow: hidden;
-  font-size: 0.76rem;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pustaka-genre:hover { color: var(--ui-text); }
-.pustaka-genre:hover .pustaka-genre-name { color: var(--ui-accent); }
-
-.pustaka-genre[aria-pressed="true"] {
-  color: var(--ui-accent);
-  font-weight: 800;
-}
-
-.pustaka-genre[aria-pressed="true"] .pustaka-genre-no { color: var(--ui-accent); }
-
-.pustaka-genre:focus-visible {
-  outline: 2px solid var(--ui-accent);
-  outline-offset: -2px;
-}
+.pustaka-genre-list > li { min-width: 0; }
 
 @media (max-width: 899px) {
   .pustaka-index.is-open .pustaka-genre-list,
@@ -335,106 +290,15 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
-    column-gap: 0.55rem;
-    row-gap: 0.55rem;
     padding: 0.45rem 0 0.55rem;
   }
 
-  .pustaka-genre-list > li { min-width: 0; }
+  .pustaka-genre-list > li {
+    display: flex;
+  }
 
-  .pustaka-genre {
-    position: relative;
+  .pustaka-genre-list .genre-card {
     height: 100%;
-    min-height: 4.35rem;
-    padding: 0.5rem 0.7rem;
-    overflow: hidden;
-    border: 0;
-    border-radius: var(--ui-radius);
-    background: #050508;
-    isolation: isolate;
-  }
-
-  .pustaka-genre-art {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: center 22%;
-    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.08) 0%, rgba(0, 0, 0, 0.32) 46%, rgba(0, 0, 0, 0.88) 100%);
-    mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.08) 0%, rgba(0, 0, 0, 0.32) 46%, rgba(0, 0, 0, 0.88) 100%);
-    mask-size: 100% 100%;
-    mask-repeat: no-repeat;
-    transition: transform 0.25s ease;
-  }
-
-  .pustaka-genre:hover .pustaka-genre-art { transform: scale(1.05); }
-  .pustaka-genre-no { display: none; }
-
-  .pustaka-genre-name {
-    position: relative;
-    z-index: 2;
-    display: -webkit-box;
-    overflow: hidden;
-    color: #fff;
-    font-size: 0.74rem;
-    font-weight: 800;
-    letter-spacing: 0.025em;
-    line-height: 1.15;
-    text-overflow: clip;
-    text-transform: uppercase;
-    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
-    white-space: normal;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-
-  .pustaka-genre:hover .pustaka-genre-name,
-  .pustaka-genre[aria-pressed="true"] .pustaka-genre-name { color: #fff; }
-
-  .pustaka-genre[aria-pressed="true"]::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 3;
-    border: 2px solid var(--ui-accent);
-    border-radius: inherit;
-    pointer-events: none;
-  }
-
-  html.light .pustaka-genre {
-    background: var(--ui-surface-raised);
-  }
-
-  html.light .pustaka-genre::before {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    background: linear-gradient(
-      90deg,
-      var(--ui-surface-raised) 0%,
-      color-mix(in srgb, var(--ui-surface-raised) 88%, transparent) 52%,
-      transparent 100%
-    );
-    content: "";
-    pointer-events: none;
-  }
-
-  html.light .pustaka-genre-art {
-    -webkit-mask-image: none;
-    mask-image: none;
-  }
-
-  html.light .pustaka-genre-name {
-    color: var(--ui-text);
-    text-shadow: none;
-  }
-
-  html.light .pustaka-genre:hover .pustaka-genre-name,
-  html.light .pustaka-genre[aria-pressed="true"] .pustaka-genre-name {
-    color: var(--ui-accent);
   }
 }
 
@@ -494,6 +358,70 @@
     grid-template-columns: none;
     column-gap: 0;
     padding: 0.35rem 0 0;
+  }
+
+  .pustaka-index .pustaka-genre-list .genre-card {
+    display: flex;
+    height: auto;
+    min-height: 2rem;
+    gap: 0.55rem;
+    padding: 0;
+    border: 0;
+    border-bottom: 1px solid var(--ui-line-soft);
+    border-radius: 0;
+    background: transparent;
+    color: var(--ui-muted);
+    isolation: auto;
+    transition: color 0.15s ease;
+  }
+
+  .pustaka-index .pustaka-genre-list .genre-card::before,
+  .pustaka-index .pustaka-genre-list .genre-card::after,
+  .pustaka-index .pustaka-genre-list .genre-card-art {
+    display: none;
+  }
+
+  .pustaka-index .pustaka-genre-list .genre-card-no {
+    display: block;
+    width: 1.3rem;
+    flex: 0 0 auto;
+    color: var(--ui-ochre);
+    font-family: var(--font-display);
+    font-size: 0.56rem;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+  }
+
+  .pustaka-index .pustaka-genre-list .genre-card-name {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    color: inherit;
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: inherit;
+    text-overflow: ellipsis;
+    text-shadow: none;
+    text-transform: none;
+    white-space: nowrap;
+  }
+
+  .pustaka-index .pustaka-genre-list .genre-card:hover {
+    color: var(--ui-text);
+  }
+
+  .pustaka-index .pustaka-genre-list .genre-card:hover .genre-card-name {
+    color: var(--ui-accent);
+  }
+
+  .pustaka-index .pustaka-genre-list .genre-card[aria-pressed="true"] {
+    color: var(--ui-accent);
+    font-weight: 800;
+  }
+
+  .pustaka-index .pustaka-genre-list .genre-card[aria-pressed="true"] .genre-card-no {
+    color: var(--ui-accent);
   }
 }
 
@@ -666,8 +594,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .pustaka-index-toggle svg,
-  .pustaka-type,
-  .pustaka-genre,
-  .pustaka-genre-art { transition: none; }
+  .pustaka-type { transition: none; }
   .pustaka-more .lucide-loader-circle { animation: none; }
 }

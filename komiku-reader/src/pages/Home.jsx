@@ -4,6 +4,7 @@ import { Link, useSearchParams, useLocation } from 'react-router-dom';
 import { Loader2, X, ChevronRight } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard, { CoverBadges } from '../components/MangaCard';
+import GenreCard from '../components/GenreCard';
 import LibraryTile from '../components/LibraryTile';
 import ReadingQueuePanel from '../components/ReadingQueuePanel';
 import SettingsMobile from '../components/SettingsMobile';
@@ -1775,35 +1776,19 @@ export default function Home() {
                   </div>
 
                   <div className="genre-index">
-                    {visibleGenres.map((genItem, idx) => {
-                      const cover = genreCoverFor(genItem);
-                      return (
-                        <Link
-                          key={`genre-${idx}`}
-                          to={`/pustaka?genre=${encodeURIComponent(genItem.slug)}`}
-                          title={genItem.count ? `${genItem.count.toLocaleString('id-ID')} komik di Komiku` : undefined}
-                          aria-label={`Baca genre ${genItem.name}${genItem.count ? `, ${genItem.count.toLocaleString('id-ID')} komik di Komiku` : ''}`}
-                          className="genre-index-item"
-                        >
-                          {cover && (
-                            <img
-                              className="genre-index-art"
-                              src={coverUrl(cover)}
-                              alt=""
-                              loading="eager"
-                              decoding="async"
-                              aria-hidden="true"
-                              onError={(event) => {
-                                event.currentTarget.style.display = 'none';
-                              }}
-                            />
-                          )}
-                          <span className="genre-index-no">{String(idx + 1).padStart(2, '0')}</span>
-                          <span className="genre-index-name">{genItem.name}</span>
-                          <span className="genre-index-count">{genItem.count ? formatCompactCount(genItem.count) : ''}</span>
-                        </Link>
-                      );
-                    })}
+                    {visibleGenres.map((genItem, idx) => (
+                      <GenreCard
+                        key={`genre-${idx}`}
+                        to={`/pustaka?genre=${encodeURIComponent(genItem.slug)}`}
+                        title={genItem.count ? `${genItem.count.toLocaleString('id-ID')} komik di Komiku` : undefined}
+                        ariaLabel={`Baca genre ${genItem.name}${genItem.count ? `, ${genItem.count.toLocaleString('id-ID')} komik di Komiku` : ''}`}
+                        name={genItem.name}
+                        cover={genreCoverFor(genItem)}
+                        index={idx + 1}
+                        count={genItem.count ? formatCompactCount(genItem.count) : ''}
+                        loading="eager"
+                      />
+                    ))}
                   </div>
 
                   {genreModalOpen && dropdownGenres.length > 0 && createPortal(
