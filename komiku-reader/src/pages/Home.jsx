@@ -761,7 +761,9 @@ export default function Home() {
     : activeHero?.db_genres || []).slice(0, 3);
   const heroSynopsis = activeHeroDetail?.desc
     || (activeHero?.desc && activeHero.desc.length > 80 ? activeHero.desc : '');
-  const heroImage = activeHeroDetail?.cover || activeHero?.cover || '';
+  // Keep the feed cover as the single hero source so the image never swaps
+  // when the detail request hydrates.
+  const heroImage = activeHero?.cover || '';
 
   const feedModel = useMemo(() => {
     if (!isHomeView && !needsBookmarkSuggestions) {
