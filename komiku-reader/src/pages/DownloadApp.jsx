@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import {
-  Check,
+  ChevronDown,
   CircleAlert,
   Download,
   ExternalLink,
@@ -112,6 +112,49 @@ function useReleases() {
   return { ...state, reload };
 }
 
+function ReleaseError({ title, message, onRetry }) {
+  return (
+    <div className="dl-error" role="alert">
+      <span className="dl-error-icon" aria-hidden="true">
+        <CircleAlert className="h-5 w-5" />
+      </span>
+      <div>
+        <strong>{title}</strong>
+        <p>{message}</p>
+        <div className="dl-error-actions">
+          <button type="button" className="btn-secondary" onClick={onRetry}>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            Coba lagi
+          </button>
+          <a
+            className="dl-inline-link"
+            href={GITHUB_RELEASES}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Buka rilis di GitHub <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AccordionItem({ index, title, children }) {
+  return (
+    <details>
+      <summary>
+        <span className="dl-acc-heading">
+          <span className="dl-acc-index">{index}</span>
+          <span>{title}</span>
+        </span>
+        <ChevronDown className="dl-acc-chevron" aria-hidden="true" />
+      </summary>
+      <div className="dl-details-body">{children}</div>
+    </details>
+  );
+}
+
 function DownloadPage() {
   const location = useLocation();
   const releases = useReleases();
@@ -143,14 +186,29 @@ function DownloadPage() {
 
   const releaseMeta = useMemo(() => {
     const data = releases.data;
-    if (!data) return 'Versi terbaru di GitHub Releases';
+    if (!data) {
+      return releases.status === 'loading'
+        ? 'Memuat rilis terbaru dari GitHub…'
+        : 'Versi terbaru di GitHub Releases';
+    }
     const parts = [];
     if (data.version) parts.push(`Versi ${data.version}`);
     const date = formatDate(data.publishedAt);
     if (date) parts.push(date);
     if (totalPackages > 0) parts.push(`${totalPackages} paket`);
     return parts.join(' · ') || 'Versi terbaru di GitHub Releases';
-  }, [releases.data, totalPackages]);
+  }, [releases.data, releases.status, totalPackages]);
+
+  const loading = releases.status === 'loading';
+  const statVersion = releases.data?.version
+    ? `v${releases.data.version}`
+    : loading ? '…' : '—';
+  const statPackages = totalPackages > 0
+    ? String(totalPackages)
+    : loading ? '…' : '—';
+  const statPlatforms = platforms.length > 0
+    ? String(platforms.length)
+    : loading ? '…' : '—';
 
   useEffect(() => {
     const previousTitle = document.title;
@@ -222,7 +280,7 @@ function DownloadPage() {
         <div className="dl-hero-copy">
           <p className="kicker">Aplikasi ToonAmora</p>
           <h1 id="download-hero-title" className="dl-hero-title">
-            Baca manga di layar yang kamu punya.
+            Baca manga di layar yang kamu punya<span className="dl-title-dot" aria-hidden="true">.</span>
           </h1>
           <p className="dl-hero-lede">
             Katalog Komiku, Wurmz, dan CGBUM dalam satu aplikasi. Tersedia untuk
@@ -247,38 +305,61 @@ function DownloadPage() {
             </a>
           </div>
 
-          <p className="dl-release-meta">{releaseMeta}</p>
-          <p className="dl-fineprint">
-            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            Rilis resmi dari GitHub Releases. Versi dan ukuran file diambil langsung
-            dari rilis terbaru.
-          </p>
+          <div className="dl-hero-meta">
+            <p className="dl-release-meta">{releaseMeta}</p>
+            <p className="dl-fineprint">
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              Rilis resmi dari GitHub Releases. Versi dan ukuran file diambil langsung
+              dari rilis terbaru.
+            </p>
+          </div>
         </div>
 
         <figure className="dl-hero-visual">
-          <div className="dl-shot dl-shot-desktop">
-            <img
-              src="/download/shot-desktop.webp"
-              width="1428"
-              height="896"
-              alt="Beranda ToonAmora di desktop: pilihan hari ini, pembaruan chapter, dan peringkat mingguan."
-              fetchPriority="high"
-              decoding="async"
-            />
-          </div>
-          <div className="dl-shot dl-shot-mobile">
-            <img
-              src="/download/shot-mobile.webp"
-              width="378"
-              height="840"
-              alt="Beranda ToonAmora di Android dengan pilihan hari ini dan daftar pembaruan."
-              loading="lazy"
-              decoding="async"
-            />
+          <div className="dl-shot-stage">
+            <div className="dl-shot dl-shot-desktop">
+              <img
+                src="/download/shot-desktop.webp"
+                width="1428"
+                height="896"
+                alt="Beranda ToonAmora di desktop: pilihan hari ini, pembaruan chapter, dan peringkat mingguan."
+                fetchPriority="high"
+                decoding="async"
+              />
+            </div>
+            <div className="dl-shot dl-shot-mobile">
+              <img
+                src="/download/shot-mobile.webp"
+                width="378"
+                height="840"
+                alt="Beranda ToonAmora di Android dengan pilihan hari ini dan daftar pembaruan."
+                loading="lazy"
+                decoding="async"
+              />
+            </div>
           </div>
           <figcaption>Beranda ToonAmora di desktop dan Android.</figcaption>
         </figure>
       </section>
+
+      <div className="dl-stats" role="list" aria-label="Ringkasan rilis">
+        <div className="dl-stat" role="listitem">
+          <strong>{statVersion}</strong>
+          <span>Versi terbaru</span>
+        </div>
+        <div className="dl-stat" role="listitem">
+          <strong>{statPackages}</strong>
+          <span>Paket tersedia</span>
+        </div>
+        <div className="dl-stat" role="listitem">
+          <strong>{statPlatforms}</strong>
+          <span>Platform</span>
+        </div>
+        <div className="dl-stat" role="listitem">
+          <strong>GPL-3.0</strong>
+          <span>Lisensi terbuka</span>
+        </div>
+      </div>
 
       <section className="dl-section" id="unduh" aria-labelledby="download-packages-title">
         <div className="dl-section-head">
@@ -290,56 +371,53 @@ function DownloadPage() {
           </p>
         </div>
 
-        {releases.status === 'loading' && (
-          <p className="dl-state" role="status">
-            <Loader2 className="dl-spinner h-4 w-4" aria-hidden="true" />
-            Memuat daftar rilis dari GitHub…
-          </p>
+        {loading && (
+          <>
+            <p className="dl-state" role="status">
+              <Loader2 className="dl-spinner h-4 w-4" aria-hidden="true" />
+              Memuat daftar rilis dari GitHub…
+            </p>
+            <div className="dl-platforms dl-platforms-skeleton" aria-hidden="true">
+              {[0, 1].map((card) => (
+                <div className="dl-skeleton-card" key={card}>
+                  <div className="dl-skeleton-head">
+                    <span className="dl-skeleton-icon" />
+                    <div className="dl-skeleton-copy">
+                      <span className="dl-skeleton-line dl-skeleton-title" />
+                      <span className="dl-skeleton-line dl-skeleton-sub" />
+                    </div>
+                  </div>
+                  <div className="dl-skeleton-rows">
+                    {[0, 1, 2, 3].map((row) => (
+                      <div className="dl-skeleton-row" key={row}>
+                        <div className="dl-skeleton-copy">
+                          <span className="dl-skeleton-line dl-skeleton-label" />
+                          <span className="dl-skeleton-line dl-skeleton-detail" />
+                        </div>
+                        <span className="dl-skeleton-pill" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         )}
 
         {releases.status === 'error' && (
-          <div className="dl-error" role="alert">
-            <p>
-              <strong>Daftar rilis tidak bisa dimuat.</strong> {releases.error}
-            </p>
-            <div className="dl-error-actions">
-              <button type="button" className="btn-secondary" onClick={releases.reload}>
-                <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                Coba lagi
-              </button>
-              <a
-                className="dl-inline-link"
-                href={GITHUB_RELEASES}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Buka rilis di GitHub <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
-            </div>
-          </div>
+          <ReleaseError
+            title="Daftar rilis tidak bisa dimuat."
+            message={releases.error}
+            onRetry={releases.reload}
+          />
         )}
 
         {releases.status === 'ready' && platforms.length === 0 && (
-          <div className="dl-error" role="alert">
-            <p>
-              <strong>Rilis terbaru belum memuat paket yang dikenali.</strong> Buka
-              halaman rilis GitHub untuk mengambil berkas terbaru.
-            </p>
-            <div className="dl-error-actions">
-              <button type="button" className="btn-secondary" onClick={releases.reload}>
-                <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                Coba lagi
-              </button>
-              <a
-                className="dl-inline-link"
-                href={GITHUB_RELEASES}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Buka rilis di GitHub <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
-            </div>
-          </div>
+          <ReleaseError
+            title="Rilis terbaru belum memuat paket yang dikenali."
+            message="Buka halaman rilis GitHub untuk mengambil berkas terbaru."
+            onRetry={releases.reload}
+          />
         )}
 
         {releases.status === 'ready' && platforms.length > 0 && (
@@ -348,7 +426,7 @@ function DownloadPage() {
               {platforms.map((platform) => (
                 <a key={platform.id} href={`#${platform.id}`}>
                   {platform.name}
-                  <span>{platform.files.length}</span>
+                  <span className="dl-jump-count">{platform.files.length}</span>
                 </a>
               ))}
             </nav>
@@ -371,6 +449,7 @@ function DownloadPage() {
                         <h3 id={`platform-${platform.id}-title`}>{platform.name}</h3>
                         {platform.note && <p>{platform.note}</p>}
                       </div>
+                      <span className="dl-platform-count">{platform.files.length} paket</span>
                     </header>
 
                     <div className="dl-files">
@@ -383,7 +462,7 @@ function DownloadPage() {
                           <span className="dl-file-main">
                             <span className="dl-file-label">
                               {file.label}
-                              {file.primary && <em>disarankan</em>}
+                              {file.primary && <em>Disarankan</em>}
                             </span>
                             {file.detail && <span className="dl-file-detail">{file.detail}</span>}
                           </span>
@@ -392,7 +471,7 @@ function DownloadPage() {
                               <span className="dl-file-size">{formatSize(file.size)}</span>
                             )}
                             <span className="dl-file-action">
-                              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                              <Download className="h-3 w-3" aria-hidden="true" />
                               Unduh
                             </span>
                           </span>
@@ -415,75 +494,80 @@ function DownloadPage() {
         </p>
       </section>
 
-      <section className="dl-section" id="pasang" aria-labelledby="download-install-title">
-        <div className="dl-section-head">
-          <p className="kicker">Panduan</p>
-          <h2 id="download-install-title">Sebelum memasang.</h2>
-          <p>
-            Paket desktop belum ditandatangani. Windows dan macOS akan menampilkan
-            peringatan saat pertama dibuka; ini normal untuk rilis ini.
+      <section className="dl-section dl-split" id="pasang" aria-labelledby="download-install-title">
+        <div className="dl-split-intro">
+          <div className="dl-section-head">
+            <p className="kicker">Panduan</p>
+            <h2 id="download-install-title">Sebelum memasang.</h2>
+            <p>
+              Paket desktop belum ditandatangani. Windows dan macOS akan menampilkan
+              peringatan saat pertama dibuka; ini normal untuk rilis ini.
+            </p>
+          </div>
+          <p className="dl-hint">
+            Cocokkan SHA-256 file dengan{' '}
+            <a href={checksums.all || CHECKSUM_DESKTOP} target="_blank" rel="noopener noreferrer">
+              checksum desktop
+            </a>{' '}
+            atau{' '}
+            <a href={checksums.apk || CHECKSUM_ANDROID} target="_blank" rel="noopener noreferrer">
+              checksum Android
+            </a>{' '}
+            sebelum memasang.
           </p>
         </div>
 
-        <div className="dl-details">
-          <details>
-            <summary>Windows</summary>
-            <div className="dl-details-body">
-              <p>
-                <strong>Installer .exe</strong> adalah pilihan termudah. Jalankan file,
-                ikuti wizard, lalu buka ToonAmora dari Start Menu. Kalau SmartScreen
-                muncul, pilih <strong>More info</strong>, lalu <strong>Run anyway</strong>.
-              </p>
-              <p>
-                <strong>MSI</strong> juga memakai wizard installer. <strong>Zip portable</strong>{' '}
-                tidak perlu instalasi: ekstrak ke folder biasa, lalu jalankan{' '}
-                <code>toonamora-desktop.exe</code>. <strong>Exe langsung</strong> bisa
-                dijalankan tanpa installer, tetapi tetap memicu peringatan yang sama.
-              </p>
-              <p>Dibutuhkan Windows 10 atau 11 64-bit. Kalau ragu, pakai installer .exe.</p>
-            </div>
-          </details>
+        <div className="dl-accordion">
+          <AccordionItem index="01" title="Windows">
+            <p>
+              <strong>Installer .exe</strong> adalah pilihan termudah. Jalankan file,
+              ikuti wizard, lalu buka ToonAmora dari Start Menu. Kalau SmartScreen
+              muncul, pilih <strong>More info</strong>, lalu <strong>Run anyway</strong>.
+            </p>
+            <p>
+              <strong>MSI</strong> juga memakai wizard installer. <strong>Zip portable</strong>{' '}
+              tidak perlu instalasi: ekstrak ke folder biasa, lalu jalankan{' '}
+              <code>toonamora-desktop.exe</code>. <strong>Exe langsung</strong> bisa
+              dijalankan tanpa installer, tetapi tetap memicu peringatan yang sama.
+            </p>
+            <p>Dibutuhkan Windows 10 atau 11 64-bit. Kalau ragu, pakai installer .exe.</p>
+          </AccordionItem>
 
-          <details>
-            <summary>macOS</summary>
-            <div className="dl-details-body">
-              <p>
-                Cek chip lewat menu Apple → <strong>About This Mac</strong>. Pilih DMG
-                universal kalau kamu tidak yakin; DMG Apple Silicon dan Intel lebih kecil
-                dan hanya jalan di arsitektur yang sesuai.
-              </p>
-              <p>
-                Buka DMG, seret ToonAmora ke folder Applications, lalu keluarkan DMG.
-                Saat pertama dibuka, klik kanan ToonAmora di Finder, pilih{' '}
-                <strong>Open</strong>, lalu <strong>Open</strong> sekali lagi. Kalau
-                peringatan muncul lagi, buka System Settings → Privacy &amp; Security,
-                lalu pilih <strong>Open Anyway</strong>.
-              </p>
-              <p>
-                Untuk paket zip, ekstrak dulu, pindahkan <code>.app</code> ke Applications,
-                lalu ikuti langkah pertama tadi. Kalau macOS bilang aplikasi rusak padahal
-                checksum cocok, hapus tanda karantina:
-              </p>
-              <pre><code>{`xattr -dr com.apple.quarantine \\
+          <AccordionItem index="02" title="macOS">
+            <p>
+              Cek chip lewat menu Apple → <strong>About This Mac</strong>. Pilih DMG
+              universal kalau kamu tidak yakin; DMG Apple Silicon dan Intel lebih kecil
+              dan hanya jalan di arsitektur yang sesuai.
+            </p>
+            <p>
+              Buka DMG, seret ToonAmora ke folder Applications, lalu keluarkan DMG.
+              Saat pertama dibuka, klik kanan ToonAmora di Finder, pilih{' '}
+              <strong>Open</strong>, lalu <strong>Open</strong> sekali lagi. Kalau
+              peringatan muncul lagi, buka System Settings → Privacy &amp; Security,
+              lalu pilih <strong>Open Anyway</strong>.
+            </p>
+            <p>
+              Untuk paket zip, ekstrak dulu, pindahkan <code>.app</code> ke Applications,
+              lalu ikuti langkah pertama tadi. Kalau macOS bilang aplikasi rusak padahal
+              checksum cocok, hapus tanda karantina:
+            </p>
+            <pre><code>{`xattr -dr com.apple.quarantine \\
   /Applications/ToonAmora.app`}</code></pre>
-            </div>
-          </details>
+          </AccordionItem>
 
-          <details>
-            <summary>Linux</summary>
-            <div className="dl-details-body">
-              <p>
-                <strong>AppImage</strong> paling praktis dan jalan di semua distro x86_64.
-                Beri izin eksekusi, lalu jalankan:
-              </p>
-              <pre><code>{`chmod +x ToonAmora_*.AppImage
+          <AccordionItem index="03" title="Linux">
+            <p>
+              <strong>AppImage</strong> paling praktis dan jalan di semua distro x86_64.
+              Beri izin eksekusi, lalu jalankan:
+            </p>
+            <pre><code>{`chmod +x ToonAmora_*.AppImage
 ./ToonAmora_*.AppImage`}</code></pre>
-              <p>
-                Kalau muncul error FUSE, pasang paket FUSE 2 dari repo distro atau jalankan
-                dengan <code>--appimage-extract-and-run</code>.
-              </p>
-              <p>Paket distro dipasang lewat package manager masing-masing:</p>
-              <pre><code>{`# Debian, Ubuntu, Mint
+            <p>
+              Kalau muncul error FUSE, pasang paket FUSE 2 dari repo distro atau jalankan
+              dengan <code>--appimage-extract-and-run</code>.
+            </p>
+            <p>Paket distro dipasang lewat package manager masing-masing:</p>
+            <pre><code>{`# Debian, Ubuntu, Mint
 sudo apt install ./ToonAmora_*.deb
 
 # Fedora, openSUSE
@@ -492,112 +576,88 @@ sudo dnf install ./ToonAmora-*.rpm
 # Arch, Manjaro
 sudo pacman -U \\
   toonamora-bin-*.pkg.tar.zst`}</code></pre>
-              <p>
-                Tar.gz portable cukup diekstrak lalu dijalankan. Semua paket Linux butuh
-                WebKitGTK 4.1 dan GTK 3; deb, rpm, dan paket Arch menariknya otomatis,
-                sedangkan tar.gz perlu dipastikan sendiri.
-              </p>
-            </div>
-          </details>
+            <p>
+              Tar.gz portable cukup diekstrak lalu dijalankan. Semua paket Linux butuh
+              WebKitGTK 4.1 dan GTK 3; deb, rpm, dan paket Arch menariknya otomatis,
+              sedangkan tar.gz perlu dipastikan sendiri.
+            </p>
+          </AccordionItem>
 
-          <details>
-            <summary>Android</summary>
-            <div className="dl-details-body">
-              <p>
-                Butuh Android 7.0 atau lebih baru. Pilih universal kalau ragu; arm64-v8a
-                untuk HP 64-bit modern, armeabi-v7a untuk HP 32-bit lama, dan x86_64 hanya
-                untuk emulator. Versi x86_64 masih eksperimental.
-              </p>
-              <p>
-                Buka APK dari browser atau file manager. Di Android 8 ke atas, izinkan
-                aplikasi itu memasang dari sumber tidak dikenal, lalu tekan{' '}
-                <strong>Install</strong>. Kalau Play Protect memperingatkan, lanjutkan hanya
-                setelah checksum cocok.
-              </p>
-              <p>
-                Pembaruan berikutnya lewat <strong>Pengaturan → Periksa pembaruan</strong>{' '}
-                di aplikasi. Kalau kamu masih memakai v0.1.8 atau lebih lama, uninstall dulu
-                karena tanda tangannya berbeda. Bookmark, riwayat, dan unduhan lokal ikut
-                terhapus, jadi cadangkan dulu.
-              </p>
-            </div>
-          </details>
-        </div>
-
-        <p className="dl-hint">
-          Cocokkan SHA-256 file dengan{' '}
-          <a href={checksums.all || CHECKSUM_DESKTOP} target="_blank" rel="noopener noreferrer">
-            checksum desktop
-          </a>{' '}
-          atau{' '}
-          <a href={checksums.apk || CHECKSUM_ANDROID} target="_blank" rel="noopener noreferrer">
-            checksum Android
-          </a>{' '}
-          sebelum memasang.
-        </p>
-      </section>
-
-      <section className="dl-section" id="faq" aria-labelledby="download-faq-title">
-        <div className="dl-section-head">
-          <p className="kicker">Pertanyaan</p>
-          <h2 id="download-faq-title">Yang sering ditanyakan.</h2>
-          <p>Hal yang sering ditanyakan sebelum memasang ToonAmora.</p>
-        </div>
-
-        <div className="dl-details">
-          <details>
-            <summary>APK mana yang harus saya pilih?</summary>
-            <div className="dl-details-body">
-              <p>
-                Pilih APK universal kalau ragu. Arm64-v8a untuk HP 64-bit modern,
-                armeabi-v7a untuk HP 32-bit, dan x86_64 hanya untuk emulator.
-              </p>
-            </div>
-          </details>
-          <details>
-            <summary>Kenapa aplikasi desktop memicu peringatan?</summary>
-            <div className="dl-details-body">
-              <p>
-                Paket desktop belum ditandatangani dengan sertifikat Windows atau Apple
-                Developer. SmartScreen dan Gatekeeper akan memperingatkan file yang belum
-                dikenal. Unduh dari halaman rilis resmi dan cocokkan checksum sebelum
-                menjalankannya.
-              </p>
-            </div>
-          </details>
-          <details>
-            <summary>Apakah katalog manga diunduh terpisah?</summary>
-            <div className="dl-details-body">
-              <p>
-                Ya. Katalog Komiku, Wurmz, dan CGBUM tidak tertanam di paket agar APK dan
-                aplikasi desktop lebih kecil. Saat pertama jalan, aplikasi mengunduh
-                play.db.omz sekali dari rilis catalog-data dengan progres dan verifikasi
-                SHA-256, lalu menyimpannya di folder data. Setelah itu aplikasi bisa dibuka
-                tanpa internet; instalasi lama yang sudah punya katalog tidak mengunduh
-                ulang.
-              </p>
-            </div>
-          </details>
-          <details>
-            <summary>Apakah halaman ini mengumpulkan data?</summary>
-            <div className="dl-details-body">
-              <p>
-                Tidak ada analytics atau cookie pelacak. Hanya pilihan tema yang disimpan
-                di localStorage browser kamu.
-              </p>
-            </div>
-          </details>
+          <AccordionItem index="04" title="Android">
+            <p>
+              Butuh Android 7.0 atau lebih baru. Pilih universal kalau ragu; arm64-v8a
+              untuk HP 64-bit modern, armeabi-v7a untuk HP 32-bit lama, dan x86_64 hanya
+              untuk emulator. Versi x86_64 masih eksperimental.
+            </p>
+            <p>
+              Buka APK dari browser atau file manager. Di Android 8 ke atas, izinkan
+              aplikasi itu memasang dari sumber tidak dikenal, lalu tekan{' '}
+              <strong>Install</strong>. Kalau Play Protect memperingatkan, lanjutkan hanya
+              setelah checksum cocok.
+            </p>
+            <p>
+              Pembaruan berikutnya lewat <strong>Pengaturan → Periksa pembaruan</strong>{' '}
+              di aplikasi. Kalau kamu masih memakai v0.1.8 atau lebih lama, uninstall dulu
+              karena tanda tangannya berbeda. Bookmark, riwayat, dan unduhan lokal ikut
+              terhapus, jadi cadangkan dulu.
+            </p>
+          </AccordionItem>
         </div>
       </section>
 
-      <section className="dl-section" id="sumber" aria-labelledby="download-source-title">
-        <div className="dl-section-head">
-          <p className="kicker">Sumber</p>
-          <h2 id="download-source-title">Rilis dan kode.</h2>
-          <p>
-            ToonAmora adalah perangkat lunak bebas. Kode sumber, catatan rilis, dan
-            checksum tersedia di GitHub.
-          </p>
+      <section className="dl-section dl-split" id="faq" aria-labelledby="download-faq-title">
+        <div className="dl-split-intro">
+          <div className="dl-section-head">
+            <p className="kicker">Pertanyaan</p>
+            <h2 id="download-faq-title">Yang sering ditanyakan.</h2>
+            <p>Hal yang sering ditanyakan sebelum memasang ToonAmora.</p>
+          </div>
+        </div>
+
+        <div className="dl-accordion">
+          <AccordionItem index="01" title="APK mana yang harus saya pilih?">
+            <p>
+              Pilih APK universal kalau ragu. Arm64-v8a untuk HP 64-bit modern,
+              armeabi-v7a untuk HP 32-bit, dan x86_64 hanya untuk emulator.
+            </p>
+          </AccordionItem>
+          <AccordionItem index="02" title="Kenapa aplikasi desktop memicu peringatan?">
+            <p>
+              Paket desktop belum ditandatangani dengan sertifikat Windows atau Apple
+              Developer. SmartScreen dan Gatekeeper akan memperingatkan file yang belum
+              dikenal. Unduh dari halaman rilis resmi dan cocokkan checksum sebelum
+              menjalankannya.
+            </p>
+          </AccordionItem>
+          <AccordionItem index="03" title="Apakah katalog manga diunduh terpisah?">
+            <p>
+              Ya. Katalog Komiku, Wurmz, dan CGBUM tidak tertanam di paket agar APK dan
+              aplikasi desktop lebih kecil. Saat pertama jalan, aplikasi mengunduh
+              play.db.omz sekali dari rilis catalog-data dengan progres dan verifikasi
+              SHA-256, lalu menyimpannya di folder data. Setelah itu aplikasi bisa dibuka
+              tanpa internet; instalasi lama yang sudah punya katalog tidak mengunduh
+              ulang.
+            </p>
+          </AccordionItem>
+          <AccordionItem index="04" title="Apakah halaman ini mengumpulkan data?">
+            <p>
+              Tidak ada analytics atau cookie pelacak. Hanya pilihan tema yang disimpan
+              di localStorage browser kamu.
+            </p>
+          </AccordionItem>
+        </div>
+      </section>
+
+      <section className="dl-section dl-split" id="sumber" aria-labelledby="download-source-title">
+        <div className="dl-split-intro">
+          <div className="dl-section-head">
+            <p className="kicker">Sumber</p>
+            <h2 id="download-source-title">Rilis dan kode.</h2>
+            <p>
+              ToonAmora adalah perangkat lunak bebas. Kode sumber, catatan rilis, dan
+              checksum tersedia di GitHub.
+            </p>
+          </div>
         </div>
 
         <ul className="dl-source-list">
@@ -609,8 +669,11 @@ sudo pacman -U \\
                   href={link.href}
                   {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
                 >
-                  <span>{link.label}</span>
-                  <span>{link.meta}</span>
+                  <span className="dl-source-label">{link.label}</span>
+                  <span className="dl-source-meta">
+                    {link.meta}
+                    {external && <ExternalLink aria-hidden="true" />}
+                  </span>
                 </a>
               </li>
             );
