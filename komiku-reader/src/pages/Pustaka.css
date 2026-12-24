@@ -403,6 +403,39 @@
     border-radius: inherit;
     pointer-events: none;
   }
+
+  html.light .pustaka-genre {
+    background: var(--ui-surface-raised);
+  }
+
+  html.light .pustaka-genre::before {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(
+      90deg,
+      var(--ui-surface-raised) 0%,
+      color-mix(in srgb, var(--ui-surface-raised) 88%, transparent) 52%,
+      transparent 100%
+    );
+    content: "";
+    pointer-events: none;
+  }
+
+  html.light .pustaka-genre-art {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  html.light .pustaka-genre-name {
+    color: var(--ui-text);
+    text-shadow: none;
+  }
+
+  html.light .pustaka-genre:hover .pustaka-genre-name,
+  html.light .pustaka-genre[aria-pressed="true"] .pustaka-genre-name {
+    color: var(--ui-accent);
+  }
 }
 
 .pustaka-results {
