@@ -33,7 +33,7 @@ Nuansanya editorial dan netral: tinta solid di atas bidang gelap atau putih bers
 - Wordmark "ToonAmora" memakai dua huruf O pada "Toon" sebagai mata kepiting kawaii: elips putih `#fbfafd` dengan chevron mengarah ke dalam berwarna `#2b2a30`, lalu "Amora" memakai `--ui-accent`.
 - Ukuran `.brand-name`: 1.35rem, 1.55rem mulai 768 px, dan 1.18rem di app bar ponsel (639 px ke bawah). Selalu Bricolage Grotesque 800, tracking `-0.06em`, line-height 0.9. `.brand-eye` berukuran 0.548em x 0.556em. Jarak antar huruf sudah dikoreksi manual (`.brand-letter-t` -0.033em, `.brand-letter-n` 0.032em, antar mata 0.064em).
 - Wordmark footer memakai gambar `wordmark-all-ink.webp` untuk Paper dan `wordmark-paper.webp` untuk Ink, bertukar lewat `html.light`. Ukuran lebar penuh di dalam kolom maksimal 1160 px.
-- Penanda state, avatar, dan lambang sumber memakai **berlian SVG asli** (`M16 0 32 16 16 32 0 16Z`), bukan kotak CSS yang diputar. `RailDiamond` untuk state navigasi, `DiamondAvatar` untuk akun (dan ikon menu pengaturan ponsel, tone `soft` atau `solid`), `RailOriginIcon` untuk lambang Manga/Manhwa/Manhua.
+- Penanda state, avatar, dan lambang sumber memakai **berlian SVG asli** (`M16 0 32 16 16 32 0 16Z`), bukan kotak CSS yang diputar. `RailDiamond` untuk state navigasi SideRail dan menu pengaturan desktop, `DiamondAvatar` untuk akun (dan ikon menu pengaturan ponsel, tone `soft` atau `solid`), `RailOriginIcon` untuk lambang Manga/Manhwa/Manhua.
 - Bendera asal di tile memakai artwork SVG lokal (JP, KR, CN), bukan emoji, supaya tampil sama di Windows. Di pojok cover, bendera tampil sebagai bulatan putih kecil di atas penanda warna.
 - Kalau nama diganti, kombinasi warna, tipografi, ritme halaman, dan penanda berlian harus tetap terasa milik ToonAmora.
 
@@ -379,10 +379,10 @@ Pustaka adalah halaman indeks, bukan feed kedua.
 
 ### Desktop (`>=768px`)
 
-- `.settings-desktop-main` selebar maksimal 1160 px, padding 2rem 1.5rem 6rem (2.5rem 2rem mulai 768 px, 3rem 2.5rem mulai 1024 px). Header memakai kicker, `.page-title`, dan `.page-lede` dengan garis bawah `--ui-line`.
-- Grid dua kolom: sidebar 224 px (204 px di bawah 1024 px) dan panel isi `minmax(0, 1fr)`, gap `clamp(1.75rem, 3.2vw, 2.75rem)`. Sidebar sticky di `top: 5.75rem`.
-- Sidebar memuat kartu akun beravatar berlian 2rem (nama, status sinkronisasi, chevron ke `/akun`) lalu grup Preferensi, Aplikasi, dan Dukungan dengan label `.settings-label`. Tautan navigasi memakai ikon garis Lucide 1rem tanpa berlian, min-height 2.35rem, teks 0.82rem 650; item aktif memakai latar `--ui-accent-soft`, teks `--ui-text`, ikon aksen, dan bilah aksen 2 px di kiri.
-- Panel isi memakai border `--ui-line`, radius 12 px, latar `--ui-surface`, padding `clamp(1.25rem, 2.4vw, 2rem)`. Header panel menampilkan label grup, judul section (Bricolage Grotesque 800), dan deskripsi item. Baris pengaturan min-height 4rem dengan pemisah internal `--ui-line-soft`.
+- `.settings-desktop-main` selebar maksimal 1160 px, padding 1.75rem 1.5rem 6rem (2rem 2rem mulai 768 px, 2.25rem 2.5rem mulai 1024 px). Tanpa header judul/lede; halaman langsung dimulai dari navigasi dan section.
+- Grid dua kolom: sidebar 224 px (204 px di bawah 1024 px) dan panel isi `minmax(0, 780px)`, gap `clamp(1.75rem, 3.2vw, 2.75rem)`. Sidebar sticky di `top: 5.75rem`.
+- Sidebar memuat baris akun datar beravatar berlian 2rem (nama, status sinkronisasi, chevron ke `/akun`) lalu grup Preferensi, Aplikasi, dan Dukungan dengan label `.settings-label` 0.68rem. Tautan navigasi memakai pola SideRail: `RailDiamond` 2rem di belakang ikon Lucide 1rem, min-height 2.625rem, teks 0.88rem 600, sorotan hover dan aktif berupa gradien bertakik dengan berlian membesar dan terisi aksen.
+- Panel isi tidak dibungkus kartu: tanpa border, latar, atau radius. Header panel menampilkan label grup, judul section (Bricolage Grotesque 800), dan deskripsi item dengan garis bawah `--ui-line-soft`. Baris pengaturan min-height 4rem dengan pemisah internal `--ui-line-soft`.
 - Subhalaman dipilih lewat query `?section=...`; section default bila tidak ada adalah item pertama yang tersedia. Mengganti section menggulir ke atas.
 - Panel "Perubahan belum disimpan" menjadi kartu mengambang di kanan bawah (`right: 1.5rem`, `bottom: 1.5rem`, latar `--ui-surface-raised`, border `--ui-line`, shadow fungsional) dengan tombol terapkan min-height 2.4rem; label disembunyikan di bawah 900 px.
 
@@ -532,5 +532,5 @@ Setiap layar data punya empat state: loading, kosong, error, dan terisi.
 - Peringkat desktop dirender maksimal 8 item (10 di ponsel). Di 1024 px ke atas tampil grid 2 kolom; mulai 1280 px menjadi 3 kolom. Karena hanya 8 item, grid 3 kolom tidak pernah terisi penuh 3 x 3.
 - Reader memakai `--t-slate-950` untuk latar halaman, sehingga di Paper edisi terang latarnya `#e4e4e7`, bukan putih murni. Top bar desktop dan bottom nav tetap solid dengan shadow karena mengambang di atas halaman.
 - Reader memulihkan posisi berdasarkan halaman yang sedang terlihat sebelum frame pertama, bukan persentase kasar, dan menghapus posisi tersimpan saat chapter sudah dibaca sampai habis.
-- Pengaturan desktop memakai sidebar teks dengan ikon garis kecil agar tidak terasa seperti menu ponsel yang diperlebar; avatar dan ikon berlian tetap dipakai di kartu akun, bukan di daftar navigasi.
+- Pengaturan desktop memakai bahasa visual SideRail: navigasi kiri memakai `RailDiamond` + sorotan gradien bertakik, isi kanan tampil datar tanpa kartu pembungkus dan tanpa header halaman. Menu pengaturan bukan daftar mobile yang diperlebar.
 - Gate chapter terbuka penuh sejak tarikan dimulai dan meter selalu terlihat dari 0%; yang berubah hanyalah tinggi isian, kecepatan, dan kecerahan kilaunya.

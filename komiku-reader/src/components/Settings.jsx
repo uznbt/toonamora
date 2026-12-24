@@ -25,6 +25,7 @@ import {
 import { useAuth } from '../lib/authContext';
 import { useSync } from '../lib/syncContext';
 import DiamondAvatar from './DiamondAvatar';
+import RailDiamond from './RailDiamond';
 import BackIcon from './BackIcon';
 import { isDesktopShell, isNativeShell, isLocalServer, supportsOfflineDownloads } from '../lib/mobileApp';
 import { readNotifyPrefs, writeNotifyPrefs } from '../lib/notifyPrefs';
@@ -1839,16 +1840,6 @@ export default function Settings({ layout = 'mobile' }) {
     const item = group?.items.find((entry) => entry.key === desktopSection);
     return (
       <main className="settings-desktop-main">
-        <header className="settings-desktop-head">
-          <div>
-            <p className="kicker">ToonAmora</p>
-            <h1 className="page-title">Pengaturan</h1>
-            <p className="page-lede">
-              Kelola tampilan, filter konten, notifikasi, dan aplikasi dalam satu tempat.
-            </p>
-          </div>
-        </header>
-
         <div className="settings-desktop-layout">
           <aside className="settings-desktop-side" aria-label="Navigasi pengaturan">
             <section className="settings-desktop-group" aria-labelledby="settings-desktop-akun">
@@ -1886,7 +1877,10 @@ export default function Settings({ layout = 'mobile' }) {
                         aria-current={active ? 'page' : undefined}
                         title={menuItem.description}
                       >
-                        <Icon className="settings-desktop-link-icon" aria-hidden="true" />
+                        <span className="settings-desktop-link-icon" aria-hidden="true">
+                          <RailDiamond />
+                          <Icon />
+                        </span>
                         <span>{menuItem.label}</span>
                       </Link>
                     );

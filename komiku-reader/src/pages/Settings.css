@@ -1,29 +1,20 @@
-/* Desktop Pengaturan: navigasi tetap di kiri, panel isi di kanan. */
+/* Desktop Pengaturan: navigasi kiri mengikuti bahasa SideRail, isi di kanan
+   tanpa kotak pembungkus agar menyatu dengan halaman. */
 
 .settings-desktop-main {
   width: min(1160px, 100%);
   margin: 0 auto;
-  padding: 2rem 1.5rem 6rem;
+  padding: 1.75rem 1.5rem 6rem;
   flex: 1;
 }
 
 @media (min-width: 768px) {
-  .settings-desktop-main { padding: 2.5rem 2rem 6rem; }
+  .settings-desktop-main { padding: 2rem 2rem 6rem; }
 }
 
 @media (min-width: 1024px) {
-  .settings-desktop-main { padding: 3rem 2.5rem 6.5rem; }
+  .settings-desktop-main { padding: 2.25rem 2.5rem 6.5rem; }
 }
-
-.settings-desktop-head {
-  margin-bottom: 2rem;
-  padding-bottom: 1.4rem;
-  border-bottom: 1px solid var(--ui-line);
-}
-
-.settings-desktop-head .page-title { margin-top: 0.35rem; }
-
-.settings-desktop-head .page-lede { margin-top: 0.55rem; }
 
 .settings-desktop-layout {
   display: grid;
@@ -43,18 +34,21 @@
   position: sticky;
   top: 5.75rem;
   display: grid;
-  gap: 1.35rem;
+  gap: 1.1rem;
 }
 
 .settings-desktop-group {
   display: grid;
-  gap: 0.3rem;
 }
 
 .settings-desktop-group > .settings-label {
-  margin: 0 0 0.1rem 0.6rem;
-  font-size: 0.6rem;
+  margin: 0 0.55rem 0.25rem;
+  color: var(--ui-muted);
+  font-size: 0.68rem;
+  font-weight: 800;
   letter-spacing: 0.1em;
+  line-height: 1.3;
+  text-transform: uppercase;
 }
 
 .settings-desktop-account {
@@ -62,13 +56,11 @@
   align-items: center;
   gap: 0.75rem;
   min-width: 0;
-  padding: 0.75rem 0.8rem;
-  border: 1px solid var(--ui-line-soft);
-  border-radius: 10px;
-  background: var(--ui-surface);
+  padding: 0.4rem 0.55rem;
+  border-radius: var(--ui-radius-sm);
   color: var(--ui-text);
   text-decoration: none;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition: background-color 0.15s ease;
 }
 
 .settings-desktop-account .settings-account-avatar {
@@ -77,13 +69,12 @@
 }
 
 .settings-desktop-account:hover {
-  border-color: var(--ui-accent);
   background: var(--ui-surface-raised);
 }
 
 .settings-desktop-account:focus-visible {
-  outline: 2px solid var(--ui-accent);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ui-accent);
 }
 
 .settings-desktop-account-copy {
@@ -120,83 +111,163 @@
 }
 
 .settings-desktop-nav {
-  display: grid;
-  gap: 0.12rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
+/* Menu pengaturan memakai diamond + sorotan bertakik yang sama dengan
+   SideRail supaya navigasi terasa satu sistem, bukan daftar mobile. */
 .settings-desktop-link {
   position: relative;
+  isolation: isolate;
   display: flex;
-  min-height: 2.35rem;
   align-items: center;
-  gap: 0.65rem;
-  padding: 0.4rem 0.65rem 0.4rem 0.85rem;
-  border-radius: 7px;
+  gap: 0.9rem;
+  min-height: 2.625rem;
+  padding: 0 0.6875rem;
+  border-radius: var(--ui-radius-sm);
   color: var(--ui-muted);
-  font-size: 0.82rem;
-  font-weight: 650;
+  font-size: 0.88rem;
+  font-weight: 600;
   letter-spacing: -0.005em;
-  line-height: 1.25;
+  line-height: 1.3;
   text-decoration: none;
-  transition: color 0.15s ease, background-color 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .settings-desktop-link-icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: 0 0 auto;
+}
+
+.settings-desktop-link-icon > .rail-diamond {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  width: 2rem;
+  height: 2rem;
+  overflow: visible;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(var(--settings-mark-scale, 1));
+  transition: transform 0.15s ease;
+  will-change: transform;
+}
+
+.settings-desktop-link-icon > .rail-diamond path {
+  fill: transparent;
+  stroke: color-mix(in srgb, var(--ui-text) 18%, transparent);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  transition: fill 0.15s ease, stroke 0.15s ease;
+}
+
+.settings-desktop-link-icon > svg:not(.rail-diamond) {
+  position: relative;
+  z-index: 2;
   width: 1rem;
   height: 1rem;
-  flex: 0 0 auto;
-  opacity: 0.85;
+  flex-shrink: 0;
   stroke-width: 1.8;
-  transition: color 0.15s ease, opacity 0.15s ease;
 }
 
 .settings-desktop-link:hover {
-  background: var(--ui-surface);
   color: var(--ui-text);
 }
 
-.settings-desktop-link:hover .settings-desktop-link-icon {
-  color: var(--ui-accent);
+.settings-desktop-link::before,
+.settings-desktop-link::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 1.5625rem;
+  z-index: -1;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 1.3125rem 50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+  will-change: opacity;
+}
+
+.settings-desktop-link::before {
+  background: linear-gradient(90deg, var(--ui-surface-raised) 0%, transparent 100%);
+}
+
+.settings-desktop-link::after {
+  background: linear-gradient(90deg, var(--ui-accent-soft) 0%, transparent 100%);
+}
+
+.settings-desktop-link:hover:not(.is-active) {
+  border-radius: 0;
+  background: transparent;
+}
+
+.settings-desktop-link:hover:not(.is-active) .settings-desktop-link-icon {
+  --settings-mark-scale: 1.125;
+}
+
+.settings-desktop-link:hover:not(.is-active)::before {
   opacity: 1;
+  transition-delay: 0.1s;
+}
+
+.settings-desktop-link:hover .settings-desktop-link-icon > .rail-diamond path {
+  fill: var(--ui-surface-raised);
+  stroke: transparent;
 }
 
 .settings-desktop-link:focus-visible {
-  outline: 2px solid var(--ui-accent);
-  outline-offset: 2px;
+  outline: none;
+}
+
+.settings-desktop-link:focus-visible .settings-desktop-link-icon > .rail-diamond {
+  filter: drop-shadow(0 0 2px var(--ui-accent));
+}
+
+.settings-desktop-link:focus-visible .settings-desktop-link-icon > .rail-diamond path {
+  stroke: var(--ui-accent);
+  stroke-width: 2;
 }
 
 .settings-desktop-link.is-active {
-  background: var(--ui-accent-soft);
+  background: transparent;
   color: var(--ui-text);
-  font-weight: 700;
 }
 
-.settings-desktop-link.is-active::before {
-  position: absolute;
-  top: 0.6rem;
-  bottom: 0.6rem;
-  left: 0.25rem;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--ui-accent);
-  content: "";
+.settings-desktop-link.is-active::after {
+  opacity: 1;
+  transition-delay: 0.1s;
 }
 
 .settings-desktop-link.is-active .settings-desktop-link-icon {
-  color: var(--ui-accent);
-  opacity: 1;
+  --settings-mark-scale: 1.3125;
+}
+
+.settings-desktop-link.is-active .settings-desktop-link-icon > .rail-diamond path {
+  fill: var(--ui-accent);
+  stroke: transparent;
+}
+
+.settings-desktop-link.is-active .settings-desktop-link-icon svg:not(.rail-diamond) {
+  color: #fff;
 }
 
 .settings-desktop-panel {
   min-width: 0;
-  padding: clamp(1.25rem, 2.4vw, 2rem);
-  border: 1px solid var(--ui-line);
-  border-radius: var(--ui-radius);
-  background: var(--ui-surface);
+  max-width: 780px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .settings-desktop-panel-head {
-  padding-bottom: 1.15rem;
+  padding-bottom: 1rem;
   border-bottom: 1px solid var(--ui-line-soft);
 }
 
