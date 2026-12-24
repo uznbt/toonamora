@@ -264,7 +264,7 @@ Root `.app` adalah kolom flex setinggi minimal viewport. Halaman non-bare memaka
 - Grup "Menu": Beranda, Cari, Koleksi, Unduhan (bila didukung), Pengaturan. Grup "Jelajahi": Pustaka, Manga, Manhwa, Manhua dengan lambang asal.
 - Label grup uppercase 0.68rem 800 tracking 0.1em, margin kiri 0.55rem. Panah/tautan min-height 2.5rem, gap 0.9rem, teks 0.88rem 600, ikon 1rem stroke 1.8. Antar grup dipisah border `--ui-line-soft` dan jarak 1.1rem.
 - Penanda aktif adalah berlian SVG di belakang ikon: outline tipis `color-mix(text 18%)` saat diam, isi `--ui-accent-soft` saat hover, isi aksen penuh saat aktif. Di rail terbuka, berlian membesar menjadi 2.65rem setinggi baris dan latar `--ui-accent-soft` dimulai dari pusat ikon (`left: 1.5625rem`) sehingga membentuk takik di tepi kiri baris. Teks aktif memakai `--ui-text`, ikon aktif `#fff` (khusus rail terbuka; di Paper pun tetap putih di atas wajah aksen).
-- Saat ciut: label, foot, dan panah grup hilang; baris menjadi ikon terpusat; tooltip kustom `data-label` muncul saat hover/focus. Lebar rail tidak bertransisi; yang bertransisi hanya warna hover dan ukuran berlian 0.15s.
+- Saat ciut: label, foot, dan panah grup hilang; baris menjadi ikon terpusat; tooltip kustom `data-label` muncul saat hover/focus. Lebar rail tidak bertransisi; yang bertransisi hanya warna hover dan skala berlian 0.15s lewat `transform` (bukan lebar/tinggi) agar tetap halus di halaman berat. Baris muncul belakangan setelah berlian (fade 0.16s dengan jeda 0.1s), dan memudar lebih dulu saat state dilepas.
 - Focus rail menyorot outline berlian dan tidak menampilkan kotak fokus.
 - Foot rail: label "Katalog", teks "Komiku, Wurmz, CGBUM".
 
