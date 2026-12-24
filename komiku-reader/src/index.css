@@ -3056,8 +3056,8 @@ html:not(.rail-collapsed) .rail-link:hover:not(.is-active) {
 
 html:not(.rail-collapsed) .rail-link:hover:not(.is-active) .rail-icon > .rail-diamond,
 html:not(.rail-collapsed) .rail-link:hover:not(.is-active) .rail-icon > .rail-origin-flag {
-  width: 2.3rem;
-  height: 2.3rem;
+  width: 2.25rem;
+  height: 2.25rem;
 }
 
 html:not(.rail-collapsed) .rail-link:hover:not(.is-active)::after {
