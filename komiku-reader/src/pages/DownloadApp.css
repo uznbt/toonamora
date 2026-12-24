@@ -78,37 +78,6 @@
   font-size: 0.82rem;
 }
 
-.dl-hero-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
-  margin-top: 1.15rem;
-}
-
-.dl-release-meta {
-  color: var(--ui-muted);
-  font-size: 0.72rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.5;
-}
-
-.dl-fineprint {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.4rem;
-  max-width: 48ch;
-  color: var(--ui-muted);
-  font-size: 0.72rem;
-  line-height: 1.55;
-}
-
-.dl-fineprint svg {
-  margin-top: 0.1rem;
-  flex-shrink: 0;
-  color: var(--ui-accent);
-}
-
 .dl-hero-visual {
   min-width: 0;
   margin: 0;
@@ -146,26 +115,6 @@
   border-radius: var(--ui-radius-sm);
   background: var(--ui-surface);
   box-shadow: 0 0 0 4px var(--ui-bg);
-}
-
-.dl-hero-visual figcaption {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-top: 0.85rem;
-  padding-left: 1.15rem;
-  color: var(--ui-muted);
-  font-size: 0.68rem;
-  line-height: 1.5;
-}
-
-.dl-hero-visual figcaption::before {
-  content: "";
-  width: 0.38rem;
-  height: 0.38rem;
-  flex-shrink: 0;
-  border-radius: 999px;
-  background: var(--ui-accent);
 }
 
 /* ---------- Stats strip ---------- */
@@ -433,50 +382,6 @@
 
 /* ---------- Packages ---------- */
 
-.dl-jump {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  margin-top: 1.35rem;
-}
-
-.dl-jump a {
-  display: inline-flex;
-  min-height: 2.2rem;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.25rem 0.65rem 0.25rem 0.7rem;
-  border: 1px solid var(--ui-line);
-  border-radius: var(--ui-radius-sm);
-  color: var(--ui-muted);
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  transition: border-color 0.15s ease, color 0.15s ease;
-}
-
-.dl-jump a:hover {
-  border-color: var(--ui-accent);
-  color: var(--ui-accent);
-}
-
-.dl-jump-count {
-  display: inline-flex;
-  min-width: 1.35rem;
-  height: 1.35rem;
-  align-items: center;
-  justify-content: center;
-  padding: 0 0.3rem;
-  border-radius: 999px;
-  background: var(--ui-accent-soft);
-  color: var(--ui-accent);
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0;
-  font-variant-numeric: tabular-nums;
-}
-
 .dl-platforms {
   display: grid;
   gap: 0.85rem;
@@ -516,15 +421,41 @@
 }
 
 .dl-platform-icon {
-  display: inline-flex;
-  width: 2.1rem;
-  height: 2.1rem;
-  flex-shrink: 0;
+  position: relative;
+  display: flex;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  border-radius: var(--ui-radius-sm);
-  background: var(--ui-accent-soft);
   color: var(--ui-accent);
+}
+
+.dl-platform-icon > .rail-diamond {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2.4rem;
+  height: 2.4rem;
+  overflow: visible;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.dl-platform-icon > .rail-diamond path {
+  fill: var(--ui-accent-soft);
+  stroke: color-mix(in srgb, var(--ui-text) 18%, transparent);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.dl-platform-icon > svg:not(.rail-diamond) {
+  position: relative;
+  z-index: 1;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  stroke-width: 1.8;
 }
 
 .dl-platform-head > div {

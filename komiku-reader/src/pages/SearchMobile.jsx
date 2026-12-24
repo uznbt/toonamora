@@ -51,15 +51,15 @@ export default function SearchMobile() {
 
   const observer = useRef();
   const lastElementRef = useCallback(node => {
-    if (loading) return;
     if (observer.current) observer.current.disconnect();
+    if (!node || loading || !hasMore || !query || resultsQuery !== query) return;
     observer.current = new IntersectionObserver(entries => {
-      if (entries[0].isIntersecting && hasMore && query) {
+      if (entries[0].isIntersecting) {
         setPage(prevPage => prevPage + 1);
       }
     });
-    if (node) observer.current.observe(node);
-  }, [loading, hasMore, query]);
+    observer.current.observe(node);
+  }, [loading, hasMore, query, resultsQuery]);
 
   // Load rekomendasi personal dari cache yang sama dengan Home.jsx
   useEffect(() => {
@@ -147,7 +147,7 @@ export default function SearchMobile() {
       setResults([]);
       setPage(1);
       setHasMore(true);
-      setLoading(false);
+      setLoading(Boolean(query.trim()));
       setError(null);
       return;
     }
@@ -292,7 +292,7 @@ export default function SearchMobile() {
               <MangaCard key={`${manga.slug}-${index}`} manga={manga} />
             ))}
           </div>
-          <div ref={lastElementRef} className="h-4 w-full" />
+          {results.length > 0 && <div ref={lastElementRef} className="h-4 w-full" />}
           {loading && results.length > 0 && (
             <div className="search-loading">
               <Loader2 aria-hidden="true" />

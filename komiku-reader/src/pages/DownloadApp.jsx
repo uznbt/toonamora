@@ -9,10 +9,10 @@ import {
   Loader2,
   Monitor,
   RefreshCw,
-  ShieldCheck,
   Smartphone,
   Terminal,
 } from 'lucide-react';
+import RailDiamond from '../components/RailDiamond';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import './DownloadApp.css';
 
@@ -35,16 +35,6 @@ function formatSize(bytes) {
   if (!Number.isFinite(value) || value <= 0) return '';
   const mb = value / (1024 * 1024);
   return `${NUMBER_FMT.format(mb < 10 ? Math.round(mb * 10) / 10 : Math.round(mb))} MB`;
-}
-
-function formatDate(value) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return new Intl.DateTimeFormat('id-ID', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(date);
 }
 
 function detectPlatform() {
@@ -184,21 +174,6 @@ function DownloadPage() {
     [platforms],
   );
 
-  const releaseMeta = useMemo(() => {
-    const data = releases.data;
-    if (!data) {
-      return releases.status === 'loading'
-        ? 'Memuat rilis terbaru dari GitHub…'
-        : 'Versi terbaru di GitHub Releases';
-    }
-    const parts = [];
-    if (data.version) parts.push(`Versi ${data.version}`);
-    const date = formatDate(data.publishedAt);
-    if (date) parts.push(date);
-    if (totalPackages > 0) parts.push(`${totalPackages} paket`);
-    return parts.join(' · ') || 'Versi terbaru di GitHub Releases';
-  }, [releases.data, releases.status, totalPackages]);
-
   const loading = releases.status === 'loading';
   const statVersion = releases.data?.version
     ? `v${releases.data.version}`
@@ -304,15 +279,6 @@ function DownloadPage() {
               Semua paket
             </a>
           </div>
-
-          <div className="dl-hero-meta">
-            <p className="dl-release-meta">{releaseMeta}</p>
-            <p className="dl-fineprint">
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-              Rilis resmi dari GitHub Releases. Versi dan ukuran file diambil langsung
-              dari rilis terbaru.
-            </p>
-          </div>
         </div>
 
         <figure className="dl-hero-visual">
@@ -338,7 +304,6 @@ function DownloadPage() {
               />
             </div>
           </div>
-          <figcaption>Beranda ToonAmora di desktop dan Android.</figcaption>
         </figure>
       </section>
 
@@ -422,15 +387,6 @@ function DownloadPage() {
 
         {releases.status === 'ready' && platforms.length > 0 && (
           <>
-            <nav className="dl-jump" aria-label="Lompat ke platform">
-              {platforms.map((platform) => (
-                <a key={platform.id} href={`#${platform.id}`}>
-                  {platform.name}
-                  <span className="dl-jump-count">{platform.files.length}</span>
-                </a>
-              ))}
-            </nav>
-
             <div className="dl-platforms">
               {platforms.map((platform) => {
                 const Icon = platform.icon;
@@ -443,7 +399,8 @@ function DownloadPage() {
                   >
                     <header className="dl-platform-head">
                       <span className="dl-platform-icon" aria-hidden="true">
-                        <Icon className="h-4 w-4" />
+                        <RailDiamond />
+                        <Icon />
                       </span>
                       <div>
                         <h3 id={`platform-${platform.id}-title`}>{platform.name}</h3>
