@@ -4,11 +4,11 @@ Dokumen ini adalah sumber arah visual untuk ToonAmora. Filter antislop dipakai d
 
 Sumber utama:
 
-- `komiku-reader/src/index.css`: token tema, tipografi dasar, tombol, tile, detail, pengaturan, reader, pager, rail, bottom nav, motion, reduced motion, scrollbar.
+- `komiku-reader/src/index.css`: token tema, tipografi dasar, tombol, tile, pengaturan, pager, rail, bottom nav, motion, reduced motion, scrollbar, serta kelas lintas halaman dan fallback loading (`.reader-main`, `.reader-loading-*`, `.reader-toast`, `.tunnel-note`, `.downloads-progress`, `.library-empty`).
 - `komiku-reader/src/HomeLayout.css` dan `HomeMobile.css`: hero, front page desktop, kepadatan dan urutan section mobile.
 - `komiku-reader/src/AuthShared.css` dan `Auth.css`: showcase auth, kartu kaca, form, akun.
-- `komiku-reader/src/pages/Pustaka.css`: halaman indeks Pustaka.
 - `komiku-reader/src/Catalog.css`: splash catalog pertama kali.
+- CSS per halaman diimpor oleh modul halaman lazy masing-masing agar Vite memecahnya menjadi chunk CSS terpisah dan tidak ikut bundle awal: `pages/Reader.css`, `pages/MangaDetail.css`, `pages/Downloads.css`, `pages/DownloadApp.css`, `pages/Bookmark.css`, `pages/Pustaka.css`, `pages/Notifications.css`.
 - Komponen terkait: `Navbar`, `SideRail`, `MobileNav`, `MobileTabPager`, `Wordmark`, `HomeMobileHero`, `RailDiamond`, `DiamondAvatar`, `OriginFlag`, `RailOriginIcon`, `SiteFooter`, `Reader`, `Sheet`.
 
 ## Design Read
@@ -238,17 +238,17 @@ Root `.app` adalah kolom flex setinggi minimal viewport. Halaman non-bare memaka
 
 | Rentang | Navigasi |
 |---|---|
-| `<768px` | Top bar ponsel: wordmark, tombol tema, tautan Pengaturan. Bottom nav 5 tujuan. Rail belum ada. |
-| `768–1023px` | Top bar tablet: wordmark plus tautan ikon Pustaka, Cari, Koleksi, tema, Pengaturan. Bottom nav dan rail tersembunyi. |
-| `>=1024px` | Rail samping 248 px (80 px saat ciut). Top bar membentang penuh: merek di kiri di atas rail, search di tengah, aksi kanan. Bottom nav hilang. |
+| `<768px` | Top bar ponsel: wordmark, lonceng Notifikasi dengan badge belum dibaca, tombol tema, tautan Pengaturan. Bottom nav 5 tujuan. Rail belum ada. |
+| `768–1023px` | Top bar tablet: wordmark plus tautan ikon Pustaka, Cari, Koleksi, Notifikasi, tema, Pengaturan. Bottom nav dan rail tersembunyi. |
+| `>=1024px` | Rail samping 248 px (80 px saat ciut). Top bar membentang penuh: merek di kiri di atas rail, search di tengah, aksi kanan termasuk lonceng Notifikasi. Bottom nav hilang. |
 
 ### Top bar
 
 - Fixed penuh, `z-50`, latar `--nav-bg` (sama dengan `--ui-bg`), border bawah 1 px `--nav-border`, padding 0.4rem di bawah 640 px, 0.5rem mulai 640 px, dan 0.625rem 1.5rem mulai 768 px. Tinggi total yang dikompensasi shell: 51 px di bawah 640 px, 61 px mulai 640 px, 65 px `md+`.
 - Desktop memakai grid `1fr minmax(0, 320px) 1fr`; mulai 1280 px kolom tengah melebar menjadi maksimal 440 px. Brand group selebar rail (248 px minus 1.5rem) saat rail terbuka, sehingga toggle rail sejajar dengan tepi rail. Saat ciut, toggle kembali di samping merek.
-- Ponsel: merek 1.18rem, tombol ikon 2.3rem dengan ikon 1rem. Hanya tema dan Pengaturan di kanan.
-- Tablet: `.nav-actions` menampilkan Pustaka, Cari, Koleksi, tema, dan Pengaturan sebagai `.nav-mark-btn` 2.75rem dengan berlian `RailDiamond` di belakang ikon 1rem. Pencarian memakai rute `/cari`; pengaturan memakai rute beranda dengan `?mobile_view=settings`. Search field desktop, popover pengaturan, dan akun disembunyikan.
-- Desktop: aksi kanan berisi tautan akun/avatar berlian, toggle tema, dan tombol pengaturan yang membuka popover "Umur & filter". Tautan Koleksi di bar disembunyikan karena sudah ada di rail.
+- Ponsel: merek 1.18rem, tombol ikon 2.3rem dengan ikon 1rem. Di kanan ada lonceng Notifikasi dengan badge jumlah belum dibaca, tema, dan Pengaturan; lonceng aktif memakai sorotan aksen saat berada di `/notifikasi`.
+- Tablet: `.nav-actions` menampilkan Pustaka, Cari, Koleksi, Notifikasi, tema, dan Pengaturan sebagai `.nav-mark-btn` 2.75rem dengan berlian `RailDiamond` di belakang ikon 1rem. Pencarian memakai rute `/cari`; pengaturan memakai rute beranda dengan `?mobile_view=settings`. Search field desktop, popover pengaturan, dan akun disembunyikan.
+- Desktop: aksi kanan berisi tautan akun/avatar berlian, lonceng Notifikasi dengan badge belum dibaca, toggle tema, dan tombol pengaturan yang membuka popover "Umur & filter". Tautan Koleksi di bar disembunyikan karena sudah ada di rail.
 - `data-tauri-drag-region` dipasang di navbar dan kontainer dalam untuk jendela native.
 
 ### Bottom nav ponsel
@@ -335,6 +335,12 @@ Rak lain di desktop menjadi grid 6 kolom dengan maksimal 6 tile (5 kolom dan mak
 
 - Pencarian ponsel memakai `.search-main` maks 1040 px, form editorial besar dengan underline, grid hasil 3 kolom rapat mulai 639 px ke bawah. Mulai 768 px field menjadi field tools dan grid 4 kolom; mulai 1024 px grid 5 kolom dan form halaman disembunyikan karena field navbar tersedia.
 - Koleksi ponsel (`#library-section`) memakai ritme rak beranda: 3 kolom rapat, judul tile 0.74rem, deskripsi disembunyikan, foot 0.62rem. Empty state ringkas tanpa border atas, dengan rekomendasi di bawahnya. Di desktop koleksi memakai baris horizontal untuk kartu pustaka.
+
+## Notifikasi
+
+- Halaman pusat notifikasi (`.notifications-page`, maks 760 px, padding 1.5rem 1rem 7rem) tidak memakai judul halaman besar maupun lede; top bar (`.notifications-topbar`) hanya berisi tombol kembali bulat 2.5rem (2.75rem di ponsel) yang sejajar dalam satu baris dengan tab Semua/Komik/Komunitas/Akun agar tidak ada baris kosong terpisah. Tab memakai underline `.segmented`, dengan penghitung belum dibaca per tab.
+- Saat ada notifikasi, tampil filter "Belum dibaca" dan aksi "Tandai semua dibaca" serta "Hapus semua". Notifikasi dikelompokkan per waktu (Hari ini, Kemarin, Lebih lama); tiap baris memakai ikon kategori bulat, meta kategori dan tipe, judul, isi opsional, waktu relatif, penanda belum dibaca, serta tombol tandai dibaca/hapus.
+- Empty state memakai `.library-empty` yang sama dengan Koleksi: satu baris teks terpusat tanpa ikon atau paragraf tambahan. Bila filter "Belum dibaca" sedang menyembunyikan item, muncul aksi "Tampilkan semua". Tidak ada tautan preferensi di halaman ini; preferensi notifikasi dibuka dari Pengaturan.
 
 ## Pustaka
 
@@ -478,7 +484,7 @@ Tidak ada parallax atau bounce. `prefers-reduced-motion: reduce` menetapkan dura
 Setiap layar data punya empat state: loading, kosong, error, dan terisi.
 
 - Loading memakai skeleton shimmer (`--ui-skeleton` ke `--ui-skeleton-strong`, 1.6s) untuk halaman, rak, dan grid; spinner fungsional untuk aksi yang sedang berjalan. Skeleton halaman mempertahankan tinggi hero 340 px sebagai dasar, 300 px di bawah 640 px, dan 400 px mulai 1024 px; grid 3 kolom di ponsel dan 6 mulai 768 px.
-- Empty state menyebut sebab dan langkah berikutnya, dengan CTA konkret. Di ponsel `.search-empty` dan `.bookmark-empty` terpusat dan ringkas; di koleksi mobile tanpa garis pemisah.
+- Empty state menyebut sebab dan langkah berikutnya, dengan CTA konkret. Di ponsel `.search-empty` dan `.bookmark-empty` terpusat dan ringkas; di koleksi mobile tanpa garis pemisah. Notifikasi memakai `.library-empty` dengan satu baris teks terpusat, tanpa ikon atau deskripsi tambahan.
 - Error state menyebut apa yang gagal dan menyediakan tombol coba lagi. Di reader, gambar yang gagal mempertahankan rasio halamannya dengan tombol retry sendiri; di detail, panel error berada di dalam alur panel chapter; di Pustaka, error inline dan tombol retry; di catalog, pesan error dan tombol retry.
 - Reader memakai placeholder rasio aspek untuk mencegah layout shift dan memulihkan posisi berbasis halaman terlihat. Halaman yang belum dekat viewport belum diunduh.
 - Overlay dialog dan sheet memakai `aria-modal`, peran dialog, dan tombol tutup dengan label; pane pager nonaktif memakai `aria-hidden` dan `inert`.
