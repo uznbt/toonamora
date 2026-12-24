@@ -16,7 +16,7 @@ const PRIMARY = [
   { to: '/cari', label: 'Cari', icon: Search },
   { to: '/bookmark', label: 'Koleksi', icon: Bookmark },
   { to: '/unduhan', label: 'Unduhan', icon: Download },
-  { to: '/?mobile_view=settings', label: 'Pengaturan', icon: Settings, mobileView: 'settings' },
+  { to: '/pengaturan', label: 'Pengaturan', icon: Settings },
 ];
 
 const EXPLORE = [
@@ -37,9 +37,6 @@ export default function SideRail() {
   );
 
   const isActive = (item) => {
-    if (item.mobileView) {
-      return location.pathname === '/' && mobileView === item.mobileView;
-    }
     if (item.type) {
       return location.pathname === '/pustaka' && activeType === item.type;
     }

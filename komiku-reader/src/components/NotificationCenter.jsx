@@ -396,7 +396,7 @@ function useReleaseWatch() {
         type: 'release',
         title: `ToonAmora v${data.latest} tersedia`,
         body: `Versi baru sudah bisa dipasang. Kamu memakai v${data.current}.`,
-        url: '/?mobile_view=settings',
+        url: '/pengaturan',
       });
       notifyUpdate(data).then((shown) => {
         if (!shown) return;

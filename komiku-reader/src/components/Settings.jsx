@@ -175,7 +175,8 @@ function writeCachedGenreCatalog(catalog) {
   }
 }
 
-export default function SettingsMobile() {
+export default function Settings({ layout = 'mobile' }) {
+  const desktop = layout === 'desktop';
   const offlineDownloads = supportsOfflineDownloads();
   const { user, displayName, initial, configured: authConfigured } = useAuth();
   const sync = useSync();
@@ -1040,11 +1041,17 @@ export default function SettingsMobile() {
   const currentSection = menuGroups.some((group) => (
     group.items.some((item) => item.key === requestedSection)
   )) ? requestedSection : '';
-  const sectionMeta = currentSection ? SETTINGS_SECTION_META[currentSection] : null;
+  const desktopSection = desktop
+    ? (currentSection || menuGroups[0]?.items[0]?.key || '')
+    : currentSection;
+  const sectionMeta = desktopSection
+    ? (SETTINGS_SECTION_META[desktopSection] || { title: 'Pengaturan' })
+    : null;
 
   const menuScrollRef = useRef(0);
   const previousSectionRef = useRef(currentSection);
   useEffect(() => {
+    if (desktop) return;
     const previous = previousSectionRef.current;
     previousSectionRef.current = currentSection;
     if (currentSection) {
@@ -1053,7 +1060,12 @@ export default function SettingsMobile() {
     } else if (previous) {
       window.scrollTo(0, menuScrollRef.current);
     }
-  }, [currentSection]);
+  }, [currentSection, desktop]);
+
+  useEffect(() => {
+    if (!desktop) return;
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [desktop, desktopSection]);
 
   const backToMenu = () => {
     const idx = window.history.state?.idx;
@@ -1064,6 +1076,13 @@ export default function SettingsMobile() {
     navigate('/?mobile_view=settings', { replace: true });
   };
 
+  const accountTitle = user ? displayName : 'Masuk atau daftar';
+  const accountHint = !authConfigured
+    ? 'Login belum dikonfigurasi pada build ini'
+    : user
+      ? `@${displayName} · ${sync.phase === 'synced' ? 'tersinkron' : 'kelola akun'}`
+      : 'Masuk dengan username & kata sandi';
+
   const applyBar = hasChanges ? (
     <div className="settings-apply animate-fade-in-up">
       <button type="button" onClick={handleApplyChanges} disabled={!ageValid}>
@@ -1073,24 +1092,19 @@ export default function SettingsMobile() {
     </div>
   ) : null;
 
-  if (currentSection) {
-    return (
-      <div className="settings-page settings-detail animate-fade-in">
-        <header className="settings-detail-head">
-          <button
-            type="button"
-            className="settings-back"
-            onClick={backToMenu}
-            aria-label="Kembali ke Pengaturan"
-          >
-            <BackIcon />
-          </button>
-          <div className="settings-detail-title">
-            <h1>{sectionMeta.title}</h1>
-          </div>
-        </header>
+  const desktopApplyBar = hasChanges ? (
+    <div className="settings-apply is-desktop animate-fade-in-up" role="status">
+      <span className="settings-apply-copy">Perubahan belum disimpan</span>
+      <button type="button" onClick={handleApplyChanges} disabled={!ageValid}>
+        <Check className="h-4 w-4 stroke-[3]" />
+        Terapkan perubahan
+      </button>
+    </div>
+  ) : null;
 
-        {currentSection === 'tampilan' && (
+  const renderSectionBody = (sectionKey) => (
+    <>
+      {sectionKey === 'tampilan' && (
           <section className="settings-detail-body" aria-label="Tampilan">
             <div className="settings-list">
               <div className="settings-row" onClick={toggleTheme}>
@@ -1111,7 +1125,7 @@ export default function SettingsMobile() {
           </section>
         )}
 
-        {currentSection === 'konten' && (
+        {sectionKey === 'konten' && (
           <section className="settings-detail-body" aria-label="Konten & filter">
             <div className="settings-list">
               <div className="settings-row">
@@ -1215,7 +1229,7 @@ export default function SettingsMobile() {
           </section>
         )}
 
-        {currentSection === 'notifikasi' && (
+        {sectionKey === 'notifikasi' && (
           <section className="settings-detail-body" aria-label="Notifikasi">
             <div className="settings-list">
               <div className="settings-row" onClick={() => toggleNotifyPref('release')}>
@@ -1358,7 +1372,7 @@ export default function SettingsMobile() {
           </section>
         )}
 
-        {currentSection === 'penyimpanan' && (
+        {sectionKey === 'penyimpanan' && (
           <section className="settings-detail-body" aria-label="Penyimpanan">
             <div className="settings-list">
               <div className="settings-row">
@@ -1430,7 +1444,7 @@ export default function SettingsMobile() {
           </section>
         )}
 
-        {currentSection === 'pembaruan' && (
+        {sectionKey === 'pembaruan' && (
           <section className="settings-detail-body" aria-label="Pembaruan">
             <div className="settings-update">
               <div className="settings-update-head">
@@ -1560,7 +1574,7 @@ export default function SettingsMobile() {
           </section>
         )}
 
-        {currentSection === 'latar-belakang' && (
+        {sectionKey === 'latar-belakang' && (
           <section className="settings-detail-body" aria-label="Latar belakang">
             <div className="settings-list">
               <div className="settings-row" onClick={toggleKeepAlive}>
@@ -1716,7 +1730,7 @@ export default function SettingsMobile() {
           </section>
         )}
 
-        {currentSection === 'mirror-node' && (
+        {sectionKey === 'mirror-node' && (
           <section className="settings-detail-body" aria-label="Mirror node">
             <div className="settings-list">
               {nodeStatus.platform === 'android' && (
@@ -1770,7 +1784,7 @@ export default function SettingsMobile() {
           </section>
         )}
 
-        {currentSection === 'tautan' && (
+        {sectionKey === 'tautan' && (
           <section className="settings-detail-body" aria-label="Buka tautan">
             <div className="settings-links">
               <div>
@@ -1793,7 +1807,7 @@ export default function SettingsMobile() {
           </section>
         )}
 
-        {currentSection === 'kopi' && (
+        {sectionKey === 'kopi' && (
           <section className="settings-detail-body" aria-label="Traktir kopi">
             <div className="settings-coffee">
               <div className="settings-coffee-copy">
@@ -1815,6 +1829,114 @@ export default function SettingsMobile() {
           </section>
         )}
 
+    </>
+  );
+
+  if (desktop) {
+    const group = menuGroups.find((entry) => (
+      entry.items.some((item) => item.key === desktopSection)
+    ));
+    const item = group?.items.find((entry) => entry.key === desktopSection);
+    return (
+      <main className="settings-desktop-main">
+        <header className="settings-desktop-head">
+          <div>
+            <p className="kicker">ToonAmora</p>
+            <h1 className="page-title">Pengaturan</h1>
+            <p className="page-lede">
+              Kelola tampilan, filter konten, notifikasi, dan aplikasi dalam satu tempat.
+            </p>
+          </div>
+        </header>
+
+        <div className="settings-desktop-layout">
+          <aside className="settings-desktop-side" aria-label="Navigasi pengaturan">
+            <section className="settings-desktop-group" aria-labelledby="settings-desktop-akun">
+              <h2 id="settings-desktop-akun" className="settings-label">Akun</h2>
+              <Link to="/akun" className="settings-desktop-account">
+                <DiamondAvatar className="settings-account-avatar">
+                  {user ? initial : <UserRound />}
+                </DiamondAvatar>
+                <span className="settings-desktop-account-copy">
+                  <strong>{accountTitle}</strong>
+                  <small>{accountHint}</small>
+                </span>
+                <ChevronRight aria-hidden="true" />
+              </Link>
+            </section>
+
+            {menuGroups.map((entry) => (
+              <section
+                key={entry.id}
+                className="settings-desktop-group"
+                aria-labelledby={`settings-desktop-${entry.id}`}
+              >
+                <h2 id={`settings-desktop-${entry.id}`} className="settings-label">
+                  {entry.label}
+                </h2>
+                <nav className="settings-desktop-nav" aria-label={entry.label}>
+                  {entry.items.map((menuItem) => {
+                    const Icon = menuItem.icon;
+                    const active = desktopSection === menuItem.key;
+                    return (
+                      <Link
+                        key={menuItem.key}
+                        to={`/pengaturan?section=${menuItem.key}`}
+                        className={`settings-desktop-link${active ? ' is-active' : ''}`}
+                        aria-current={active ? 'page' : undefined}
+                        title={menuItem.description}
+                      >
+                        <DiamondAvatar className="settings-menu-icon">
+                          <Icon />
+                        </DiamondAvatar>
+                        <span>{menuItem.label}</span>
+                      </Link>
+                    );
+                  })}
+                </nav>
+              </section>
+            ))}
+          </aside>
+
+          <section
+            className="settings-desktop-panel"
+            aria-labelledby="settings-desktop-title"
+          >
+            <header className="settings-desktop-panel-head">
+              <p className="settings-desktop-panel-kicker">
+                {group?.label || 'Pengaturan'}
+              </p>
+              <h2 id="settings-desktop-title">{sectionMeta?.title || 'Pengaturan'}</h2>
+              {item?.description && (
+                <p className="settings-desktop-panel-desc">{item.description}</p>
+              )}
+            </header>
+            {renderSectionBody(desktopSection)}
+          </section>
+        </div>
+
+        {desktopApplyBar}
+      </main>
+    );
+  }
+
+  if (currentSection) {
+    return (
+      <div className="settings-page settings-detail animate-fade-in">
+        <header className="settings-detail-head">
+          <button
+            type="button"
+            className="settings-back"
+            onClick={backToMenu}
+            aria-label="Kembali ke Pengaturan"
+          >
+            <BackIcon />
+          </button>
+          <div className="settings-detail-title">
+            <h1>{sectionMeta?.title}</h1>
+          </div>
+        </header>
+        {renderSectionBody(currentSection)}
         {applyBar}
       </div>
     );
@@ -1835,14 +1957,8 @@ export default function SettingsMobile() {
               {user ? initial : <UserRound />}
             </DiamondAvatar>
             <span>
-              <strong>{user ? displayName : 'Masuk atau daftar'}</strong>
-              <small>
-                {!authConfigured
-                  ? 'Login belum dikonfigurasi pada build ini'
-                  : user
-                    ? `@${displayName} · ${sync.phase === 'synced' ? 'tersinkron' : 'kelola akun'}`
-                    : 'Masuk dengan username & kata sandi'}
-              </small>
+              <strong>{accountTitle}</strong>
+              <small>{accountHint}</small>
             </span>
           </span>
           <ChevronRight aria-hidden="true" />

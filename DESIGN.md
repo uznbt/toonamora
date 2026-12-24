@@ -8,15 +8,15 @@ Sumber utama:
 - `komiku-reader/src/HomeLayout.css` dan `HomeMobile.css`: hero, front page desktop, kepadatan dan urutan section mobile.
 - `komiku-reader/src/AuthShared.css` dan `Auth.css`: showcase auth, kartu kaca, form, akun.
 - `komiku-reader/src/Catalog.css`: splash catalog pertama kali.
-- CSS per halaman diimpor oleh modul halaman lazy masing-masing agar Vite memecahnya menjadi chunk CSS terpisah dan tidak ikut bundle awal: `pages/Reader.css`, `pages/MangaDetail.css`, `pages/Downloads.css`, `pages/DownloadApp.css`, `pages/Bookmark.css`, `pages/Pustaka.css`, `pages/Notifications.css`.
-- Komponen terkait: `Navbar`, `SideRail`, `MobileNav`, `MobileTabPager`, `Wordmark`, `HomeMobileHero`, `RailDiamond`, `DiamondAvatar`, `OriginFlag`, `RailOriginIcon`, `SiteFooter`, `Reader`, `Sheet`.
+- CSS per halaman diimpor oleh modul halaman lazy masing-masing agar Vite memecahnya menjadi chunk CSS terpisah dan tidak ikut bundle awal: `pages/Reader.css`, `pages/MangaDetail.css`, `pages/Downloads.css`, `pages/DownloadApp.css`, `pages/Bookmark.css`, `pages/Pustaka.css`, `pages/Notifications.css`, `pages/Settings.css`.
+- Komponen terkait: `Navbar`, `SideRail`, `MobileNav`, `MobileTabPager`, `Wordmark`, `HomeMobileHero`, `RailDiamond`, `DiamondAvatar`, `OriginFlag`, `RailOriginIcon`, `SiteFooter`, `Reader`, `Sheet`, `Settings`.
 
 ## Design Read
 
 Reading this as: aplikasi rak baca manga dan komik untuk pembaca Indonesia, dengan bahasa visual editorial yang tenang: bidang netral gelap atau terang, tipografi tegas, dan satu aksen vermilion-oranye. Dial **ENERGY 2 / RHYTHM 2 / MOTION 1**.
 
 - **ENERGY 2**: judul besar Bricolage Grotesque, wordmark dengan mata kepiting, dan aksen vermilion-oranye memberi karakter. Tidak ada gradien dekoratif biru-ungu, neon, orb, sparkle, atau glow hias. Gradien, blur, dan bayangan hanya muncul pada kasus fungsional yang tercatat di bawah.
-- **RHYTHM 2**: hero sampul, rak horizontal, grid katalog, halaman detail, daftar chapter, pengaturan satu kolom, dan reader punya komposisi yang konsisten namun berbeda sesuai tugasnya. Bukan satu template yang diulang ke semua halaman.
+- **RHYTHM 2**: hero sampul, rak horizontal, grid katalog, halaman detail, daftar chapter, pengaturan dua kolom di desktop dan satu kolom di ponsel, serta reader punya komposisi yang konsisten namun berbeda sesuai tugasnya. Bukan satu template yang diulang ke semua halaman.
 - **MOTION 1**: hover, focus, dan fade 150 sampai 180 ms. Gerak lebih panjang hanya untuk fungsi: swipe tab mengikuti jari, bar reader menyusun diri, shimmer loading, kilau meter gate, dan salinan hero yang masuk. Semua berhenti atau diperpendek pada `prefers-reduced-motion`.
 
 ## Identitas
@@ -142,7 +142,7 @@ Pemakaian dan pengecualian:
 - Beranda: `.home-main` maksimal 1180 px, menjadi 1320 px mulai 1024 px. Gutter `--home-gutter` 0.875rem di ponsel dan 1.5rem mulai 640 px. Padding mobile 0.85rem atas, 0.875rem samping.
 - Pustaka: maksimal 1320 px, padding samping 1rem, 1.5rem mulai 768 px. Layout desktop mulai 900 px: kolom index 218 px dan celah `clamp(1.75rem, 3.5vw, 3rem)`.
 - Detail: maksimal 1320 px, padding 1.25rem 1rem 4rem; mulai 768 px 1.75rem 1.5rem 5rem; ponsel 0.6rem 0.9rem 2.5rem.
-- Pengaturan: satu kolom, lebar maksimal 760 px, padding 1.5rem 1rem 7rem. Di dalam shell beranda mulai 1024 px lebarnya tetap 760 px dan tidak dipecah menjadi multi-kolom.
+- Pengaturan: ponsel satu kolom, `.settings-page` maksimal 760 px, padding 1.5rem 1rem 7rem. Desktop mulai 768 px memakai `.settings-desktop-main` maksimal 1160 px dengan grid sidebar 236 px (204 px di bawah 1024 px) dan panel isi.
 - Pencarian: maksimal 1040 px. Akun: maksimal 760 px. Unduhan: maksimal 1320 px. Footer: maksimal 1160 px.
 - Celah grid tile: katalog/cari/koleksi ponsel 3 kolom dengan gap 0.55rem horizontal dan 1.0 sampai 1.15rem vertikal; Pustaka 1.4rem 0.7rem di ponsel, 1.8rem 1rem mulai 768 px.
 
@@ -209,7 +209,7 @@ Scrollbar disembunyikan di seluruh aplikasi lewat `scrollbar-width: none`, `-ms-
 
 ### Popover, sheet, dan dialog
 
-- Popover pengaturan desktop `.nav-pop`: lebar 340 px, permukaan solid, border `--ui-line`, radius 8 px, tinggi maksimal `min(78dvh, 560px)`, shadow 18/40 px, animasi `ui-fade-in-up` 0.16s. Isinya input umur (5 sampai 100), daftar genre dengan switch, dan tombol penuh "Terapkan perubahan".
+- Popover pengaturan desktop `.nav-pop`: lebar 340 px, permukaan solid, border `--ui-line`, radius 8 px, tinggi maksimal `min(78dvh, 560px)`, shadow 18/40 px, animasi `ui-fade-in-up` 0.16s. Isinya input umur (5 sampai 100), daftar genre dengan switch, tautan "Semua pengaturan" ke `/pengaturan`, dan tombol penuh "Terapkan perubahan".
 - Sheet reader ponsel: radius atas 8 px, tinggi maksimal `min(86dvh, 640px)`, permukaan solid, header sticky, padding bawah safe area, transisi transform 0.2s ease-out. Overlay `rgba(0,0,0,0.58)` dengan fade 0.18s.
 - Template `Sheet` (`components/Sheet.jsx`): satu komponen bersama untuk sheet aksi kartu judul dan daftar chapter reader. Di ponsel tampil sebagai bottom sheet penuh dengan pegangan seret, latar `--ui-surface`, radius atas 8 px, tinggi maksimal `min(86dvh, 640px)`, animasi masuk 0.28s cubic-bezier(0.22, 1, 0.36, 1), animasi keluar 0.2s ease-in, dan dapat ditutup dengan menyeret pegangan/header, mengetuk overlay, atau Escape. Mulai 768 px menjadi dialog tengah lebar maksimal 28rem. Header standar berisi judul, kicker opsional, lead opsional, dan tombol tutup; fokus terkunci di dalam dialog, scroll halaman dikunci, dan fokus dikembalikan saat ditutup.
 - Sheet aksi kartu judul: baris aksi diganti di tempat oleh pemilih chapter saat "Pilih Chapter" ditekan, tanpa berpindah ke halaman detail. Daftar chapter dua kolom (tinggi maksimal `min(50dvh, 400px)`, scroll internal), baris 2.65rem dengan cek bulat; ketuk baris untuk toggle, seret di atas baris untuk menyeleksi atau melepas rentang dan semua chapter di antara titik awal serta akhir ikut berubah, dan dekat tepi atas atau bawah daftar menggulir otomatis. Baris atas berisi jumlah dipilih, "Pilih semua", "Kosongkan", dan footer berisi "Batal" di kiri serta aksi "Unduh (n)" (bila perangkat mendukung unduhan offline) dan "Antre (n)" sama lebar.
@@ -247,8 +247,8 @@ Root `.app` adalah kolom flex setinggi minimal viewport. Halaman non-bare memaka
 - Fixed penuh, `z-50`, latar `--nav-bg` (sama dengan `--ui-bg`), border bawah 1 px `--nav-border`, padding 0.4rem di bawah 640 px, 0.5rem mulai 640 px, dan 0.625rem 1.5rem mulai 768 px. Tinggi total yang dikompensasi shell: 51 px di bawah 640 px, 61 px mulai 640 px, 65 px `md+`.
 - Desktop memakai grid `1fr minmax(0, 320px) 1fr`; mulai 1280 px kolom tengah melebar menjadi maksimal 440 px. Brand group selebar rail (248 px minus 1.5rem) saat rail terbuka, sehingga toggle rail sejajar dengan tepi rail. Saat ciut, toggle kembali di samping merek.
 - Ponsel: merek 1.18rem, tombol ikon 2.3rem dengan ikon 1rem. Di kanan ada lonceng Notifikasi dengan badge jumlah belum dibaca, tema, dan Pengaturan; lonceng aktif memakai sorotan aksen saat berada di `/notifikasi`.
-- Tablet: `.nav-actions` menampilkan Pustaka, Cari, Koleksi, Notifikasi, tema, dan Pengaturan sebagai `.nav-mark-btn` 2.75rem dengan berlian `RailDiamond` di belakang ikon 1rem. Pencarian memakai rute `/cari`; pengaturan memakai rute beranda dengan `?mobile_view=settings`. Search field desktop, popover pengaturan, dan akun disembunyikan.
-- Desktop: aksi kanan berisi tautan akun/avatar berlian, lonceng Notifikasi dengan badge belum dibaca, toggle tema, dan tombol pengaturan yang membuka popover "Umur & filter". Tautan Koleksi di bar disembunyikan karena sudah ada di rail.
+- Tablet: `.nav-actions` menampilkan Pustaka, Cari, Koleksi, Notifikasi, tema, dan Pengaturan sebagai `.nav-mark-btn` 2.75rem dengan berlian `RailDiamond` di belakang ikon 1rem. Pencarian memakai rute `/cari`; pengaturan memakai rute `/pengaturan`. Search field desktop, popover pengaturan, dan akun disembunyikan.
+- Desktop: aksi kanan berisi tautan akun/avatar berlian, lonceng Notifikasi dengan badge belum dibaca, toggle tema, dan tombol pengaturan yang membuka popover "Umur & filter" dengan tautan "Semua pengaturan" ke `/pengaturan`. Tautan Koleksi di bar disembunyikan karena sudah ada di rail.
 - `data-tauri-drag-region` dipasang di navbar dan kontainer dalam untuk jendela native.
 
 ### Bottom nav ponsel
@@ -279,7 +279,7 @@ Satu pager bersama menangani rute tab ponsel (`<768px`): Beranda, Cari, Pustaka,
 
 ### Susunan dan siklus hidup
 
-- Tab dengan route `/` + `mobile_view=settings` tidak memakai pager; pengaturan dirender di shell beranda biasa.
+- Tab dengan route `/` + `mobile_view=settings` tidak memakai pager; pengaturan ponsel dirender di shell beranda biasa. Rute `/pengaturan` adalah versi desktop dan mengarahkan layar ponsel ke rute ponsel tersebut dengan parameter `section` yang sama.
 - Hanya pane aktif yang dipasang saat awal. Tetangga kiri/kanan dipasang 450 ms setelah tab aktif stabil. Tidak ada prewarm semua tab.
 - Setiap pane punya konteks location sendiri yang stabil. Pane nonaktif tidak ikut me-render ulang saat tab lain aktif.
 - Membuka detail `/manga/:slug` mempertahankan pane tab yang sudah terpasang tetapi menyembunyikannya (`aria-hidden`, `inert`, `hidden` pada viewport), sehingga data, kartu, dan scroll tidak dibangun ulang saat kembali. Pengaturan, reader, dan auth melepas pane dan mengosongkan memori scroll.
@@ -371,11 +371,28 @@ Pustaka adalah halaman indeks, bukan feed kedua.
 
 ## Pengaturan
 
-- Satu kolom, `.settings-page` maks 760 px, padding 1.5rem 1rem 7rem. Di dalam shell beranda lapisan desktop, padding disederhanakan dan lebar tetap 760 px. Sengaja tidak dipecah menjadi dua kolom di desktop.
+### Rute dan pemisahan perangkat
+
+- Ponsel (`<=767px`) memakai `/?mobile_view=settings` (dengan `&section=...` untuk subhalaman) dan tetap satu kolom seperti sebelumnya.
+- Mulai 768 px, SideRail, tombol gear navbar, tautan dari Pustaka, deep link, dan notifikasi memakai `/pengaturan` (dengan `?section=...`). Komponen `Settings` menerima `layout="desktop"` dan menampilkan navigasi kiri tetap + panel isi di kanan; menu dan subhalaman tidak lagi saling menggantikan.
+- Membuka `/?mobile_view=settings` lama di layar >=768 px diarahkan ke `/pengaturan` sambil mempertahankan `section`; membuka `/pengaturan` di ponsel diarahkan ke rute ponsel.
+
+### Desktop (`>=768px`)
+
+- `.settings-desktop-main` selebar maksimal 1160 px, padding 2rem 1.5rem 6rem (2.5rem 2rem mulai 768 px, 3rem 2.5rem mulai 1024 px). Header memakai kicker, `.page-title`, dan `.page-lede` dengan garis bawah `--ui-line`.
+- Grid dua kolom: sidebar 236 px dan panel isi `minmax(0, 1fr)`, gap `clamp(1.75rem, 3.5vw, 3rem)`. Sidebar sticky di `top: 5.75rem`.
+- Sidebar memuat kartu akun berlian (avatar, nama, status sinkronisasi, chevron ke `/akun`) lalu grup Preferensi, Aplikasi, dan Dukungan dengan label `.settings-label`. Tautan navigasi min-height 2.75rem, ikon berlian 2rem, teks 0.84rem 700; item aktif memakai latar `--ui-accent-soft`, teks aksen, dan berlian terisi aksen.
+- Panel isi memakai border `--ui-line`, radius 12 px, latar `--ui-surface`, padding `clamp(1.25rem, 2.4vw, 2rem)`. Header panel menampilkan label grup, judul section (Bricolage Grotesque 800), dan deskripsi item. Baris pengaturan min-height 4rem dengan pemisah internal `--ui-line-soft`.
+- Subhalaman dipilih lewat query `?section=...`; section default bila tidak ada adalah item pertama yang tersedia. Mengganti section menggulir ke atas.
+- Panel "Perubahan belum disimpan" menjadi kartu mengambang di kanan bawah (`right: 1.5rem`, `bottom: 1.5rem`, latar `--ui-surface-raised`, border `--ui-line`, shadow fungsional) dengan tombol terapkan min-height 2.4rem; label disembunyikan di bawah 900 px.
+
+### Ponsel (`<=767px`)
+
+- Satu kolom, `.settings-page` maks 760 px, padding 1.5rem 1rem 7rem. Di dalam shell beranda, padding disederhanakan dan lebar tetap 760 px.
 - Menu utama: kicker "ToonAmora", h1 "Pengaturan" 1.65rem, lalu grup "Akun", "Preferensi", "Aplikasi", "Dukungan". Baris menu min-height 4.15rem, ikon berlian 2.25rem, judul 0.95rem 650, deskripsi 0.76rem, chevron 1rem. Hover mengubah teks dan wajah berlian menjadi aksen.
 - Grup "Akun" membuka `/akun`; baris akun memakai avatar berlian dan status sinkronisasi.
 - Grup "Preferensi": Tampilan, Konten & filter, Notifikasi, dan Penyimpanan (hanya bila unduhan offline didukung). Grup "Aplikasi" menyesuaikan kemampuan build: Pembaruan, Latar belakang, Mirror node, Buka tautan. "Dukungan": Traktir kopi dengan QR.
-- Subhalaman memakai query `?section=...`, judul detail 1.4rem (1.35rem di ponsel) dengan tombol kembali bulat 2.35rem berisi panah kembali melengkung yang sama seperti halaman lain. Posisi scroll menu diingat saat masuk dan keluar subhalaman.
+- Subhalaman memakai query `&section=...`, judul detail 1.4rem (1.35rem di ponsel) dengan tombol kembali bulat 2.35rem berisi panah kembali melengkung yang sama seperti halaman lain. Posisi scroll menu diingat saat masuk dan keluar subhalaman.
 - Label grup uppercase 0.64rem 800 tracking 0.08em (0.63rem di ponsel). Baris pengaturan min-height 3.5rem, teks 0.95rem, deskripsi 0.76rem. Disclosure min-height 3.4rem dengan chevron berputar 0.18s.
 - Switch, input umur, dan select mengikuti spesifikasi komponen. Tombol aksi kecil pengaturan (bersihkan cache, periksa pembaruan, tautan) memakai radius 6 px, min-height 2.4rem, font 0.78rem 700; aksi destruktif memakai border dan teks `--ui-danger`.
 - Panel "Terapkan perubahan" hanya muncul bila ada perubahan dan valid. Fixed di bawah, di ponsel di atas bottom nav (`bottom: calc(4.5rem + safe-area)`, native shell 4.5rem), mulai 768 px `bottom: 1.5rem`. Tombolnya lebar maksimal 560 px, min-height 3rem, radius 8 px, dengan animasi masuk 0.18s.
@@ -515,5 +532,5 @@ Setiap layar data punya empat state: loading, kosong, error, dan terisi.
 - Peringkat desktop dirender maksimal 8 item (10 di ponsel). Di 1024 px ke atas tampil grid 2 kolom; mulai 1280 px menjadi 3 kolom. Karena hanya 8 item, grid 3 kolom tidak pernah terisi penuh 3 x 3.
 - Reader memakai `--t-slate-950` untuk latar halaman, sehingga di Paper edisi terang latarnya `#e4e4e7`, bukan putih murni. Top bar desktop dan bottom nav tetap solid dengan shadow karena mengambang di atas halaman.
 - Reader memulihkan posisi berdasarkan halaman yang sedang terlihat sebelum frame pertama, bukan persentase kasar, dan menghapus posisi tersimpan saat chapter sudah dibaca sampai habis.
-- Pengaturan sengaja satu kolom di semua lebar layar. Jangan memecahnya menjadi dua kolom di desktop.
+- Pengaturan memakai pengalaman berbeda per perangkat: ponsel tetap satu kolom menu lalu subhalaman, desktop mulai 768 px memakai sidebar tetap dan panel isi di kanan. Jangan mengembalikan desktop ke daftar menu satu kolom.
 - Gate chapter terbuka penuh sejak tarikan dimulai dan meter selalu terlihat dari 0%; yang berubah hanyalah tinggi isian, kecepatan, dan kecerahan kilaunya.

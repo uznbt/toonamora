@@ -97,7 +97,7 @@ export async function notifyUpdate(info) {
     `ToonAmora v${info.latest} tersedia`,
     `Versi baru sudah bisa dipasang. Kamu memakai v${info.current}.`,
     `toonamora-${info.latest}`,
-    '/?mobile_view=settings',
+    '/pengaturan',
   );
 }
 

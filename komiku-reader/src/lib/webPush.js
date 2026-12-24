@@ -433,7 +433,7 @@ export async function showWebPushTest() {
       icon: NOTIFICATION_ICON,
       badge: NOTIFICATION_ICON,
       tag: 'toonamora-test',
-      data: { url: '/?mobile_view=settings' },
+      data: { url: '/pengaturan' },
     });
     return true;
   } catch (error) {

@@ -479,7 +479,7 @@ export default function Pustaka() {
             <p className="pustaka-genre-none pustaka-genre-blocked" role="status">
               {blockedQueryMatches.map((item) => `“${item.label}”`).join(', ')}
               {' '}dinonaktifkan di Pengaturan.{' '}
-              <Link to="/?mobile_view=settings&section=konten">Buka Pengaturan</Link>
+              <Link to="/pengaturan?section=konten">Buka Pengaturan</Link>
             </p>
           )}
 
@@ -510,7 +510,7 @@ export default function Pustaka() {
                 tidak bisa ditampilkan di sini. Aktifkan lagi genrenya kalau ingin
                 menjelajah.
               </p>
-              <Link to="/?mobile_view=settings&section=konten" className="btn-text">
+              <Link to="/pengaturan?section=konten" className="btn-text">
                 Buka Pengaturan
               </Link>
             </div>
@@ -522,7 +522,7 @@ export default function Pustaka() {
                 {blockedGenreNames.join(', ')} dinonaktifkan di Pengaturan dan
                 tidak disertakan.
               </span>
-              <Link to="/?mobile_view=settings&section=konten" className="pustaka-retry">
+              <Link to="/pengaturan?section=konten" className="pustaka-retry">
                 Atur filter
               </Link>
             </div>

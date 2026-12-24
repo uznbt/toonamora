@@ -57,7 +57,7 @@ export function parseDeepLinkRoute(raw) {
       return `/${segments[0]}`;
     }
     if (segments.length === 1 && ['settings', 'pengaturan'].includes(segments[0])) {
-      return '/?mobile_view=settings';
+      return '/pengaturan';
     }
     return null;
   }

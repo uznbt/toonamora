@@ -170,7 +170,8 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
   const cariActive = location.pathname === '/cari';
   const bookmarkActive = location.pathname === '/bookmark' || mobileView === 'bookmark' || mobileView === 'history';
   const notifActive = location.pathname === '/notifikasi';
-  const settingsActive = location.pathname === '/' && mobileView === 'settings';
+  const settingsActive = location.pathname === '/pengaturan'
+    || (location.pathname === '/' && mobileView === 'settings');
 
   if (location.pathname.startsWith('/read') || location.pathname.startsWith('/local')) {
     return null;
@@ -314,7 +315,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
           </button>
 
           <Link
-            to="/?mobile_view=settings"
+            to="/pengaturan"
             className={`nav-mark-btn nav-settings-tablet ${settingsActive ? 'is-active' : ''}`}
             aria-current={settingsActive ? 'page' : undefined}
             aria-label="Pengaturan"
@@ -407,6 +408,14 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
                 </div>
 
                 <div className="nav-pop-foot">
+                  <Link
+                    to="/pengaturan"
+                    className="nav-pop-all"
+                    onClick={() => setShowRules(false)}
+                  >
+                    <Settings aria-hidden="true" />
+                    Semua pengaturan
+                  </Link>
                   <button type="button" onClick={saveRules} className="btn-primary w-full">
                     Terapkan perubahan
                   </button>
@@ -434,7 +443,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
           <button onClick={toggleTheme} className="icon-btn" title="Ganti tema" aria-label="Ganti tema">
             {isLightMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
-          <Link to="/?mobile_view=settings" className="icon-btn" aria-label="Pengaturan" title="Pengaturan">
+          <Link to="/pengaturan" className="icon-btn" aria-label="Pengaturan" title="Pengaturan">
             <Settings className="h-4 w-4" />
           </Link>
         </div>

@@ -32,6 +32,7 @@ const DownloadApp = lazy(() => import('./pages/DownloadApp'));
 const Login = lazy(() => import('./pages/Login'));
 const Signup = lazy(() => import('./pages/Signup'));
 const Account = lazy(() => import('./pages/Account'));
+const SettingsPage = lazy(() => import('./pages/Settings'));
 
 // Objek halaman harus stabil: kalau dibuat ulang di body App, referensinya
 // berubah tiap navigasi dan memaksa pager membandingkan ulang semua pane.
@@ -249,6 +250,7 @@ export default function App() {
                 <Route path="/masuk" element={<Login />} />
                 <Route path="/daftar" element={<Signup />} />
                 <Route path="/akun" element={<Account />} />
+                <Route path="/pengaturan" element={<SettingsPage />} />
                 <Route path="/cari" element={<SearchMobile />} />
                 <Route path="/unduhan" element={<Downloads />} />
                 <Route path="/download" element={<DownloadApp />} />

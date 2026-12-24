@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useContext, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useSearchParams, useLocation } from 'react-router-dom';
+import { Link, Navigate, useSearchParams, useLocation } from 'react-router-dom';
 import { Loader2, X, ChevronRight } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
@@ -9,7 +9,7 @@ import MangaTileSkeleton from '../components/MangaTileSkeleton';
 import GenreCardSkeleton from '../components/GenreCardSkeleton';
 import LibraryTile from '../components/LibraryTile';
 import ReadingQueuePanel from '../components/ReadingQueuePanel';
-import SettingsMobile from '../components/SettingsMobile';
+import Settings from '../components/Settings';
 import HomeMobileHero from '../components/HomeMobileHero';
 import { removeHistoryItem } from '../lib/history';
 import { useReadingQueue } from '../lib/readingQueue';
@@ -862,7 +862,18 @@ export default function Home() {
     <main className="home-main flex-1 w-full mx-auto px-4 sm:px-6 py-8 md:py-12 relative min-h-screen">
 
       {/* MOBILE SETTINGS VIEW */}
-      {isSettingsView && <SettingsMobile />}
+      {isSettingsView && (
+        isPhone ? (
+          <Settings layout="mobile" />
+        ) : (
+          <Navigate
+            to={searchParams.get('section')
+              ? `/pengaturan?section=${encodeURIComponent(searchParams.get('section'))}`
+              : '/pengaturan'}
+            replace
+          />
+        )
+      )}
 
 
       {isHomeView && !query && !tipe && !genre && (activeHero || loadingLatest) && (
