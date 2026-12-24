@@ -164,6 +164,17 @@ final class Api
         return Db::catalogReady();
     }
 
+    /**
+     * Catat detail asli (pesan + lokasi) ke error_log server, tapi kirim
+     * pesan generik ke client. Jangan pernah balas $e->getMessage() langsung
+     * untuk error tak terduga: itu bisa membocorkan struktur tabel/kolom DB.
+     */
+    private static function fail(int $status, string $publicMessage, Throwable $e): void
+    {
+        error_log('[TOONAMORA] ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+        Http::error($status, $publicMessage);
+    }
+
     private static function isGet(string $method): bool
     {
         return $method === 'GET' || $method === 'HEAD';
@@ -236,10 +247,7 @@ final class Api
             $payload = Releases::latest();
             Http::ok($payload, false, self::publicCacheHeaders(600, 600));
         } catch (Throwable $e) {
-            $message = trim($e->getMessage());
-            Http::json(502, [
-                'error' => $message !== '' ? $message : 'Daftar rilis tidak bisa dimuat.',
-            ]);
+            self::fail(502, 'Daftar rilis tidak bisa dimuat.', $e);
         }
     }
 
@@ -412,10 +420,38 @@ final class Api
         int $offset,
         callable $fetch
     ): array {
+        // Tanpa filter aktif, halaman bisa langsung diambil dari database.
+        // Jalur ini juga menjaga pagination dalam (mis. halaman >167) tetap
+        // bekerja tanpa memindai ulang seluruh tabel dari awal.
+        if (($filters['blocked'] ?? []) === [] && (int)($filters['age'] ?? 99) >= 99) {
+            $rows = $fetch(max(1, $limit + 1), max(0, $offset));
+            if (!is_array($rows)) {
+                return [[], false];
+            }
+            $hasMore = count($rows) > $limit;
+            if ($hasMore) {
+                array_pop($rows);
+            }
+            $out = [];
+            foreach ($rows as $row) {
+                if (is_array($row)) {
+                    $out[] = self::pustakaValue($row, $tipe);
+                }
+            }
+            return [$out, $hasMore];
+        }
+
         $chunk = 200;
+        // Batas keras jumlah baris yang dipindai per request untuk query
+        // berfilter. Tanpa ini, kombinasi filter yang menolak hampir semua
+        // hasil (mis. semua genre diblokir) memaksa seluruh tabel disisir di
+        // setiap request — terbukti di pengujian lokal makan ~10 detik untuk
+        // ~20rb baris dan bisa dipakai buat DoS murah di shared hosting.
+        $maxScanned = 4000;
         $collected = [];
         $skipped = 0;
         $dbOffset = 0;
+        $scanned = 0;
         while (true) {
             $batch = $fetch($chunk, $dbOffset);
             if (!is_array($batch) || $batch === []) {
@@ -426,6 +462,7 @@ final class Api
                 if (!is_array($row)) {
                     continue;
                 }
+                $scanned++;
                 $value = self::pustakaValue($row, $tipe);
                 if (!Filters::mangaAllowed($value, $filters)) {
                     continue;
@@ -443,6 +480,11 @@ final class Api
             $dbOffset += $batchLen;
             if ($batchLen < $chunk) {
                 break;
+            }
+            if ($scanned >= $maxScanned) {
+                // Batas pindai tercapai. Hentikan pagination di sini daripada
+                // mengembalikan halaman kosong berulang dengan has_more=true.
+                return [$collected, false];
             }
         }
         return [$collected, false];
@@ -476,7 +518,7 @@ final class Api
                 static fn(int $l, int $o): array => Catalog::queryPustaka($tipe, $genre, $l, $o)
             );
         } catch (Throwable $e) {
-            Http::error(500, $e->getMessage());
+            self::fail(500, 'Gagal memuat pustaka. Coba lagi sebentar.', $e);
             return;
         }
         Util::translateCovers($results);
@@ -505,7 +547,7 @@ final class Api
                 static fn(int $l, int $o): array => Catalog::search($query, $l, $o)
             );
         } catch (Throwable $e) {
-            Http::error(500, $e->getMessage());
+            self::fail(500, 'Gagal melakukan pencarian. Coba lagi sebentar.', $e);
             return;
         }
         Util::translateCovers($results);
@@ -568,8 +610,7 @@ final class Api
             self::sendScraperError($e);
             return;
         } catch (Throwable $e) {
-            $message = $e->getMessage();
-            Http::error(500, $message !== '' ? $message : 'Gagal mengambil detail dari Komiku');
+            self::fail(500, 'Gagal mengambil detail dari sumber.', $e);
             return;
         }
         $value = Models::detailToValue($detail);
@@ -706,7 +747,8 @@ final class Api
             Http::error($e->status, $payload);
             return;
         }
-        Http::json($e->status, ['error' => $e->getMessage()]);
+        error_log('[TOONAMORA] ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+        Http::json($e->status, ['error' => 'Gagal memuat data dari sumber.']);
     }
 
     // ---------------------------------------------------------------- chapter
@@ -785,8 +827,7 @@ final class Api
         try {
             [$title, $pages] = Scrapers::komikuChapterPages($url);
         } catch (Throwable $e) {
-            $message = $e->getMessage();
-            Http::error(500, $message !== '' ? $message : 'Gagal mengambil chapter dari Komiku');
+            self::fail(500, 'Gagal mengambil chapter dari sumber.', $e);
             return;
         }
         Http::ok([
@@ -999,8 +1040,7 @@ final class Api
         try {
             $pdf = Pdf::buildFromGroups($groups, $title);
         } catch (Throwable $e) {
-            $message = $e->getMessage();
-            Http::error(500, $message !== '' ? $message : 'No valid images could be downloaded');
+            self::fail(500, 'Gagal membuat PDF chapter.', $e);
             return;
         }
 
@@ -1061,8 +1101,23 @@ final class Api
         return Http::jsonBody();
     }
 
+    /** Maks percobaan push register/unregister per IP dalam satu jendela waktu. */
+    private const PUSH_RATE_LIMIT = 20;
+    private const PUSH_RATE_WINDOW_SECONDS = 600;
+
+    private static function enforcePushRateLimit(string $bucket): void
+    {
+        $ip = Http::clientIp();
+        if (!RateLimit::allow($bucket, $ip, self::PUSH_RATE_LIMIT, self::PUSH_RATE_WINDOW_SECONDS)) {
+            Http::error(429, 'Terlalu banyak permintaan. Coba lagi beberapa menit lagi.', [
+                'Retry-After' => (string)self::PUSH_RATE_WINDOW_SECONDS,
+            ]);
+        }
+    }
+
     private static function apiPushRegister(): void
     {
+        self::enforcePushRateLimit('push_register');
         [$ok, $body] = self::jsonPayload();
         if (!$ok) {
             Http::error(400, 'JSON tidak valid');
@@ -1077,7 +1132,7 @@ final class Api
         try {
             WebPush::storeSubscription($fid, $topics);
         } catch (Throwable $e) {
-            Http::error(500, $e->getMessage());
+            self::fail(500, 'Gagal menyimpan langganan push.', $e);
             return;
         }
         Http::ok(['ok' => true, 'topics' => $topics]);
@@ -1085,6 +1140,7 @@ final class Api
 
     private static function apiPushUnregister(): void
     {
+        self::enforcePushRateLimit('push_unregister');
         [$ok, $body] = self::jsonPayload();
         if (!$ok) {
             Http::error(400, 'JSON tidak valid');
@@ -1097,7 +1153,7 @@ final class Api
         try {
             $removed = WebPush::removeSubscription($fid);
         } catch (Throwable $e) {
-            Http::error(500, $e->getMessage());
+            self::fail(500, 'Gagal menghapus langganan push.', $e);
             return;
         }
         Http::ok(['ok' => true, 'removed' => $removed > 0]);
@@ -1112,13 +1168,14 @@ final class Api
                 '/api/push/subscriptions'
             );
         } catch (Throwable $e) {
-            Http::error(401, $e->getMessage());
+            error_log('[TOONAMORA] ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+            Http::error(401, 'Tidak diizinkan.');
             return;
         }
         try {
             $subscriptions = WebPush::listSubscriptions();
         } catch (Throwable $e) {
-            Http::error(500, $e->getMessage());
+            self::fail(500, 'Gagal memuat daftar langganan.', $e);
             return;
         }
         Http::ok(['subscriptions' => $subscriptions]);
@@ -1133,7 +1190,8 @@ final class Api
                 '/api/push/prune'
             );
         } catch (Throwable $e) {
-            Http::error(401, $e->getMessage());
+            error_log('[TOONAMORA] ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+            Http::error(401, 'Tidak diizinkan.');
             return;
         }
         [$ok, $body] = self::jsonPayload();
@@ -1151,7 +1209,7 @@ final class Api
         try {
             $removed = WebPush::removeSubscriptions($fids);
         } catch (Throwable $e) {
-            Http::error(500, $e->getMessage());
+            self::fail(500, 'Gagal menghapus langganan.', $e);
             return;
         }
         Http::ok(['ok' => true, 'removed' => $removed]);

@@ -7,6 +7,7 @@ if (!defined('TOONAMORA_ROOT')) {
 
 require_once __DIR__ . '/Config.php';
 require_once __DIR__ . '/Db.php';
+require_once __DIR__ . '/RateLimit.php';
 require_once __DIR__ . '/Util.php';
 require_once __DIR__ . '/Http.php';
 require_once __DIR__ . '/Models.php';

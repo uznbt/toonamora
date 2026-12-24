@@ -42,7 +42,10 @@ if ($input === [] && str_contains(strtolower(Http::header('content-type')), 'app
     }
 }
 
-$provided = (string)($input['token'] ?? $_GET['token'] ?? Http::header('x-toonamora-tool-token'));
+// Token sengaja TIDAK diterima lewat $_GET: query string gampang nyangkut
+// di access log server dan riwayat browser. Kirim lewat body POST atau
+// header X-Toonamora-Tool-Token.
+$provided = (string)($input['token'] ?? Http::header('x-toonamora-tool-token'));
 if ($provided === '' || !hash_equals(trim($token), $provided)) {
     toonamora_tool_respond(401, ['error' => 'Token tidak valid']);
 }
@@ -50,6 +53,9 @@ if ($provided === '' || !hash_equals(trim($token), $provided)) {
 $action = trim((string)($input['action'] ?? $_GET['action'] ?? 'status'));
 if ($action === '' || preg_match('/^[a-z_]+$/', $action) !== 1) {
     toonamora_tool_respond(400, ['error' => 'Aksi tidak valid']);
+}
+if (in_array($action, ['import', 'maintenance', 'refresh_home'], true) && $method !== 'POST') {
+    toonamora_tool_respond(405, ['error' => 'Method Not Allowed']);
 }
 
 try {
@@ -119,8 +125,9 @@ try {
 
     toonamora_tool_respond(400, ['error' => 'Aksi tidak dikenal']);
 } catch (Throwable $e) {
+    error_log('[TOONAMORA] tool.php ' . $action . ': ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
     toonamora_tool_respond(500, [
         'ok' => false,
-        'error' => $e->getMessage(),
+        'error' => 'Aksi gagal dijalankan.',
     ]);
 }

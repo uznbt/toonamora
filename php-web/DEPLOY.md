@@ -84,15 +84,23 @@ Opsi tambahan:
 
 1. Isi `tool_token` di `storage/config.php`.
 2. Upload `catalog.zip` ke `storage/catalog.zip` melalui File Manager.
-3. Buka atau panggil:
+3. Panggil lewat header `X-Toonamora-Tool-Token` (token di query string
+   ditolak dan tidak boleh dipakai karena tercatat di log server):
 
-   ```text
-   https://domain-anda/tool.php?action=status&token=TOKEN
-   https://domain-anda/tool.php?action=import&token=TOKEN
+   ```sh
+   curl -H 'X-Toonamora-Tool-Token: TOKEN' \
+     'https://domain-anda/tool.php?action=status'
+   curl -X POST -H 'X-Toonamora-Tool-Token: TOKEN' \
+     -d 'action=import&max_seconds=90' \
+     'https://domain-anda/tool.php'
    ```
 
+   Aksi mutasi (`import`, `maintenance`, `refresh_home`) wajib **POST**;
+   GET hanya boleh untuk `status`. Token juga bisa dikirim di body POST
+   (`token=TOKEN`), bukan di URL.
+
    Panggil `action=import` berulang sampai respons berisi `"done":true`.
-   Default satu panggilan bekerja maksimal 20 detik (bisa `&max_seconds=90`).
+   Default satu panggilan bekerja maksimal 20 detik (bisa `max_seconds=90`).
    Jika waktu habis, panggilan berikutnya melanjutkan otomatis dari posisi
    terakhir.
 
@@ -128,11 +136,13 @@ akun, misalnya `/usr/local/bin/ea-php82`):
   kedaluwarsa, dan file sementara lama di `storage/tmp`.
 - `refresh_home.php`: memperbarui cache beranda dari database.
 
-Bisa juga dijalankan manual via `tool.php`:
+Bisa juga dijalankan manual via `tool.php` (wajib POST):
 
-```text
-https://domain-anda/tool.php?action=maintenance&token=TOKEN
-https://domain-anda/tool.php?action=refresh_home&token=TOKEN
+```sh
+curl -X POST -H 'X-Toonamora-Tool-Token: TOKEN' \
+  -d 'action=maintenance' 'https://domain-anda/tool.php'
+curl -X POST -H 'X-Toonamora-Tool-Token: TOKEN' \
+  -d 'action=refresh_home' 'https://domain-anda/tool.php'
 ```
 
 ## 6. Web push (FCM)
@@ -209,8 +219,9 @@ Langkah aktivasi (butuh akses akun Cloudflare + DNS registrar):
    mengembalikan `<title>`, canonical, dan metadata yang sesuai di HTML awal.
 5. `/storage/config.php`, `/tools/import_catalog.php`, `/cron/maintenance.php`
    harus **403/404** (tidak bisa diakses publik).
-6. `/tool.php` tanpa token → 404 bila token kosong, atau 401 JSON bila token
-   diisi tetapi salah.
+6. `/tool.php` tanpa token → 404 bila token kosong, 401 JSON bila token
+   salah, dan token lewat query string tidak diterima. Aksi mutasi lewat GET
+   mengembalikan 405.
 7. Coba daftar web push di browser dan cek `POST /api/push/register`
    berhasil, lalu buka chapter dan uji unduh PDF.
 
