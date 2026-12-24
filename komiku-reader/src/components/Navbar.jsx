@@ -6,6 +6,7 @@ import DiamondAvatar from './DiamondAvatar';
 import RailDiamond from './RailDiamond';
 import { useAuth } from '../lib/authContext';
 import { useUnreadNotificationCount } from '../lib/notifications';
+import { fetchGenres } from '../lib/catalogApi';
 import { isTunnelCommand, tunnelPassphrase, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
 
 const DEFAULT_INACTIVE = ['harem', 'ecchi', 'adult', 'smut', 'doujinshi', 'gore', 'yaoi', 'yuri', 'hentai', 'mature'];
@@ -53,8 +54,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
   const [age, setAge] = useState(18);
 
   useEffect(() => {
-    fetch('/api/genres')
-      .then(res => res.json())
+    fetchGenres()
       .then(data => {
         if (data && data.genres) setAllGenresList(data.genres);
       })

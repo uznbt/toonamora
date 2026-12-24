@@ -30,6 +30,7 @@ import { isNativeShell, isLocalServer, supportsOfflineDownloads } from '../lib/m
 import { readNotifyPrefs, writeNotifyPrefs } from '../lib/notifyPrefs';
 import { isPromoFilterEnabled, setPromoFilterEnabled } from '../lib/promoFilter';
 import { notifyTest } from '../lib/systemNotify';
+import { fetchGenres } from '../lib/catalogApi';
 import {
   tunnelStatus,
   setTunnelEnabled,
@@ -270,18 +271,14 @@ export default function SettingsMobile() {
       retryIndex += 1;
       retryTimer = setTimeout(() => {
         retryTimer = null;
-        loadGenres();
+        loadGenres(true);
       }, delay);
     };
 
-    const loadGenres = () => {
+    const loadGenres = (force = false) => {
       if (cancelled) return;
       const seq = ++requestSeq;
-      fetch('/api/genres')
-        .then((res) => {
-          if (!res.ok) throw new Error(`Server membalas ${res.status}`);
-          return res.json();
-        })
+      fetchGenres({ force })
         .then((data) => {
           if (cancelled || seq !== requestSeq || !data || !Array.isArray(data.genres)) return;
           const next = splitGenres(data.genres);
@@ -321,7 +318,7 @@ export default function SettingsMobile() {
         retryTimer = null;
       }
       retryIndex = 0;
-      loadGenres();
+      loadGenres(true);
     };
     loadGenres();
     window.addEventListener('online', reloadGenres);

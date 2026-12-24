@@ -13,7 +13,8 @@ import {
 } from '../lib/collectionTab';
 import { readRecommendationCache } from '../lib/recommendations';
 import { readHomeCache } from '../lib/homeCache';
-import { createMangaFilter } from '../lib/genreFilters';
+import { createCatalogFilter } from '../lib/genreFilters';
+import { fetchHome } from '../lib/catalogApi';
 
 export default function Bookmark() {
   const location = useLocation();
@@ -45,12 +46,12 @@ function BookmarkDesktop() {
     window.addEventListener('toonamora:bookmarks', refreshLists);
     window.addEventListener('toonamora:history', refreshLists);
 
-    const { isMangaAllowed } = createMangaFilter();
+    const { isAllowed } = createCatalogFilter();
     const cachedRecs = readRecommendationCache();
     if (cachedRecs?.data?.list?.length) {
       setRecommendations({
         ...cachedRecs.data,
-        list: cachedRecs.data.list.filter(isMangaAllowed),
+        list: cachedRecs.data.list.filter(isAllowed),
       });
     } else {
       const processFallback = (data) => {
@@ -58,10 +59,10 @@ function BookmarkDesktop() {
 
         const rankSection = data.sections.find(s => s.isRanking);
         if (rankSection && rankSection.mingguan) {
-          setRecommendations({ list: rankSection.mingguan.filter(isMangaAllowed) });
+          setRecommendations({ list: rankSection.mingguan.filter(isAllowed) });
         } else {
           const firstSection = data.sections.find(s => s.mangas && s.mangas.length > 0);
-          if (firstSection) setRecommendations({ list: firstSection.mangas.filter(isMangaAllowed) });
+          if (firstSection) setRecommendations({ list: firstSection.mangas.filter(isAllowed) });
         }
       };
 
@@ -69,8 +70,7 @@ function BookmarkDesktop() {
       if (cachedSections) {
         processFallback({ sections: cachedSections });
       } else {
-        fetch('/api/home')
-          .then(res => res.json())
+        fetchHome()
           .then(data => processFallback(data))
           .catch(err => console.error(err));
       }

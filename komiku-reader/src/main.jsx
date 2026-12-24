@@ -5,6 +5,7 @@ import App from './App.jsx'
 import { AccountProviders } from './lib/AccountProviders.jsx'
 import { parseDeepLinkRoute } from './lib/deepLink.js'
 import { HOME_CACHE_KEY } from './lib/homeCache.js'
+import { fetchGenres, invalidateCatalogCache } from './lib/catalogApi.js'
 import { startCelebrationThemeSync } from './lib/celebrationIcons.js'
 import './index.css'
 import './HomeMobile.css'
@@ -40,6 +41,7 @@ localStorage.setItem = function (key, value) {
       // Filter berubah: section yang tersimpan mungkin memuat judul yang kini
       // diblokir, jadi mulai dari fetch baru pada pembukaan berikutnya.
       localStorage.removeItem(HOME_CACHE_KEY);
+      invalidateCatalogCache();
     } catch (e) {}
   }
   originalSetItem.apply(this, arguments);
@@ -52,9 +54,7 @@ const GENRE_FILTER_MIGRATION = 'sensitive-genres-v1';
 async function migrateSensitiveGenres() {
   if (localStorage.getItem('genre_filter_migration') === GENRE_FILTER_MIGRATION) return;
   try {
-    const response = await fetch('/api/genres');
-    if (!response.ok) return;
-    const data = await response.json();
+    const data = await fetchGenres();
     const sensitive = (data.genres || [])
       .filter((genre) => genre.sensitive === true)
       .map((genre) => genre.slug)

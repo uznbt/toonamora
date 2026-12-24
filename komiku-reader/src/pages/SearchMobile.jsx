@@ -4,9 +4,12 @@ import { Search, Loader2, ArrowRight, X } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
 import GenreCard from '../components/GenreCard';
+import MangaTileSkeleton from '../components/MangaTileSkeleton';
+import GenreCardSkeleton from '../components/GenreCardSkeleton';
 import { readRecommendationCache } from '../lib/recommendations';
 import { writeHomeCache } from '../lib/homeCache';
-import { createMangaFilter } from '../lib/genreFilters';
+import { fetchHome } from '../lib/catalogApi';
+import { createCatalogFilter } from '../lib/genreFilters';
 import { isTunnelCommand, tunnelPassphrase, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
 
 const formatCount = (value) => {
@@ -65,9 +68,9 @@ export default function SearchMobile() {
     const parsedRecs = cached?.data;
     if (parsedRecs) {
       try {
-        const { isMangaAllowed } = createMangaFilter();
+        const { isAllowed } = createCatalogFilter();
         if (parsedRecs.list) {
-          parsedRecs.list = parsedRecs.list.filter(isMangaAllowed);
+          parsedRecs.list = parsedRecs.list.filter(isAllowed);
         }
         setRecommendations(parsedRecs);
       } catch (err) {}
@@ -75,7 +78,7 @@ export default function SearchMobile() {
     
     // Fetch discovery sections
     const fetchDiscovery = async () => {
-      const { isGenreHidden, isMangaAllowed } = createMangaFilter();
+      const { isGenreHidden, isAllowed } = createCatalogFilter();
 
       const processData = (data) => {
         if (!data || !data.sections) return [];
@@ -102,7 +105,7 @@ export default function SearchMobile() {
               };
             }
             if (sec.mangas) {
-              return { ...sec, mangas: sec.mangas.filter(isMangaAllowed) };
+              return { ...sec, mangas: sec.mangas.filter(isAllowed) };
             }
             return sec;
           })
@@ -121,8 +124,7 @@ export default function SearchMobile() {
       } else {
         setLoadingLatest(true);
         try {
-          const res = await fetch('/api/home');
-          const data = await res.json();
+          const data = await fetchHome();
           const filteredSections = processData(data);
           if (filteredSections.length > 0) {
             setHomeCache(filteredSections);
@@ -163,8 +165,8 @@ export default function SearchMobile() {
         if (data.error) throw new Error(data.error);
 
         const rawResults = data.results || [];
-        const { isMangaAllowed } = createMangaFilter();
-        const filtered = rawResults.filter(isMangaAllowed);
+        const { isAllowed } = createCatalogFilter();
+        const filtered = rawResults.filter(isAllowed);
         setResults(prev => {
           const existingSlugs = new Set(prev.map(p => p.slug));
           const newUnique = filtered.filter(f => !existingSlugs.has(f.slug));
@@ -280,14 +282,7 @@ export default function SearchMobile() {
           {results.length === 0 && loading && (
             <div className="manga-grid">
               {[...Array(9)].map((_, idx) => (
-                <div key={idx} className="manga-tile">
-                  <div className="manga-tile-cover skeleton-shimmer" />
-                  <div className="manga-tile-body">
-                    <div className="skeleton-shimmer h-3 w-full" />
-                    <div className="skeleton-shimmer mt-1.5 h-3 w-8/12" />
-                    <div className="skeleton-shimmer mt-3 h-4 w-full" />
-                  </div>
-                </div>
+                <MangaTileSkeleton key={idx} variant="search" ariaHidden={false} />
               ))}
             </div>
           )}
@@ -331,13 +326,7 @@ export default function SearchMobile() {
             </div>
             <div className="manga-rail">
               {[...Array(6)].map((_, idx) => (
-                <div key={idx} className="manga-tile" aria-hidden="true">
-                  <div className="manga-tile-cover skeleton-shimmer" />
-                  <div className="manga-tile-body">
-                    <div className="skeleton-shimmer h-3 w-10/12" />
-                    <div className="skeleton-shimmer mt-1.5 h-3 w-6/12" />
-                  </div>
-                </div>
+                <MangaTileSkeleton key={idx} variant="compact" />
               ))}
             </div>
           </div>
@@ -349,10 +338,7 @@ export default function SearchMobile() {
             </div>
             <div className="genre-index">
               {[...Array(8)].map((_, idx) => (
-                <div key={idx} className="genre-card genre-card--tile genre-card--skeleton" aria-hidden="true">
-                  <div className="h-3 w-20 rounded skeleton-shimmer"></div>
-                  <div className="h-2.5 w-8 rounded skeleton-shimmer"></div>
-                </div>
+                <GenreCardSkeleton key={idx} />
               ))}
             </div>
           </div>
@@ -366,12 +352,7 @@ export default function SearchMobile() {
               </div>
               <div className="manga-rail">
                 {[...Array(6)].map((_, idx) => (
-                  <div key={idx} className="manga-tile" aria-hidden="true">
-                    <div className="manga-tile-cover skeleton-shimmer" />
-                    <div className="manga-tile-body">
-                      <div className="skeleton-shimmer h-3 w-10/12" />
-                    </div>
-                  </div>
+                  <MangaTileSkeleton key={idx} variant="minimal" />
                 ))}
               </div>
             </div>

@@ -12,6 +12,7 @@ import { readHomeCache } from './lib/homeCache';
 import useMediaQuery from './lib/useMediaQuery';
 import { isMobileTabPagerRoute } from './lib/mobileTabs';
 import CatalogGate from './components/CatalogGate';
+import MangaTileSkeleton from './components/MangaTileSkeleton';
 
 import AgeGate from './components/AgeGate';
 import ReaderLoadingSkeleton from './components/ReaderLoadingSkeleton';
@@ -53,11 +54,7 @@ const PageLoader = () => (
         </div>
         <div className="page-skeleton-grid">
           {Array.from({ length: 6 }, (_, index) => (
-            <div className="page-skeleton-card" key={index}>
-              <div className="page-skeleton-cover skeleton-shimmer" />
-              <span className="skeleton-shimmer" />
-              <span className="skeleton-shimmer" />
-            </div>
+            <MangaTileSkeleton key={index} variant="page" ariaHidden={false} />
           ))}
         </div>
       </div>

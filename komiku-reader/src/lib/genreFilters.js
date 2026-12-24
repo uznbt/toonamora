@@ -195,31 +195,31 @@ function readUserAge() {
 }
 
 /**
- * Build the manga visibility predicate once from localStorage. Hidden genres,
+ * Build the catalog visibility predicate once from localStorage. Hidden genres,
  * blocked slugs and user age are precomputed so list filtering doesn't parse
  * or re-normalize settings for every card.
  */
-export function createMangaFilter() {
+export function createCatalogFilter() {
   const hiddenGenres = readHiddenGenres();
   const matcher = createGenreMatcher(hiddenGenres);
   const blockedSlugs = readBlockedSlugs();
   const userAge = readUserAge();
 
-  const isMangaAllowed = (manga) => {
-    if (!manga) return false;
-    if (manga.slug && blockedSlugs.has(manga.slug)) return false;
-    if (manga.rating) {
-      const match = String(manga.rating).match(/(\d+)\+/);
+  const isAllowed = (item) => {
+    if (!item) return false;
+    if (item.slug && blockedSlugs.has(item.slug)) return false;
+    if (item.rating) {
+      const match = String(item.rating).match(/(\d+)\+/);
       if (match) {
         const reqAge = parseInt(match[1], 10);
         if (userAge < reqAge) return false;
       }
     }
-    const dbGenres = Array.isArray(manga.db_genres)
-      ? manga.db_genres.join(' ')
-      : manga.db_genres;
+    const dbGenres = Array.isArray(item.db_genres)
+      ? item.db_genres.join(' ')
+      : item.db_genres;
     if (dbGenres && matcher.isTextHidden(dbGenres, false)) return false;
-    const text = `${manga.title || manga.name || ''} ${manga.slug || ''} ${manga.desc || ''}`;
+    const text = `${item.title || item.name || ''} ${item.slug || ''} ${item.desc || ''}`;
     return !matcher.isTextHidden(text);
   };
 
@@ -229,6 +229,6 @@ export function createMangaFilter() {
     userAge,
     isGenreHidden: matcher.isGenreHidden,
     isTextHidden: matcher.isTextHidden,
-    isMangaAllowed,
+    isAllowed,
   };
 }

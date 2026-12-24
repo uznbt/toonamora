@@ -4,6 +4,7 @@ import { notifySystem, notifyUpdate } from '../lib/systemNotify';
 import { readNotifyPrefs, onNotifyPrefsChange } from '../lib/notifyPrefs';
 import { syncNotificationTopics } from '../lib/notificationTopics';
 import { addNotification, addNotifications } from '../lib/notifications';
+import { fetchHome } from '../lib/catalogApi';
 
 const NOTIFIED_KEY = 'toonamora_update_notified_v1';
 const LAST_CHECK_KEY = 'toonamora_update_last_check_v1';
@@ -76,9 +77,7 @@ async function fetchLatestUpdate() {
  * trusted here.
  */
 async function fetchHomeSections() {
-  const response = await fetch('/api/home', { cache: 'no-store' });
-  if (!response.ok) return [];
-  const data = await response.json().catch(() => null);
+  const data = await fetchHome();
   return Array.isArray(data?.sections) ? data.sections : [];
 }
 

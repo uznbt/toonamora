@@ -5,6 +5,8 @@ import { Loader2, X, ChevronRight } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
 import GenreCard from '../components/GenreCard';
+import MangaTileSkeleton from '../components/MangaTileSkeleton';
+import GenreCardSkeleton from '../components/GenreCardSkeleton';
 import LibraryTile from '../components/LibraryTile';
 import ReadingQueuePanel from '../components/ReadingQueuePanel';
 import SettingsMobile from '../components/SettingsMobile';
@@ -14,8 +16,9 @@ import { useReadingQueue } from '../lib/readingQueue';
 import { cleanDescToGenreAndView, parseRankingMeta, sourceLabelFor } from '../lib/format';
 import { buildProfileSignature, readRecommendationCache, writeRecommendationCache } from '../lib/recommendations';
 import { coverFullSize, coverHeroSize } from '../lib/covers';
-import { createMangaFilter, normalizeGenreKey } from '../lib/genreFilters';
+import { createCatalogFilter, normalizeGenreKey } from '../lib/genreFilters';
 import { writeHomeCache } from '../lib/homeCache';
+import { fetchGenres, fetchHome } from '../lib/catalogApi';
 import {
   collectionTabFromParams,
   readStoredCollectionTab,
@@ -149,8 +152,7 @@ export default function Home() {
   useEffect(() => {
     if (!isHomeView) return undefined;
     let cancelled = false;
-    fetch('/api/genres')
-      .then((response) => response.json())
+    fetchGenres()
       .then((data) => {
         if (cancelled || !Array.isArray(data?.genres)) return;
         const covers = {};
@@ -246,7 +248,7 @@ export default function Home() {
       return undefined;
     }
 
-    const { isMangaAllowed, isTextHidden } = createMangaFilter();
+    const { isAllowed, isTextHidden } = createCatalogFilter();
 
     const visits = JSON.parse(localStorage.getItem('komiku_visits') || '[]');
     const profileSignature = buildProfileSignature(history, bookmarks, visits);
@@ -366,7 +368,7 @@ export default function Home() {
 
     const cached = readRecommendationCache();
     if (cached && cached.signature === profileSignature) {
-      const filteredList = (cached.data.list || []).filter(isMangaAllowed);
+      const filteredList = (cached.data.list || []).filter(isAllowed);
       setRecommendations({ ...cached.data, list: filteredList });
       return;
     }
@@ -402,7 +404,7 @@ export default function Home() {
             const rankBonus = Math.max(0.05, 0.30 - genreRank * 0.025);
 
             results.forEach(manga => {
-              if (historySlugs.has(manga.slug) || !isMangaAllowed(manga)) return;
+              if (historySlugs.has(manga.slug) || !isAllowed(manga)) return;
 
               const existing = allCandidates.get(manga.slug);
 
@@ -445,7 +447,7 @@ export default function Home() {
 
         // === STEP 5: Rank & filter blocked genres & return top 10 ===
         const ranked = [...allCandidates.values()]
-          .filter(isMangaAllowed)
+          .filter(isAllowed)
           .sort((a, b) => b._score - a._score)
           .slice(0, 10);
 
@@ -471,10 +473,9 @@ export default function Home() {
       }
       let gotFeed = false;
       try {
-        const res = await fetch('/api/home');
-        const data = await res.json();
+        const data = await fetchHome({ force: homeRetry > 0 });
         if (data.sections) {
-          const { isMangaAllowed, isTextHidden } = createMangaFilter();
+          const { isAllowed, isTextHidden } = createCatalogFilter();
 
           const filteredSections = data.sections
             .filter(sec => !sec.title || !isTextHidden(sec.title))
@@ -489,15 +490,15 @@ export default function Home() {
               if (sec.isRanking) {
                 return {
                   ...sec,
-                  mingguan: (sec.mingguan || []).filter(isMangaAllowed),
-                  harian: (sec.harian || []).filter(isMangaAllowed),
-                  total: (sec.total || []).filter(isMangaAllowed)
+                  mingguan: (sec.mingguan || []).filter(isAllowed),
+                  harian: (sec.harian || []).filter(isAllowed),
+                  total: (sec.total || []).filter(isAllowed)
                 };
               }
               if (sec.mangas) {
                 return {
                   ...sec,
-                  mangas: sec.mangas.filter(isMangaAllowed)
+                  mangas: sec.mangas.filter(isAllowed)
                 };
               }
               return sec;
@@ -559,7 +560,7 @@ export default function Home() {
       }
       if (!hasMore) return;
 
-      const { isMangaAllowed, isTextHidden } = createMangaFilter();
+      const { isAllowed, isTextHidden } = createCatalogFilter();
 
       if (genre) {
         const slugPart = (genre || '').split('/').pop();
@@ -588,7 +589,7 @@ export default function Home() {
         if (data.error) throw new Error(data.error);
 
         const rawResults = data.results || [];
-        const newResults = rawResults.filter(isMangaAllowed);
+        const newResults = rawResults.filter(isAllowed);
 
 
         if (rawResults.length === 0) {
@@ -639,8 +640,8 @@ export default function Home() {
   const localBlockedRaw = localStorage.getItem('local_blocked_slugs') || '[]';
   const userAgeRaw = localStorage.getItem('komiku_user_age') || '99';
   const filterSignature = `${hiddenGenresRaw}|${localBlockedRaw}|${userAgeRaw}`;
-  const { isGenreHidden, isMangaAllowed } = useMemo(
-    () => createMangaFilter(),
+  const { isGenreHidden, isAllowed } = useMemo(
+    () => createCatalogFilter(),
     [filterSignature],
   );
 
@@ -655,10 +656,10 @@ export default function Home() {
       cachedHero = null;
     }
 
-    if (cachedHero && cachedHero.seed === todaySeed && cachedHero.manga && isMangaAllowed(cachedHero.manga)) {
+    if (cachedHero && cachedHero.seed === todaySeed && cachedHero.manga && isAllowed(cachedHero.manga)) {
       dailyHeroManga = cachedHero.manga;
     } else if (recommendations && recommendations.list && recommendations.list.length > 0) {
-      const allowedRecs = recommendations.list.filter(isMangaAllowed);
+      const allowedRecs = recommendations.list.filter(isAllowed);
       if (allowedRecs.length > 0) {
         dailyHeroManga = allowedRecs[todaySeed % allowedRecs.length];
         localStorage.setItem('komiku_daily_hero', JSON.stringify({ seed: todaySeed, manga: dailyHeroManga }));
@@ -672,7 +673,7 @@ export default function Home() {
           if (section.total) allMangas.push(...section.total);
         }
       });
-      const allowedAll = allMangas.filter(isMangaAllowed);
+      const allowedAll = allMangas.filter(isAllowed);
       if (allowedAll.length > 0) {
         dailyHeroManga = allowedAll[todaySeed % allowedAll.length];
         localStorage.setItem('komiku_daily_hero', JSON.stringify({ seed: todaySeed, manga: dailyHeroManga }));
@@ -706,7 +707,7 @@ export default function Home() {
     const heroSlideSlugs = new Set();
     const pushHeroSlide = (manga) => {
       if (heroSlides.length >= 4) return;
-      if (!manga?.slug || heroSlideSlugs.has(manga.slug) || !isMangaAllowed(manga)) return;
+      if (!manga?.slug || heroSlideSlugs.has(manga.slug) || !isAllowed(manga)) return;
       heroSlideSlugs.add(manga.slug);
       heroSlides.push(manga);
     };
@@ -781,7 +782,7 @@ export default function Home() {
     const mainSection = latest.find(section => !section.source && /baca komik terbaru/i.test(section.title || ''));
     const buckets = [];
     const mainItems = (mainSection?.mangas || [])
-      .filter(isMangaAllowed)
+      .filter(isAllowed)
       .map(manga => ({ ...manga, source: 'komiku', sourceLabel: 'Komiku' }));
     if (mainItems.length > 0) {
       buckets.push({ id: 'komiku', label: 'Komiku', items: mainItems });
@@ -789,7 +790,7 @@ export default function Home() {
     latest.forEach(section => {
       if (section.source !== 'wurmz' && section.source !== 'cgbum') return;
       const items = (section.mangas || [])
-        .filter(isMangaAllowed)
+        .filter(isAllowed)
         .map(manga => ({
           ...manga,
           source: section.source,
@@ -835,7 +836,7 @@ export default function Home() {
       combinedFeed: feed,
       feedSectionIndex: feedIndex,
     };
-  // isMangaAllowed mengikuti filterSignature (hidden genres, umur, slug lokal).
+  // isAllowed mengikuti filterSignature (hidden genres, umur, slug lokal).
   }, [latest, genrePriority, filterSignature, isHomeView, needsBookmarkSuggestions]);
   const {
     orderedLatest,
@@ -1191,13 +1192,7 @@ export default function Home() {
             </div>
             <div className="manga-rail">
               {[...Array(6)].map((_, idx) => (
-                <div key={idx} className="manga-tile" aria-hidden="true">
-                  <div className="manga-tile-cover skeleton-shimmer" />
-                  <div className="manga-tile-body">
-                    <div className="skeleton-shimmer h-3 w-11/12" />
-                    <div className="skeleton-shimmer mt-1.5 h-2.5 w-6/12" />
-                  </div>
-                </div>
+                <MangaTileSkeleton key={idx} />
               ))}
             </div>
           </div>
@@ -1215,13 +1210,7 @@ export default function Home() {
             </div>
             <div className="manga-grid">
               {[...Array(12)].map((_, idx) => (
-                <div key={idx} className="manga-tile" aria-hidden="true">
-                  <div className="manga-tile-cover skeleton-shimmer" />
-                  <div className="manga-tile-body">
-                    <div className="skeleton-shimmer h-3 w-11/12" />
-                    <div className="skeleton-shimmer mt-1.5 h-2.5 w-8/12" />
-                  </div>
-                </div>
+                <MangaTileSkeleton key={idx} variant="grid" />
               ))}
             </div>
           </div>
@@ -1232,10 +1221,7 @@ export default function Home() {
             </div>
             <div className="genre-index">
               {[...Array(8)].map((_, idx) => (
-                <div key={idx} className="genre-card genre-card--tile genre-card--skeleton" aria-hidden="true">
-                  <div className="h-3 w-20 rounded skeleton-shimmer"></div>
-                  <div className="h-2.5 w-8 rounded skeleton-shimmer"></div>
-                </div>
+                <GenreCardSkeleton key={idx} />
               ))}
             </div>
           </div>
@@ -1248,13 +1234,7 @@ export default function Home() {
               </div>
               <div className="manga-rail">
                 {[...Array(6)].map((_, idx) => (
-                  <div key={idx} className="manga-tile" aria-hidden="true">
-                    <div className="manga-tile-cover skeleton-shimmer" />
-                    <div className="manga-tile-body">
-                      <div className="skeleton-shimmer h-3 w-11/12" />
-                      <div className="skeleton-shimmer mt-1.5 h-2.5 w-6/12" />
-                    </div>
-                  </div>
+                  <MangaTileSkeleton key={idx} />
                 ))}
               </div>
             </div>

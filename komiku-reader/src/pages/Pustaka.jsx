@@ -3,7 +3,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronDown, Loader2, Search, X } from 'lucide-react';
 import MangaCard from '../components/MangaCard';
 import GenreCard from '../components/GenreCard';
+import MangaTileSkeleton from '../components/MangaTileSkeleton';
 import { createGenreMatcher, normalizeGenreKey, readHiddenGenres } from '../lib/genreFilters';
+import { fetchGenres } from '../lib/catalogApi';
 import './Pustaka.css';
 
 const DEFAULT_SHELF = 'populer-update';
@@ -76,11 +78,7 @@ function CatalogSkeleton() {
   return (
     <div className="pustaka-skeleton" aria-hidden="true">
       {Array.from({ length: 8 }).map((_, index) => (
-        <div key={index} className="pustaka-skeleton-tile">
-          <span className="skeleton-shimmer" />
-          <span className="skeleton-shimmer" />
-          <span className="skeleton-shimmer" />
-        </div>
+        <MangaTileSkeleton key={index} variant="pustaka" ariaHidden={false} />
       ))}
     </div>
   );
@@ -112,8 +110,7 @@ export default function Pustaka() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/genres')
-      .then((response) => response.json())
+    fetchGenres()
       .then((data) => {
         if (!cancelled && Array.isArray(data?.genres)) setApiGenres(data.genres);
       })
