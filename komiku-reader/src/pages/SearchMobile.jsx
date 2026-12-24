@@ -3,6 +3,7 @@ import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { Search, Loader2, ArrowRight, X } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
+import GenreCard from '../components/GenreCard';
 import { readRecommendationCache } from '../lib/recommendations';
 import { writeHomeCache } from '../lib/homeCache';
 import { isGenreHidden, readHiddenGenres } from '../lib/genreFilters';
@@ -435,8 +436,7 @@ export default function SearchMobile() {
             </div>
             <div className="genre-index">
               {[...Array(8)].map((_, idx) => (
-                <div key={idx} className="genre-index-item">
-                  <div className="h-2.5 w-5 rounded skeleton-shimmer"></div>
+                <div key={idx} className="genre-card genre-card--tile genre-card--skeleton" aria-hidden="true">
                   <div className="h-3 w-20 rounded skeleton-shimmer"></div>
                   <div className="h-2.5 w-8 rounded skeleton-shimmer"></div>
                 </div>
@@ -503,16 +503,15 @@ export default function SearchMobile() {
                   </div>
                   <div className="genre-index">
                     {visibleGenres.map((genItem, idx) => (
-                      <Link
+                      <GenreCard
                         key={`genre-${idx}`}
                         to={`/pustaka?genre=${encodeURIComponent(genItem.slug)}`}
                         title={genItem.count ? `${formatCount(genItem.count)} judul` : undefined}
-                        className="genre-index-item"
-                      >
-                        <span className="genre-index-no">{String(idx + 1).padStart(2, '0')}</span>
-                        <span className="genre-index-name">{genItem.name}</span>
-                        <span className="genre-index-count">{genItem.count ? formatCount(genItem.count) : ''}</span>
-                      </Link>
+                        name={genItem.name}
+                        index={idx + 1}
+                        count={genItem.count ? formatCount(genItem.count) : ''}
+                        variant="tile"
+                      />
                     ))}
                   </div>
                 </div>

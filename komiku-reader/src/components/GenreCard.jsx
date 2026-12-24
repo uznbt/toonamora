@@ -13,8 +13,10 @@ export default function GenreCard({
   title,
   ariaLabel,
   loading = 'lazy',
+  variant = 'art',
 }) {
   const number = index != null ? String(index).padStart(2, '0') : '';
+  const cardClass = variant === 'tile' ? 'genre-card genre-card--tile' : 'genre-card';
   const content = (
     <>
       {cover && (
@@ -42,7 +44,7 @@ export default function GenreCard({
     return (
       <Link
         to={to}
-        className="genre-card"
+        className={cardClass}
         title={title}
         aria-label={ariaLabel}
         onClick={onClick}
@@ -55,7 +57,7 @@ export default function GenreCard({
   return (
     <button
       type="button"
-      className="genre-card"
+      className={cardClass}
       aria-pressed={Boolean(pressed)}
       onClick={onClick}
       title={title}

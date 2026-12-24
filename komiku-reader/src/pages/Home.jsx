@@ -1499,8 +1499,7 @@ export default function Home() {
             </div>
             <div className="genre-index">
               {[...Array(8)].map((_, idx) => (
-                <div key={idx} className="genre-index-item">
-                  <div className="h-2.5 w-5 rounded skeleton-shimmer"></div>
+                <div key={idx} className="genre-card genre-card--tile genre-card--skeleton" aria-hidden="true">
                   <div className="h-3 w-20 rounded skeleton-shimmer"></div>
                   <div className="h-2.5 w-8 rounded skeleton-shimmer"></div>
                 </div>
@@ -1825,16 +1824,16 @@ export default function Home() {
                         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
                           <div className="genre-index">
                             {dropdownGenres.map((gen, idx) => (
-                              <Link
+                              <GenreCard
                                 key={`genre-modal-${idx}`}
                                 to={`/pustaka?genre=${encodeURIComponent(gen.slug)}`}
                                 onClick={closeGenreModal}
-                                className="genre-index-item"
-                              >
-                                <span className="genre-index-no">{String(idx + 1).padStart(2, '0')}</span>
-                                <span className="genre-index-name">{gen.name}</span>
-                                <span className="genre-index-count">{gen.count ? formatCompactCount(gen.count) : ''}</span>
-                              </Link>
+                                title={gen.count ? `${gen.count.toLocaleString('id-ID')} komik di Komiku` : undefined}
+                                name={gen.name}
+                                index={idx + 1}
+                                count={gen.count ? formatCompactCount(gen.count) : ''}
+                                variant="tile"
+                              />
                             ))}
                           </div>
                         </div>

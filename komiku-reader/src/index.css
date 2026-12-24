@@ -1009,39 +1009,8 @@ html.light .footer-wordmark .footer-light { display: none; }
   border-top: 0;
 }
 
-.genre-index-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.6rem;
-  min-height: 2.55rem;
-  padding: 0.5rem 0.7rem;
-  border: 1px solid var(--ui-line);
-  border-radius: var(--ui-radius);
-  background: var(--ui-surface);
-  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
-}
-
-.genre-index-item:nth-child(odd),
-.genre-index-item:nth-child(even) {
-  padding: 0.5rem 0.7rem;
-  border-right: 1px solid var(--ui-line);
-}
-.genre-index-item:hover {
-  border-color: var(--ui-accent);
-  background: color-mix(in srgb, var(--ui-accent) 7%, var(--ui-surface));
-}
-.genre-index-no { display: none; }
-.genre-index-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-text); font-size: 0.78rem; font-weight: 700; }
-.genre-index-item:hover .genre-index-name { color: var(--ui-accent); }
-.genre-index-count { color: var(--ui-muted); font-size: 0.66rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-
 @media (min-width: 768px) {
   .genre-index { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .genre-index-item:nth-child(n) {
-    padding: 0.5rem 0.7rem;
-    border-right: 1px solid var(--ui-line);
-  }
 }
 
 /* ---------- Home hero ---------- */

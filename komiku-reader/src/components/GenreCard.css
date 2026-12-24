@@ -105,7 +105,81 @@ html.light .genre-card[aria-pressed="true"] .genre-card-name {
   color: var(--ui-accent);
 }
 
+
+/* Text-only tile variant used by the search page and genre modal. */
+.genre-card.genre-card--tile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.55rem;
+  padding: 0.5rem 0.7rem;
+  overflow: hidden;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  isolation: auto;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.genre-card.genre-card--tile .genre-card-art,
+.genre-card.genre-card--tile .genre-card-no,
+.genre-card.genre-card--tile::before,
+.genre-card.genre-card--tile::after { display: none; }
+
+.genre-card.genre-card--tile .genre-card-name {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ui-text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.6;
+  text-overflow: ellipsis;
+  text-shadow: none;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.genre-card.genre-card--tile .genre-card-count {
+  display: block;
+  color: var(--ui-muted);
+  font-size: 0.66rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.genre-card.genre-card--tile:hover {
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 7%, var(--ui-surface));
+}
+
+.genre-card.genre-card--tile:hover .genre-card-name { color: var(--ui-accent); }
+
+html.light .genre-card.genre-card--tile {
+  background: var(--ui-surface);
+}
+
+html.light .genre-card.genre-card--tile::before { display: none; }
+
+html.light .genre-card.genre-card--tile .genre-card-name {
+  color: var(--ui-text);
+}
+
+html.light .genre-card.genre-card--tile:hover {
+  background: color-mix(in srgb, var(--ui-accent) 7%, var(--ui-surface));
+}
+
+html.light .genre-card.genre-card--tile:hover .genre-card-name {
+  color: var(--ui-accent);
+}
+
+.genre-card--skeleton { pointer-events: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .genre-card-art { transition: none; }
   .genre-card:hover .genre-card-art { transform: none; }
+  .genre-card.genre-card--tile { transition: none; }
 }
