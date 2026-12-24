@@ -2983,8 +2983,8 @@ html.native-shell .mobile-nav {
   display: flex;
   align-items: center;
   gap: 0.9rem;
-  min-height: 2.5rem;
-  padding: 0.45rem 0.6875rem;
+  min-height: 2.625rem;
+  padding: 0 0.6875rem;
   border-radius: var(--ui-radius-sm);
   color: var(--ui-muted);
   font-size: 0.88rem;
@@ -3054,7 +3054,8 @@ html:not(.rail-collapsed) .rail-link:hover:not(.is-active) {
   background: transparent;
 }
 
-html:not(.rail-collapsed) .rail-link:hover:not(.is-active) .rail-icon > .rail-diamond {
+html:not(.rail-collapsed) .rail-link:hover:not(.is-active) .rail-icon > .rail-diamond,
+html:not(.rail-collapsed) .rail-link:hover:not(.is-active) .rail-icon > .rail-origin-flag {
   width: 2.3rem;
   height: 2.3rem;
 }
@@ -3062,10 +3063,10 @@ html:not(.rail-collapsed) .rail-link:hover:not(.is-active) .rail-icon > .rail-di
 html:not(.rail-collapsed) .rail-link:hover:not(.is-active)::after {
   content: "";
   position: absolute;
-  inset: 0 0 0 1.5375rem;
+  inset: 0 0 0 1.5625rem;
   z-index: -1;
   background: linear-gradient(90deg, var(--ui-surface-raised) 0%, transparent 100%);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 1.325rem 50%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 1.3125rem 50%);
 }
 
 .rail-link:hover .rail-icon > .rail-diamond path {
@@ -3103,8 +3104,8 @@ html:not(.rail-collapsed) .rail-link.is-active::after {
 /* The face grows to the row's full height so its tips meet the row's edges
    instead of leaving a square shoulder above and below the notch. */
 html:not(.rail-collapsed) .rail-link.is-active .rail-icon > .rail-diamond {
-  width: 2.65rem;
-  height: 2.65rem;
+  width: 2.625rem;
+  height: 2.625rem;
 }
 
 /* Flags draw their own diamond outline, so every rail mark shares the same
@@ -3114,6 +3115,7 @@ html:not(.rail-collapsed) .rail-link.is-active .rail-icon > .rail-diamond {
   height: 2rem;
   flex-shrink: 0;
   overflow: visible;
+  transition: width 0.15s ease, height 0.15s ease;
 }
 
 .rail-icon > .rail-origin-flag .rail-origin-outline {
@@ -3140,8 +3142,12 @@ html:not(.rail-collapsed) .rail-link.is-active .rail-icon > .rail-diamond {
 
 /* A current flag takes the same full-height diamond face as the menu icons. */
 html:not(.rail-collapsed) .rail-link.is-active .rail-icon > .rail-origin-flag {
-  width: 2.65rem;
-  height: 2.65rem;
+  width: 2.625rem;
+  height: 2.625rem;
+}
+
+html:not(.light):not(.rail-collapsed) .rail-link:hover:not(.is-active) .rail-icon > .rail-origin-flag .rail-origin-outline {
+  stroke: transparent;
 }
 
 /* Dark mode: the white flag already separates from the row, so drop the
