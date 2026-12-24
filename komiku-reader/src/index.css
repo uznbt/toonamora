@@ -3073,8 +3073,8 @@ html:not(.rail-collapsed) .rail-link.is-active::after {
   position: absolute;
   inset: 0 0 0 1.5625rem;
   z-index: -1;
-  border-radius: 0 var(--ui-radius-sm) var(--ui-radius-sm) 0;
-  background: var(--ui-accent-soft);
+  border-radius: 0;
+  background: linear-gradient(90deg, var(--ui-accent-soft) 0%, transparent 100%);
 }
 
 /* The face grows to the row's full height so its tips meet the row's edges
