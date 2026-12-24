@@ -2916,8 +2916,20 @@ html.native-shell .mobile-nav {
     width: 80px;
   }
 
-  html.rail-collapsed .rail-label,
-  html.rail-collapsed .rail-foot { display: none; }
+  html.rail-collapsed .rail-label { display: none; }
+
+  html.rail-collapsed .rail-foot {
+    padding-top: 0.85rem;
+  }
+
+  html.rail-collapsed .rail-foot .rail-link {
+    justify-content: center;
+    gap: 0;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  html.rail-collapsed .rail-foot .rail-link > span:not(.rail-icon) { display: none; }
 
   html.rail-collapsed .rail-group + .rail-group {
     margin-top: 0.85rem;
@@ -3147,20 +3159,8 @@ html.rail-collapsed .rail-link:focus-visible::after {
 
 .rail-foot {
   margin-top: auto;
-  padding: 1.1rem 0.55rem 0;
+  padding: 1.1rem 0 0;
   border-top: 1px solid var(--ui-line-soft);
-  color: var(--ui-muted);
-  font-size: 0.68rem;
-  font-weight: 600;
-  line-height: 1.5;
-}
-
-.rail-foot-label {
-  margin-bottom: 0.15rem;
-  font-size: 0.6rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 @media (prefers-reduced-motion: reduce) {

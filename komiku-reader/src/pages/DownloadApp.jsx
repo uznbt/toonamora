@@ -14,6 +14,14 @@ import {
 } from 'lucide-react';
 import RailDiamond from '../components/RailDiamond';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
+import {
+  LINUX_DISTROS,
+  archFromHints,
+  detectDeviceProfile,
+  pickRecommendedFile,
+  readStoredLinuxDistro,
+  storeLinuxDistro,
+} from '../lib/downloadDevice';
 import './DownloadApp.css';
 
 const GITHUB_RELEASES = 'https://github.com/uznbt/toonamora/releases/latest';
@@ -37,16 +45,28 @@ function formatSize(bytes) {
   return `${NUMBER_FMT.format(mb < 10 ? Math.round(mb * 10) / 10 : Math.round(mb))} MB`;
 }
 
-function detectPlatform() {
-  const ua = navigator.userAgent || '';
-  const platform = navigator.userAgentData?.platform || navigator.platform || '';
-  if (/android/i.test(ua)) return 'android';
-  if (/iphone|ipad|ipod/i.test(ua)) return null;
-  if (/mac/i.test(platform) && navigator.maxTouchPoints > 1) return null;
-  if (/win/i.test(platform)) return 'windows';
-  if (/mac/i.test(platform)) return 'macos';
-  if (/linux|x11/i.test(platform)) return 'linux';
-  return null;
+function useDeviceProfile() {
+  const [profile, setProfile] = useState(() => detectDeviceProfile());
+
+  useEffect(() => {
+    const uad = navigator.userAgentData;
+    if (!uad?.getHighEntropyValues) return undefined;
+    let cancelled = false;
+    uad
+      .getHighEntropyValues(['architecture', 'bitness'])
+      .then((hints) => {
+        if (cancelled) return;
+        const arch = archFromHints(hints);
+        if (!arch) return;
+        setProfile((prev) => (prev.arch === arch ? prev : { ...prev, arch }));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return profile;
 }
 
 function useReleases() {
@@ -148,6 +168,8 @@ function AccordionItem({ index, title, children }) {
 function DownloadPage() {
   const location = useLocation();
   const releases = useReleases();
+  const deviceProfile = useDeviceProfile();
+  const [linuxDistroPref, setLinuxDistroPref] = useState(() => readStoredLinuxDistro());
   const platforms = useMemo(() => {
     const raw = releases.data?.platforms;
     if (!Array.isArray(raw)) return [];
@@ -159,15 +181,37 @@ function DownloadPage() {
       }));
   }, [releases.data]);
 
-  const detectedPlatform = useMemo(() => detectPlatform(), []);
+  const device = useMemo(() => ({
+    ...deviceProfile,
+    linuxDistro: linuxDistroPref || deviceProfile.distro || 'arch',
+  }), [deviceProfile, linuxDistroPref]);
+
+  const detectedPlatform = deviceProfile.os === 'ios' ? null : deviceProfile.os;
+  const recommendedFiles = useMemo(() => {
+    const map = new Map();
+    for (const platform of platforms) {
+      map.set(platform.id, pickRecommendedFile(platform, device));
+    }
+    return map;
+  }, [platforms, device]);
+
+  const chooseLinuxDistro = useCallback((id) => {
+    setLinuxDistroPref(id);
+    storeLinuxDistro(id);
+  }, []);
+
   const primaryPlatform = useMemo(() => {
     if (!platforms.length || !detectedPlatform) return null;
     return platforms.find((platform) => platform.id === detectedPlatform) || null;
   }, [detectedPlatform, platforms]);
   const primaryFile = useMemo(() => {
     if (!primaryPlatform) return null;
-    return primaryPlatform.files.find((file) => file.primary) || primaryPlatform.files[0];
-  }, [primaryPlatform]);
+    return (
+      recommendedFiles.get(primaryPlatform.id)
+      || primaryPlatform.files.find((file) => file.primary)
+      || primaryPlatform.files[0]
+    );
+  }, [primaryPlatform, recommendedFiles]);
 
   const totalPackages = useMemo(
     () => platforms.reduce((total, platform) => total + platform.files.length, 0),
@@ -328,7 +372,6 @@ function DownloadPage() {
 
       <section className="dl-section" id="unduh" aria-labelledby="download-packages-title">
         <div className="dl-section-head">
-          <p className="kicker">Paket</p>
           <h2 id="download-packages-title">Pilih paket.</h2>
           <p>
             Semua tautan menuju rilis GitHub terbaru. Pilih sesuai sistem operasi
@@ -390,6 +433,8 @@ function DownloadPage() {
             <div className="dl-platforms">
               {platforms.map((platform) => {
                 const Icon = platform.icon;
+                const recommended = recommendedFiles.get(platform.id);
+                const recommendedName = recommended?.name;
                 return (
                   <section
                     key={platform.id}
@@ -409,31 +454,56 @@ function DownloadPage() {
                       <span className="dl-platform-count">{platform.files.length} paket</span>
                     </header>
 
+                    {platform.id === 'linux' && detectedPlatform === 'linux' && (
+                      <div className="dl-distro" role="group" aria-label="Pilih distro Linux">
+                        <span className="dl-distro-label">Distro</span>
+                        <div className="dl-distro-options">
+                          {LINUX_DISTROS.map((distro) => {
+                            const active = device.linuxDistro === distro.id;
+                            return (
+                              <button
+                                key={distro.id}
+                                type="button"
+                                className={`dl-distro-btn${active ? ' is-active' : ''}`}
+                                aria-pressed={active}
+                                onClick={() => chooseLinuxDistro(distro.id)}
+                              >
+                                {distro.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
                     <div className="dl-files">
-                      {platform.files.map((file) => (
-                        <a
-                          key={file.name}
-                          className={`dl-file${file.primary ? ' is-primary' : ''}`}
-                          href={file.url}
-                        >
-                          <span className="dl-file-main">
-                            <span className="dl-file-label">
-                              {file.label}
-                              {file.primary && <em>Disarankan</em>}
+                      {platform.files.map((file) => {
+                        const isRecommended = recommendedName === file.name;
+                        return (
+                          <a
+                            key={file.name}
+                            className={`dl-file${isRecommended ? ' is-primary' : ''}`}
+                            href={file.url}
+                          >
+                            <span className="dl-file-main">
+                              <span className="dl-file-label">
+                                {file.label}
+                                {isRecommended && <em>Disarankan</em>}
+                              </span>
+                              {file.detail && <span className="dl-file-detail">{file.detail}</span>}
                             </span>
-                            {file.detail && <span className="dl-file-detail">{file.detail}</span>}
-                          </span>
-                          <span className="dl-file-side">
-                            {formatSize(file.size) && (
-                              <span className="dl-file-size">{formatSize(file.size)}</span>
-                            )}
-                            <span className="dl-file-action">
-                              <Download className="h-3 w-3" aria-hidden="true" />
-                              Unduh
+                            <span className="dl-file-side">
+                              {formatSize(file.size) && (
+                                <span className="dl-file-size">{formatSize(file.size)}</span>
+                              )}
+                              <span className="dl-file-action">
+                                <Download className="h-3 w-3" aria-hidden="true" />
+                                Unduh
+                              </span>
                             </span>
-                          </span>
-                        </a>
-                      ))}
+                          </a>
+                        );
+                      })}
                     </div>
                   </section>
                 );

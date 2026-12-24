@@ -31,8 +31,9 @@ export default function SideRail() {
   const params = new URLSearchParams(location.search);
   const activeType = params.get('tipe');
   const mobileView = params.get('mobile_view');
+  const appInstalled = supportsOfflineDownloads();
   const primaryItems = PRIMARY.filter(
-    (item) => item.to !== '/unduhan' || supportsOfflineDownloads(),
+    (item) => item.to !== '/unduhan' || appInstalled,
   );
 
   const isActive = (item) => {
@@ -108,10 +109,23 @@ export default function SideRail() {
         })}
       </nav>
 
-      <div className="rail-foot">
-        <p className="rail-foot-label">Katalog</p>
-        <p>Komiku, Wurmz, CGBUM</p>
-      </div>
+      {!appInstalled && (
+        <div className="rail-foot">
+          <Link
+            to="/download"
+            className={`rail-link${location.pathname === '/download' ? ' is-active' : ''}`}
+            aria-current={location.pathname === '/download' ? 'page' : undefined}
+            aria-label="Unduh aplikasi"
+            data-label="Unduh aplikasi"
+          >
+            <span className="rail-icon" aria-hidden="true">
+              <RailDiamond />
+              <Download />
+            </span>
+            <span>Unduh aplikasi</span>
+          </Link>
+        </div>
+      )}
     </aside>
   );
 }

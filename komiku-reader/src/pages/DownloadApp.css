@@ -207,6 +207,8 @@
   line-height: 1.68;
 }
 
+.dl-section-head > h2:first-child { margin-top: 0; }
+
 .dl-split {
   display: grid;
   gap: 1.4rem;
@@ -381,6 +383,60 @@
 }
 
 /* ---------- Packages ---------- */
+
+.dl-distro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 1rem;
+  border-bottom: 1px solid var(--ui-line-soft);
+}
+
+.dl-distro-label {
+  margin-right: 0.1rem;
+  color: var(--ui-muted);
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.dl-distro-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.dl-distro-btn {
+  min-height: 1.75rem;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--ui-muted);
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.dl-distro-btn:hover {
+  border-color: var(--ui-accent);
+  color: var(--ui-text);
+}
+
+.dl-distro-btn.is-active {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+}
+
+.dl-distro-btn:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 1px;
+}
 
 .dl-platforms {
   display: grid;
