@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronDown, Loader2, Search, X } from 'lucide-react';
 import MangaCard from '../components/MangaCard';
 import GenreCard from '../components/GenreCard';
-import { isGenreHidden, normalizeGenreKey, readHiddenGenres } from '../lib/genreFilters';
+import { createGenreMatcher, normalizeGenreKey, readHiddenGenres } from '../lib/genreFilters';
 import './Pustaka.css';
 
 const DEFAULT_SHELF = 'populer-update';
@@ -169,10 +169,14 @@ export default function Pustaka() {
 
   const hiddenGenres = readHiddenGenres();
   const hiddenKey = hiddenGenres.map(genreMatchKey).filter(Boolean).sort().join('|');
-  const visibleGenres = useMemo(() => {
-    const hidden = hiddenKey ? hiddenKey.split('|') : [];
-    return allGenres.filter((item) => !isGenreHidden(item.slug, item.label, hidden));
-  }, [allGenres, hiddenKey]);
+  const genreMatcher = useMemo(
+    () => createGenreMatcher(readHiddenGenres()),
+    [hiddenKey],
+  );
+  const visibleGenres = useMemo(
+    () => allGenres.filter((item) => !genreMatcher.isGenreHidden(item.slug, item.label)),
+    [allGenres, genreMatcher],
+  );
 
   const genreByKey = useMemo(
     () => new Map(allGenres.map((item) => [genreMatchKey(item.slug), item])),
@@ -183,7 +187,7 @@ export default function Pustaka() {
     return match?.label || prettySlug(slug);
   };
   const blockedSelectedGenres = selectedGenres.filter((slug) => (
-    isGenreHidden(slug, genreLabelFor(slug), hiddenGenres)
+    genreMatcher.isGenreHidden(slug, genreLabelFor(slug))
   ));
   const blockedSelectedKeys = new Set(blockedSelectedGenres.map(genreMatchKey));
   const activeSelectedGenres = selectedGenres.filter((slug) => (
@@ -366,7 +370,7 @@ export default function Pustaka() {
   const blockedQueryMatches = normalizedGenreQuery
     ? allGenres.filter((item) => (
         matchesGenreQuery(item)
-        && isGenreHidden(item.slug, item.label, hiddenGenres)
+        && genreMatcher.isGenreHidden(item.slug, item.label)
       ))
     : [];
   const loadedCount = catalog.items.length;

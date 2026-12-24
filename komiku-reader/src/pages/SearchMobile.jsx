@@ -6,7 +6,7 @@ import MangaCard from '../components/MangaCard';
 import GenreCard from '../components/GenreCard';
 import { readRecommendationCache } from '../lib/recommendations';
 import { writeHomeCache } from '../lib/homeCache';
-import { isGenreHidden, readHiddenGenres } from '../lib/genreFilters';
+import { createMangaFilter } from '../lib/genreFilters';
 import { isTunnelCommand, tunnelPassphrase, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
 
 const formatCount = (value) => {
@@ -65,35 +65,7 @@ export default function SearchMobile() {
     const parsedRecs = cached?.data;
     if (parsedRecs) {
       try {
-        const inactiveList = JSON.parse(localStorage.getItem('hidden_genres') || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]');
-        const isMangaAllowed = (m) => {
-          if (m.rating) {
-            const match = m.rating.match(/(\d+)\+/);
-            if (match) {
-              const reqAge = parseInt(match[1]);
-              const userAge = parseInt(localStorage.getItem('komiku_user_age') || '99');
-              if (userAge < reqAge) return false;
-            }
-          }
-          if (m.db_genres && m.db_genres.length > 0) {
-            const dbGenresStr = m.db_genres.join(' ').toLowerCase().replace(/-/g, ' ');
-            if (inactiveList.some(bad => dbGenresStr.includes(bad.toLowerCase().replace(/-/g, ' ')))) return false;
-          }
-          const str = `${m.title || m.name || ''} ${m.slug || ''} ${m.desc || ''}`.toLowerCase().replace(/-/g, ' ');
-          return !inactiveList.some(bad => {
-            const lowerBad = bad.toLowerCase().replace(/-/g, ' ');
-            if (str.includes(lowerBad)) return true;
-            const translateMap = {
-              'action': 'aksi', 'adventure': 'petualangan', 'fantasy': 'fantasi',
-              'romance': 'romantis', 'comedy': 'komedi', 'sci fi': 'fiksi ilmiah',
-              'sports': 'olahraga', 'horror': 'horor', 'martial arts': 'bela diri',
-              'historical': 'sejarah', 'psychological': 'psikologis', 'mystery': 'misteri',
-              'slice of life': 'slice of life', 'school life': 'school life'
-            };
-            if (translateMap[lowerBad] && str.includes(translateMap[lowerBad])) return true;
-            return false;
-          });
-        };
+        const { isMangaAllowed } = createMangaFilter();
         if (parsedRecs.list) {
           parsedRecs.list = parsedRecs.list.filter(isMangaAllowed);
         }
@@ -103,8 +75,7 @@ export default function SearchMobile() {
     
     // Fetch discovery sections
     const fetchDiscovery = async () => {
-      const inactiveList = JSON.parse(localStorage.getItem('hidden_genres') || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]');
-      const hiddenGenres = readHiddenGenres();
+      const { isGenreHidden, isMangaAllowed } = createMangaFilter();
 
       const processData = (data) => {
         if (!data || !data.sections) return [];
@@ -117,44 +88,16 @@ export default function SearchMobile() {
               if (titleLower.includes('terbaru') || titleLower.includes('baru') || titleLower.includes('populer') || titleLower.includes('hot')) return false;
 
               const sectionGenre = sec.title.replace(/^komik\s+/i, '');
-              if (isGenreHidden(sectionGenre, sectionGenre, hiddenGenres)) return false;
+              if (isGenreHidden(sectionGenre, sectionGenre)) return false;
             }
             return true;
           })
           .map(sec => {
-            const isMangaAllowed = (m) => {
-              if (m.rating) {
-                const match = m.rating.match(/(\d+)\+/);
-                if (match) {
-                  const reqAge = parseInt(match[1]);
-                  const userAge = parseInt(localStorage.getItem('komiku_user_age') || '99');
-                  if (userAge < reqAge) return false;
-                }
-              }
-              if (m.db_genres && m.db_genres.length > 0) {
-                const dbGenresStr = m.db_genres.join(' ').toLowerCase().replace(/-/g, ' ');
-                if (inactiveList.some(bad => dbGenresStr.includes(bad.toLowerCase().replace(/-/g, ' ')))) return false;
-              }
-              const str = `${m.title || m.name || ''} ${m.slug || ''} ${m.desc || ''}`.toLowerCase().replace(/-/g, ' ');
-              return !inactiveList.some(bad => {
-                const lowerBad = bad.toLowerCase().replace(/-/g, ' ');
-                if (str.includes(lowerBad)) return true;
-                const translateMap = {
-                  'action': 'aksi', 'adventure': 'petualangan', 'fantasy': 'fantasi',
-                  'romance': 'romantis', 'comedy': 'komedi', 'sci fi': 'fiksi ilmiah',
-                  'sports': 'olahraga', 'horror': 'horor', 'martial arts': 'bela diri',
-                  'historical': 'sejarah', 'psychological': 'psikologis', 'mystery': 'misteri',
-                  'slice of life': 'slice of life', 'school life': 'school life'
-                };
-                if (translateMap[lowerBad] && str.includes(translateMap[lowerBad])) return true;
-                return false;
-              });
-            };
             if (sec.isGenre) {
               return { 
                 ...sec, 
                 items: (sec.items || []).filter(item => (
-                  !isGenreHidden(item.slug, item.name, hiddenGenres)
+                  !isGenreHidden(item.slug, item.name)
                 ))
               };
             }
@@ -220,37 +163,7 @@ export default function SearchMobile() {
         if (data.error) throw new Error(data.error);
 
         const rawResults = data.results || [];
-        const inactiveList = JSON.parse(localStorage.getItem('hidden_genres') || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]');
-
-        const isMangaAllowed = (m) => {
-          if (m.rating) {
-            const match = m.rating.match(/(\d+)\+/);
-            if (match) {
-              const reqAge = parseInt(match[1]);
-              const userAge = parseInt(localStorage.getItem('komiku_user_age') || '99');
-              if (userAge < reqAge) return false;
-            }
-          }
-          if (m.db_genres && m.db_genres.length > 0) {
-            const dbGenresStr = m.db_genres.join(' ').toLowerCase().replace(/-/g, ' ');
-            if (inactiveList.some(bad => dbGenresStr.includes(bad.toLowerCase().replace(/-/g, ' ')))) return false;
-          }
-          const str = `${m.title || ''} ${m.slug || ''} ${m.desc || ''}`.toLowerCase().replace(/-/g, ' ');
-          return !inactiveList.some(bad => {
-            const lowerBad = bad.toLowerCase().replace(/-/g, ' ');
-            if (str.includes(lowerBad)) return true;
-            const translateMap = {
-              'action': 'aksi', 'adventure': 'petualangan', 'fantasy': 'fantasi',
-              'romance': 'romantis', 'comedy': 'komedi', 'sci fi': 'fiksi ilmiah',
-              'sports': 'olahraga', 'horror': 'horor', 'martial arts': 'bela diri',
-              'historical': 'sejarah', 'psychological': 'psikologis', 'mystery': 'misteri',
-              'slice of life': 'slice of life', 'school life': 'school life'
-            };
-            if (translateMap[lowerBad] && str.includes(translateMap[lowerBad])) return true;
-            return false;
-          });
-        };
-
+        const { isMangaAllowed } = createMangaFilter();
         const filtered = rawResults.filter(isMangaAllowed);
         setResults(prev => {
           const existingSlugs = new Set(prev.map(p => p.slug));

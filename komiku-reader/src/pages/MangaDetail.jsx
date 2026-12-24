@@ -17,7 +17,7 @@ import { useSmartBack } from '../lib/navigation';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { mangaShareUrl, shareLink } from '../lib/shareLink';
 import { coverUrl } from '../lib/covers';
-import { isGenreHidden, normalizeGenreKey, readHiddenGenres } from '../lib/genreFilters';
+import { createGenreMatcher, normalizeGenreKey } from '../lib/genreFilters';
 
 const chapterPath = (url) => {
   const parts = url.split('/').filter(Boolean);
@@ -582,8 +582,8 @@ export default function MangaDetail() {
         }
 
         if (data.genres && data.genres.length > 0) {
-          const inactiveList = readHiddenGenres();
-          const blocked = data.genres.find(g => isGenreHidden(g, g, inactiveList));
+          const genreMatcher = createGenreMatcher();
+          const blocked = data.genres.find(g => genreMatcher.isGenreHidden(g, g));
           if (blocked) {
             setBlockedGenre(blocked);
             try {

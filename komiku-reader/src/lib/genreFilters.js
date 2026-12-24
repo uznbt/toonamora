@@ -109,16 +109,126 @@ export function readHiddenGenres() {
   }
 }
 
-export function isGenreHidden(slug, label, hiddenGenres) {
-  const keys = new Set();
-  for (const value of [slug, label]) {
+// Some English genre names appear in Indonesian descriptions/titles on the
+// source site, so text matching checks these translations as well.
+const GENRE_TEXT_ALIASES = {
+  action: 'aksi',
+  adventure: 'petualangan',
+  fantasy: 'fantasi',
+  romance: 'romantis',
+  comedy: 'komedi',
+  'sci fi': 'fiksi ilmiah',
+  sports: 'olahraga',
+  horror: 'horor',
+  'martial arts': 'bela diri',
+  historical: 'sejarah',
+  psychological: 'psikologis',
+  mystery: 'misteri',
+  'slice of life': 'slice of life',
+  'school life': 'school life',
+};
+
+const normalizeFilterText = (value) => String(value || '').toLowerCase().replace(/-/g, ' ');
+
+export function createGenreMatcher(hiddenGenres) {
+  const source = hiddenGenres instanceof Set
+    ? hiddenGenres
+    : (Array.isArray(hiddenGenres) ? hiddenGenres : readHiddenGenres());
+
+  const hiddenKeys = new Set();
+  const rawTerms = new Set();
+  const textTerms = new Set();
+
+  for (const value of source) {
     const key = normalizeGenreKey(value);
-    if (key) keys.add(key);
+    if (key) hiddenKeys.add(key);
+
+    const term = normalizeFilterText(value).trim();
+    if (!term) continue;
+    rawTerms.add(term);
+    textTerms.add(term);
+    const alias = GENRE_TEXT_ALIASES[term];
+    if (alias) textTerms.add(alias);
   }
-  if (keys.size === 0) return false;
-  for (const blocked of hiddenGenres || []) {
-    const key = normalizeGenreKey(blocked);
-    if (key && keys.has(key)) return true;
+
+  const rawTermList = [...rawTerms];
+  const textTermList = [...textTerms];
+
+  const isGenreHidden = (slug, label) => {
+    if (hiddenKeys.size === 0) return false;
+    const slugKey = normalizeGenreKey(slug);
+    if (slugKey && hiddenKeys.has(slugKey)) return true;
+    const labelKey = normalizeGenreKey(label);
+    return Boolean(labelKey && hiddenKeys.has(labelKey));
+  };
+
+  const isTextHidden = (value, includeAliases = true) => {
+    const text = normalizeFilterText(value);
+    if (!text) return false;
+    const terms = includeAliases ? textTermList : rawTermList;
+    return terms.some((term) => text.includes(term));
+  };
+
+  return { hiddenKeys, rawTerms: rawTermList, textTerms: textTermList, isGenreHidden, isTextHidden };
+}
+
+export function isGenreHidden(slug, label, hiddenGenres) {
+  return createGenreMatcher(hiddenGenres).isGenreHidden(slug, label);
+}
+
+function readBlockedSlugs() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem('local_blocked_slugs') || '[]');
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter(Boolean));
+  } catch {
+    return new Set();
   }
-  return false;
+}
+
+function readUserAge() {
+  try {
+    return parseInt(localStorage.getItem('komiku_user_age') || '99', 10) || 99;
+  } catch {
+    return 99;
+  }
+}
+
+/**
+ * Build the manga visibility predicate once from localStorage. Hidden genres,
+ * blocked slugs and user age are precomputed so list filtering doesn't parse
+ * or re-normalize settings for every card.
+ */
+export function createMangaFilter() {
+  const hiddenGenres = readHiddenGenres();
+  const matcher = createGenreMatcher(hiddenGenres);
+  const blockedSlugs = readBlockedSlugs();
+  const userAge = readUserAge();
+
+  const isMangaAllowed = (manga) => {
+    if (!manga) return false;
+    if (manga.slug && blockedSlugs.has(manga.slug)) return false;
+    if (manga.rating) {
+      const match = String(manga.rating).match(/(\d+)\+/);
+      if (match) {
+        const reqAge = parseInt(match[1], 10);
+        if (userAge < reqAge) return false;
+      }
+    }
+    const dbGenres = Array.isArray(manga.db_genres)
+      ? manga.db_genres.join(' ')
+      : manga.db_genres;
+    if (dbGenres && matcher.isTextHidden(dbGenres, false)) return false;
+    const text = `${manga.title || manga.name || ''} ${manga.slug || ''} ${manga.desc || ''}`;
+    return !matcher.isTextHidden(text);
+  };
+
+  return {
+    hiddenGenres,
+    blockedSlugs,
+    userAge,
+    isGenreHidden: matcher.isGenreHidden,
+    isTextHidden: matcher.isTextHidden,
+    isMangaAllowed,
+  };
 }

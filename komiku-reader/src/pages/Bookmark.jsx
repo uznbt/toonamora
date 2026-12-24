@@ -13,6 +13,7 @@ import {
 } from '../lib/collectionTab';
 import { readRecommendationCache } from '../lib/recommendations';
 import { readHomeCache } from '../lib/homeCache';
+import { createMangaFilter } from '../lib/genreFilters';
 
 export default function Bookmark() {
   const location = useLocation();
@@ -44,17 +45,16 @@ function BookmarkDesktop() {
     window.addEventListener('toonamora:bookmarks', refreshLists);
     window.addEventListener('toonamora:history', refreshLists);
 
+    const { isMangaAllowed } = createMangaFilter();
     const cachedRecs = readRecommendationCache();
     if (cachedRecs?.data?.list?.length) {
-      setRecommendations(cachedRecs.data);
+      setRecommendations({
+        ...cachedRecs.data,
+        list: cachedRecs.data.list.filter(isMangaAllowed),
+      });
     } else {
       const processFallback = (data) => {
         if (!data.sections) return;
-        const inactiveList = JSON.parse(localStorage.getItem('hidden_genres') || '["harem","ecchi","adult","smut","doujinshi","gore","yaoi","yuri","hentai","mature"]');
-        const isMangaAllowed = (m) => {
-          const str = `${m.title || ''} ${m.slug || ''} ${m.desc || ''}`.toLowerCase();
-          return !inactiveList.some(bad => str.includes(bad.toLowerCase()));
-        };
 
         const rankSection = data.sections.find(s => s.isRanking);
         if (rankSection && rankSection.mingguan) {
