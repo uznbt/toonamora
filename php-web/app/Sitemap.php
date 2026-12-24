@@ -5,6 +5,7 @@ final class Sitemap
 {
     public const CHUNK_SIZE = 5000;
     private const CACHE_TTL = 3600;
+    private const CACHE_VERSION = 'v2';
 
     public static function handle(string $part): void
     {
@@ -17,12 +18,18 @@ final class Sitemap
             self::send(self::cached('pages', static fn(): string => self::buildPages()));
             return;
         }
+        // Nama lama sebelum chunk mencakup manga, manhwa, dan manhua.
         if (preg_match('/^manga-([1-9][0-9]{0,5})$/', $part, $match)) {
             $chunk = (int)$match[1];
+            header('Location: /sitemap-katalog-' . $chunk . '.xml', true, 301);
+            return;
+        }
+        if (preg_match('/^katalog-([1-9][0-9]{0,5})$/', $part, $match)) {
+            $chunk = (int)$match[1];
             try {
-                $count = self::totalManga();
+                $count = self::totalTitles();
             } catch (Throwable $e) {
-                $stale = self::readCache('manga-' . $chunk, true);
+                $stale = self::readCache('katalog-' . $chunk, true);
                 if ($stale !== null) {
                     self::send($stale);
                     return;
@@ -34,13 +41,13 @@ final class Sitemap
                 self::notFound();
                 return;
             }
-            self::send(self::cached('manga-' . $chunk, static fn(): string => self::buildMangaChunk($chunk)));
+            self::send(self::cached('katalog-' . $chunk, static fn(): string => self::buildCatalogChunk($chunk)));
             return;
         }
         self::notFound();
     }
 
-    private static function totalManga(): int
+    private static function totalTitles(): int
     {
         return (int)Db::value(
             'SELECT COUNT(*) FROM web_manga_detail WHERE slug IS NOT NULL AND slug <> \'\'',
@@ -55,10 +62,10 @@ final class Sitemap
         $out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
         $out .= "<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n";
         $out .= '  <sitemap><loc>' . self::xml($base . 'sitemap-pages.xml') . '</loc></sitemap>' . "\n";
-        $count = self::totalManga();
+        $count = self::totalTitles();
         $chunks = $count > 0 ? (int)ceil($count / self::CHUNK_SIZE) : 0;
         for ($chunk = 1; $chunk <= $chunks; $chunk++) {
-            $out .= '  <sitemap><loc>' . self::xml($base . 'sitemap-manga-' . $chunk . '.xml') . '</loc></sitemap>' . "\n";
+            $out .= '  <sitemap><loc>' . self::xml($base . 'sitemap-katalog-' . $chunk . '.xml') . '</loc></sitemap>' . "\n";
         }
         $out .= "</sitemapindex>\n";
         return $out;
@@ -85,7 +92,7 @@ final class Sitemap
         return $out;
     }
 
-    private static function buildMangaChunk(int $chunk): string
+    private static function buildCatalogChunk(int $chunk): string
     {
         $base = Config::siteUrl();
         $offset = ($chunk - 1) * self::CHUNK_SIZE;
@@ -114,7 +121,7 @@ final class Sitemap
 
     private static function cachePath(string $key): string
     {
-        return Config::storageDir('cache/sitemaps/' . $key . '.xml');
+        return Config::storageDir('cache/sitemaps/' . self::CACHE_VERSION . '-' . $key . '.xml');
     }
 
     private static function readCache(string $key, bool $ignoreTtl = false): ?string

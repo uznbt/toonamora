@@ -204,7 +204,7 @@ Langkah aktivasi (butuh akses akun Cloudflare + DNS registrar):
 2. `/api/catalog/status` → siap.
 3. `/api/home`, `/api/search?q=naruto`, `/api/manga?slug=...` berjalan.
 4. `/robots.txt` merespons dengan benar; `/sitemap.xml` adalah sitemap index
-   yang menautkan `/sitemap-pages.xml` dan `/sitemap-manga-N.xml`. Rute SPA
+   yang menautkan `/sitemap-pages.xml` dan `/sitemap-katalog-N.xml`. Rute SPA
    seperti `/pustaka?tipe=manga`, `/download`, dan `/manga/<slug>` harus
    mengembalikan `<title>`, canonical, dan metadata yang sesuai di HTML awal.
 5. `/storage/config.php`, `/tools/import_catalog.php`, `/cron/maintenance.php`

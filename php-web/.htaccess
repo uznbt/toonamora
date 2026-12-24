@@ -31,6 +31,7 @@ AddDefaultCharset UTF-8
     RewriteRule ^api(?:/.*)?$ api.php [QSA,L]
 
     # Sitemap dinamis: indeks dan sitemap anak.
+    RewriteRule ^sitemap-manga-([0-9]+)\.xml$ /sitemap-katalog-$1.xml [R=301,L]
     RewriteRule ^sitemap\.xml$ sitemap.php?part=index [QSA,L]
     RewriteRule ^sitemap-([a-z0-9-]+)\.xml$ sitemap.php?part=$1 [QSA,L]
 
