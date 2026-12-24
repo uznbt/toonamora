@@ -1,12 +1,10 @@
 import { useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Bell,
   BookOpen,
   Check,
   CheckCheck,
   MessageCircle,
-  Settings,
   Trash2,
   UserRound,
 } from 'lucide-react';
@@ -30,26 +28,10 @@ const CATEGORY_META = {
 };
 
 const EMPTY_STATES = {
-  all: {
-    Icon: Bell,
-    title: 'Belum ada notifikasi',
-    body: 'Kabar chapter baru, judul baru, dan rilis aplikasi bakal muncul di sini.',
-  },
-  komik: {
-    Icon: BookOpen,
-    title: 'Belum ada kabar komik',
-    body: 'Simpan judul ke Pustaka supaya chapter barunya masuk ke sini.',
-  },
-  komunitas: {
-    Icon: MessageCircle,
-    title: 'Belum ada aktivitas komunitas',
-    body: 'Fitur komunitas belum tersedia. Notifikasi komentar dan aktivitas lain akan muncul di sini nanti.',
-  },
-  akun: {
-    Icon: UserRound,
-    title: 'Belum ada aktivitas akun',
-    body: 'Info rilis aplikasi dan kabar akun bakal tampil di sini.',
-  },
+  all: 'Belum ada notifikasi',
+  komik: 'Belum ada kabar komik',
+  komunitas: 'Belum ada aktivitas komunitas',
+  akun: 'Belum ada aktivitas akun',
 };
 
 function formatRelativeTime(timestamp) {
@@ -177,41 +159,23 @@ export default function Notifications() {
     if (window.confirm('Hapus semua notifikasi?')) clearNotifications();
   };
 
-  const activeTabLabel = NOTIFICATION_TABS.find((tab) => tab.key === activeTab)?.label || 'Semua';
   const hasReadHiddenByFilter = unreadOnly && tabItems.length > visibleItems.length;
-  const empty = hasReadHiddenByFilter
-    ? {
-        Icon: CheckCheck,
-        title: 'Semua sudah dibaca',
-        body: activeTab === 'all'
-          ? 'Tidak ada notifikasi yang belum dibaca.'
-          : `Tidak ada notifikasi di tab ${activeTabLabel} yang belum dibaca.`,
-      }
+  const emptyTitle = hasReadHiddenByFilter
+    ? 'Semua sudah dibaca'
     : EMPTY_STATES[activeTab] || EMPTY_STATES.all;
-  const EmptyIcon = empty.Icon;
 
   return (
     <main className="notifications-page">
       <header className="notifications-head">
-        <div className="notifications-title-row">
-          <button
-            type="button"
-            className="notifications-back"
-            onClick={goBack}
-            aria-label="Kembali"
-            title="Kembali"
-          >
-            <BackIcon />
-          </button>
-          <div>
-            <p className="kicker">Pusat notifikasi</p>
-            <h1 className="page-title">Notifikasi</h1>
-          </div>
-        </div>
-        <p className="page-lede">
-          Kabar chapter baru, judul baru, dan rilis aplikasi tersimpan di sini
-          walau notifikasi sistem sedang dimatikan.
-        </p>
+        <button
+          type="button"
+          className="notifications-back"
+          onClick={goBack}
+          aria-label="Kembali"
+          title="Kembali"
+        >
+          <BackIcon />
+        </button>
       </header>
 
       <div className="notifications-toolbar">
@@ -277,22 +241,20 @@ export default function Notifications() {
       )}
 
       {visibleItems.length === 0 ? (
-        <section className="notifications-empty" role="status" aria-live="polite">
-          <span className="notifications-empty-icon" aria-hidden="true">
-            <EmptyIcon />
-          </span>
-          <h2>{empty.title}</h2>
-          <p>{empty.body}</p>
-          {hasReadHiddenByFilter && (
-            <button
-              type="button"
-              className="notif-empty-action"
-              onClick={toggleUnreadOnly}
-            >
-              Tampilkan semua
-            </button>
-          )}
-        </section>
+        <div className="library-empty notifications-empty" role="status" aria-live="polite">
+          <div className="notifications-empty-copy">
+            <p>{emptyTitle}</p>
+            {hasReadHiddenByFilter && (
+              <button
+                type="button"
+                className="notif-empty-action"
+                onClick={toggleUnreadOnly}
+              >
+                Tampilkan semua
+              </button>
+            )}
+          </div>
+        </div>
       ) : (
         <div className="notifications-groups">
           {dayGroups.map((group) => (
@@ -372,13 +334,6 @@ export default function Notifications() {
         </div>
       )}
 
-      <Link
-        to="/?mobile_view=settings&section=notifikasi"
-        className="notifications-prefs"
-      >
-        <Settings aria-hidden="true" />
-        Atur preferensi notifikasi
-      </Link>
     </main>
   );
 }
