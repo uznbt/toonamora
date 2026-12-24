@@ -3111,10 +3111,15 @@ html:not(.rail-collapsed) .rail-link.is-active .rail-icon > .rail-diamond {
 /* Flags draw their own diamond outline, so every rail mark shares the same
    32px face instead of flags reading larger just because they are filled. */
 .rail-icon > .rail-origin-flag {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
   width: 2rem;
   height: 2rem;
-  flex-shrink: 0;
   overflow: visible;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
   transition: width 0.15s ease, height 0.15s ease;
 }
 
