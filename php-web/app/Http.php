@@ -175,14 +175,102 @@ final class Http
         exit;
     }
 
+    /** @var array<int,string> */
+    private const CLOUDFLARE_PROXY_RANGES = [
+        '173.245.48.0/20',
+        '103.21.244.0/22',
+        '103.22.200.0/22',
+        '103.31.4.0/22',
+        '141.101.64.0/18',
+        '108.162.192.0/18',
+        '190.93.240.0/20',
+        '188.114.96.0/20',
+        '197.234.240.0/22',
+        '198.41.128.0/17',
+        '162.158.0.0/15',
+        '104.16.0.0/13',
+        '104.24.0.0/14',
+        '172.64.0.0/13',
+        '131.0.72.0/22',
+        '2400:cb00::/32',
+        '2606:4700::/32',
+        '2803:f800::/32',
+        '2405:b500::/32',
+        '2405:8100::/32',
+        '2a06:98c0::/29',
+        '2c0f:f248::/32',
+    ];
+
+    private static function ipInCidr(string $ip, string $cidr): bool
+    {
+        $ipBin = @inet_pton($ip);
+        $parts = explode('/', $cidr, 2);
+        $subnetBin = @inet_pton((string)($parts[0] ?? ''));
+        if ($ipBin === false || $subnetBin === false || strlen($ipBin) !== strlen($subnetBin)) {
+            return false;
+        }
+        $prefix = (int)($parts[1] ?? 0);
+        $fullBytes = intdiv($prefix, 8);
+        $extraBits = $prefix % 8;
+        if ($fullBytes > 0 && substr($ipBin, 0, $fullBytes) !== substr($subnetBin, 0, $fullBytes)) {
+            return false;
+        }
+        if ($extraBits === 0) {
+            return true;
+        }
+        $mask = (0xFF << (8 - $extraBits)) & 0xFF;
+        return (ord($ipBin[$fullBytes]) & $mask) === (ord($subnetBin[$fullBytes]) & $mask);
+    }
+
+    private static function isCloudflareAddress(string $ip): bool
+    {
+        foreach (self::CLOUDFLARE_PROXY_RANGES as $cidr) {
+            if (self::ipInCidr($ip, $cidr)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * IP klien untuk rate limit. Header CF-Connecting-IP hanya dipercaya bila
+     * request benar-benar datang dari edge Cloudflare, bukan dari koneksi langsung.
+     */
+    public static function clientIp(): string
+    {
+        $remote = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+        if ($remote !== '' && self::isCloudflareAddress($remote)) {
+            $forwarded = trim((string)($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''));
+            if ($forwarded !== '' && filter_var($forwarded, FILTER_VALIDATE_IP) !== false) {
+                return $forwarded;
+            }
+        }
+        return $remote !== '' ? $remote : '0.0.0.0';
+    }
+
     public static function json(int $status, mixed $data, array $extraHeaders = [], bool $noStore = false): void
     {
         http_response_code($status);
         self::corsHeaders();
         header('Content-Type: application/json');
-        header('Cache-Control: ' . ($noStore ? 'no-store' : 'no-store'));
+        $hasCacheControl = $noStore;
+        foreach (array_keys($extraHeaders) as $name) {
+            if (strcasecmp((string)$name, 'Cache-Control') === 0) {
+                $hasCacheControl = true;
+                break;
+            }
+        }
+        if ($noStore) {
+            header('Cache-Control: no-store');
+        }
         foreach ($extraHeaders as $name => $value) {
+            if ($noStore && strcasecmp((string)$name, 'Cache-Control') === 0) {
+                continue;
+            }
             header($name . ': ' . $value);
+        }
+        if (!$hasCacheControl) {
+            header('Cache-Control: no-store');
         }
         $body = Util::jsonEncode($data);
         header('Content-Length: ' . strlen($body));
@@ -192,14 +280,24 @@ final class Http
         exit;
     }
 
-    public static function ok(mixed $data, bool $noStore = false): void
+    public static function ok(mixed $data, bool $noStore = false, array $headers = []): void
     {
-        self::json(200, $data, $noStore ? [] : [], $noStore);
+        self::json(200, $data, $headers, $noStore);
     }
 
-    public static function error(int $status, string $message): void
+    public static function error(int $status, string $message, array $headers = []): void
     {
-        self::json($status, ['error' => $message]);
+        self::json($status, ['error' => $message], $headers);
+    }
+
+    public static function notModified(array $headers = []): void
+    {
+        http_response_code(304);
+        self::corsHeaders();
+        foreach ($headers as $name => $value) {
+            header($name . ': ' . $value);
+        }
+        exit;
     }
 
     public static function raw(int $status, string $body, string $contentType, array $headers = []): void

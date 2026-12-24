@@ -57,7 +57,7 @@ function toonamora_cron_cleanup_tmp(string $dir, int $maxAgeSeconds): int
         return 0;
     }
     foreach ($entries as $entry) {
-        if ($entry === '.' || $entry === '..' || $entry === 'pdf.lock') {
+        if ($entry === '.' || $entry === '..' || $entry === 'pdf.lock' || $entry === 'pdf-ip-cooldown.json') {
             continue;
         }
         $full = $dir . '/' . $entry;

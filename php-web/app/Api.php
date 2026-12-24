@@ -21,8 +21,11 @@ final class Api
         'error' => null,
     ];
 
+    private const PDF_IP_COOLDOWN_DEFAULT = 120;
+
     /** @var resource|null */
     private static $pdfLock = null;
+    private static bool $pdfSucceeded = false;
 
     public static function dispatch(): void
     {
@@ -104,7 +107,7 @@ final class Api
                     'total' => 0,
                     'percent' => 0,
                     'error' => null,
-                ]);
+                ], false, self::publicCacheHeaders(60, 60));
                 return;
             case '/api/push/register':
                 self::requireMethod($method, 'POST');
@@ -187,6 +190,25 @@ final class Api
         return Util::userFilters(self::queryMap(), $_SERVER);
     }
 
+    /** @return array<string,string> */
+    private static function privateCacheHeaders(int $seconds = 30): array
+    {
+        return [
+            'Cache-Control' => 'private, max-age=' . $seconds . ', stale-while-revalidate=' . max(30, $seconds),
+            'Vary' => 'X-User-Age, X-Blocked-Genres',
+        ];
+    }
+
+    /** @return array<string,string> */
+    private static function publicCacheHeaders(int $browserSeconds, int $edgeSeconds): array
+    {
+        return [
+            'Cache-Control' => 'public, max-age=' . $browserSeconds . ', stale-while-revalidate=' . max(30, min($browserSeconds, 3600)),
+            'CDN-Cache-Control' => 'public, max-age=' . $edgeSeconds,
+            'Cloudflare-CDN-Cache-Control' => 'public, max-age=' . $edgeSeconds,
+        ];
+    }
+
     /** @return array{counts:array<string,int>,db_genres:array<int,string>} */
     private static function genreSources(): array
     {
@@ -205,7 +227,12 @@ final class Api
 
     private static function apiCatalogStatus(): void
     {
-        Http::ok(self::catalogReady() ? self::CATALOG_READY : self::CATALOG_PENDING);
+        $ready = self::catalogReady();
+        Http::ok(
+            $ready ? self::CATALOG_READY : self::CATALOG_PENDING,
+            false,
+            self::publicCacheHeaders($ready ? 30 : 5, $ready ? 30 : 5)
+        );
     }
 
     // ---------------------------------------------------------------- home
@@ -220,7 +247,7 @@ final class Api
             $sections = is_array($cached[0] ?? null) ? $cached[0] : [];
             $filtered = Filters::filterHomeSections($sections, $filters, $sources, false);
             Util::translateCovers($filtered);
-            Http::ok(['sections' => $filtered]);
+            Http::ok(['sections' => $filtered], false, self::privateCacheHeaders(30));
             return;
         }
 
@@ -231,7 +258,7 @@ final class Api
         Http::ok([
             'sections' => $filtered,
             'is_fallback' => true,
-        ]);
+        ], false, self::privateCacheHeaders(30));
     }
 
     // ---------------------------------------------------------------- genres
@@ -311,7 +338,7 @@ final class Api
             (string)($b['name'] ?? '')
         ));
 
-        Http::ok(['genres' => $genres]);
+        Http::ok(['genres' => $genres], false, self::publicCacheHeaders(600, 3600));
     }
 
     // ---------------------------------------------------------------- catalog lists
@@ -438,7 +465,7 @@ final class Api
         Http::ok([
             'results' => $results,
             'has_more' => $hasMore,
-        ]);
+        ], false, self::privateCacheHeaders(60));
     }
 
     private static function apiSearch(): void
@@ -467,7 +494,7 @@ final class Api
         Http::ok([
             'results' => $results,
             'has_more' => $hasMore,
-        ]);
+        ], false, self::privateCacheHeaders(60));
     }
 
     // ---------------------------------------------------------------- manga detail
@@ -495,7 +522,7 @@ final class Api
         }
         $value = Models::detailToValue($detail);
         Util::translateCovers($value);
-        Http::ok($value);
+        Http::ok($value, false, self::privateCacheHeaders(30));
         return true;
     }
 
@@ -529,7 +556,7 @@ final class Api
         }
         $value = Models::detailToValue($detail);
         Util::translateCovers($value);
-        Http::ok($value);
+        Http::ok($value, false, self::privateCacheHeaders(30));
     }
 
     /**
@@ -599,7 +626,7 @@ final class Api
 
         $value = Models::detailToValue($detail);
         Util::translateCovers($value);
-        Http::ok($value);
+        Http::ok($value, false, self::privateCacheHeaders(30));
     }
 
     /** @param array<string,mixed> $detail */
@@ -697,7 +724,7 @@ final class Api
             Http::ok([
                 'title' => (string)($data['title'] ?? 'Chapter'),
                 'pages' => $pages,
-            ], true);
+            ], false, self::privateCacheHeaders(60));
             return;
         }
 
@@ -716,7 +743,7 @@ final class Api
             Http::ok([
                 'title' => (string)($data['title'] ?? 'Chapter'),
                 'pages' => self::proxifyPages($rawPages),
-            ], true);
+            ], false, self::privateCacheHeaders(60));
             return;
         }
 
@@ -747,28 +774,113 @@ final class Api
         Http::ok([
             'title' => (string)$title,
             'pages' => self::proxifyPages(is_array($pages) ? $pages : []),
-        ], true);
+        ], false, self::privateCacheHeaders(60));
     }
 
     // ---------------------------------------------------------------- chapter PDF
+
+    private static function pdfIpCooldownSeconds(): int
+    {
+        $value = Config::get('pdf_ip_cooldown_seconds', null);
+        if ($value === null || $value === '') {
+            $env = getenv('TOONAMORA_PDF_IP_COOLDOWN');
+            $value = ($env !== false && trim($env) !== '') ? $env : self::PDF_IP_COOLDOWN_DEFAULT;
+        }
+        if (!is_numeric($value)) {
+            return self::PDF_IP_COOLDOWN_DEFAULT;
+        }
+        return max(0, (int)$value);
+    }
+
+    private static function pdfIpCooldownRemaining(string $path, string $hash, int $cooldown, int $now): int
+    {
+        if ($cooldown <= 0 || !is_file($path)) {
+            return 0;
+        }
+        $handle = @fopen($path, 'r');
+        if ($handle === false) {
+            return 0;
+        }
+        $raw = '';
+        if (@flock($handle, LOCK_SH)) {
+            $raw = (string)stream_get_contents($handle);
+            @flock($handle, LOCK_UN);
+        }
+        fclose($handle);
+        $data = json_decode($raw, true);
+        if (!is_array($data)) {
+            return 0;
+        }
+        $last = (int)($data[$hash] ?? 0);
+        return $last > 0 ? max(0, ($last + $cooldown) - $now) : 0;
+    }
+
+    private static function recordPdfIpUse(string $path, string $hash, int $now): void
+    {
+        $handle = @fopen($path, 'c+');
+        if ($handle === false) {
+            return;
+        }
+        if (@flock($handle, LOCK_EX)) {
+            $raw = (string)stream_get_contents($handle);
+            $data = json_decode($raw, true);
+            if (!is_array($data)) {
+                $data = [];
+            }
+            $data[$hash] = $now;
+            $cutoff = $now - 7 * 86400;
+            foreach ($data as $key => $value) {
+                if (!is_numeric($value) || (int)$value < $cutoff) {
+                    unset($data[$key]);
+                }
+            }
+            if (count($data) > 5000) {
+                arsort($data);
+                $data = array_slice($data, 0, 5000, true);
+            }
+            @ftruncate($handle, 0);
+            @rewind($handle);
+            @fwrite($handle, json_encode($data, JSON_UNESCAPED_SLASHES));
+            @fflush($handle);
+            @flock($handle, LOCK_UN);
+        }
+        fclose($handle);
+    }
 
     private static function acquirePdfSlot(): void
     {
         $dir = Config::storageDir('tmp');
         Config::ensureDir($dir);
+        $ipHash = hash('sha256', Http::clientIp());
+        $ledgerPath = $dir . '/pdf-ip-cooldown.json';
+        $now = time();
+        $cooldown = self::pdfIpCooldownSeconds();
+        $remaining = self::pdfIpCooldownRemaining($ledgerPath, $ipHash, $cooldown, $now);
+        if ($remaining > 0) {
+            Http::error(
+                429,
+                'PDF untuk IP ini baru dibuat. Coba lagi dalam ' . $remaining . ' detik.',
+                ['Retry-After' => (string)min($remaining, 3600)]
+            );
+        }
+
         $path = $dir . '/pdf.lock';
         $handle = @fopen($path, 'c');
         if ($handle === false) {
-            Http::error(429, 'Server sedang membuat PDF lain. Coba lagi sebentar.');
+            Http::error(429, 'Server sedang membuat PDF lain. Coba lagi sebentar.', ['Retry-After' => '10']);
         }
         if (!@flock($handle, LOCK_EX | LOCK_NB)) {
             @fclose($handle);
-            Http::error(429, 'Server sedang membuat PDF lain. Coba lagi sebentar.');
+            Http::error(429, 'Server sedang membuat PDF lain. Coba lagi sebentar.', ['Retry-After' => '10']);
         }
         self::$pdfLock = $handle;
-        register_shutdown_function(static function () use ($handle): void {
+        self::$pdfSucceeded = false;
+        register_shutdown_function(static function () use ($handle, $ledgerPath, $ipHash): void {
             @flock($handle, LOCK_UN);
             @fclose($handle);
+            if (self::$pdfSucceeded) {
+                self::recordPdfIpUse($ledgerPath, $ipHash, time());
+            }
         });
     }
 
@@ -879,7 +991,9 @@ final class Api
         $safeTitle = str_replace(' ', '_', $safeTitle);
         $filename = $safeTitle === '' ? 'chapter' : $safeTitle;
 
+        self::$pdfSucceeded = true;
         Http::raw(200, $pdf, 'application/pdf', [
+            'Cache-Control' => 'no-store',
             'Content-Disposition' => 'attachment; filename="' . $filename . '.pdf"',
         ]);
     }
@@ -913,8 +1027,11 @@ final class Api
             Http::error(404, 'Share image not found');
             return;
         }
+        $ttl = ImageCache::ttlSeconds();
         Http::raw(200, $bytes, 'image/jpeg', [
-            'Cache-Control' => 'public, max-age=' . ImageCache::ttlSeconds(),
+            'Cache-Control' => 'public, max-age=' . $ttl . ', immutable',
+            'CDN-Cache-Control' => 'public, max-age=' . $ttl . ', immutable',
+            'Cloudflare-CDN-Cache-Control' => 'public, max-age=' . $ttl . ', immutable',
         ]);
     }
 

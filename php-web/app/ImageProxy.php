@@ -323,8 +323,24 @@ final class ImageProxy
 
     public static function send(string $bytes, string $contentType): void
     {
-        Http::raw(200, $bytes, $contentType, [
-            'Cache-Control' => 'public, max-age=' . ImageCache::ttlSeconds(),
-        ]);
+        $ttl = ImageCache::ttlSeconds();
+        $etag = '"' . hash('sha256', $bytes) . '"';
+        $headers = [
+            'Cache-Control' => 'public, max-age=' . $ttl . ', immutable, stale-while-revalidate=86400',
+            'CDN-Cache-Control' => 'public, max-age=' . $ttl . ', immutable',
+            'Cloudflare-CDN-Cache-Control' => 'public, max-age=' . $ttl . ', immutable',
+            'ETag' => $etag,
+            'X-Content-Type-Options' => 'nosniff',
+        ];
+        $ifNoneMatch = trim(Http::header('if-none-match'));
+        if ($ifNoneMatch !== '') {
+            foreach (explode(',', $ifNoneMatch) as $candidate) {
+                $candidate = preg_replace('/^W\//', '', trim($candidate));
+                if ($candidate === '*' || $candidate === $etag) {
+                    Http::notModified($headers);
+                }
+            }
+        }
+        Http::raw(200, $bytes, $contentType, $headers);
     }
 }

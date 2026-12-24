@@ -151,7 +151,9 @@ https://domain-anda/tool.php?action=refresh_home&token=TOKEN
 
 - `GET /api/proxy_image?url=...`: mengambil gambar dari host yang diizinkan,
   memblokir host tidak dikenal/SSRF, dan mencache di `storage/cache/images`.
-  Halaman promo tidak diblokir di reader.
+  Halaman promo tidak diblokir di reader. Respons memakai `Cache-Control`
+  publik + `immutable`, `ETag` (mendukung HTTP 304), serta
+  `CDN-Cache-Control`/`Cloudflare-CDN-Cache-Control` agar bisa dicache di edge.
 - `GET /api/download_chapter?url=...`:
   - Chapter Komiku diambil dari cache `web_chapter_pages` (buka chapter di
     reader terlebih dahulu agar tersimpan di cache).
@@ -160,11 +162,41 @@ https://domain-anda/tool.php?action=refresh_home&token=TOKEN
     digabung vertikal menjadi satu halaman, strip yang terlalu tinggi
     dipotong di celah putih, lebar maksimal 1600 px, JPEG kualitas 90, dan
     output PDF 1.7 dengan metadata serta bookmark chapter. Maksimal 300
-    halaman; hanya satu proses PDF dalam satu waktu (proses lain mendapat
-    HTTP 429).
+    halaman.
+  - Hanya satu proses PDF global yang boleh berjalan. Per IP juga dibatasi
+    1 PDF aktif dan diberi jeda setelah berhasil (default 120 detik, atur
+    lewat `pdf_ip_cooldown_seconds` di `storage/config.php` atau env
+    `TOONAMORA_PDF_IP_COOLDOWN`). Request yang bentrok mendapat HTTP 429 +
+    `Retry-After`.
   - Memerlukan ekstensi `gd` dan `curl`; `storage/tmp` harus writable.
 
-## 8. Cek pasca-deploy
+## 8. Cloudflare dan cache
+
+Kode sudah siap di belakang Cloudflare: `CF-Connecting-IP` hanya dipercaya
+bila koneksi berasal dari rentang IP edge Cloudflare (untuk rate limit PDF),
+dan endpoint publik mengirim header cache yang sesuai.
+
+Langkah aktivasi (butuh akses akun Cloudflare + DNS registrar):
+
+1. Tambahkan `toonamora.my.id` ke Cloudflare, lalu ganti nameserver di
+   registrar (saat ini `ns1/ns2.domainmurah.net`) ke nameserver Cloudflare.
+2. Atur SSL/TLS ke **Full (strict)**.
+3. Buat **Cache Rules**:
+   - `/api/proxy_image*` → cache eligible, Edge TTL dan Browser TTL
+     **respect origin** (origin mengirim cache publik + `immutable`).
+   - Opsional endpoint publik: `/api/genres`, `/api/catalog/status`,
+     `/api/ui/status` → cache eligible, respect origin.
+   - **Jangan** cache di edge: `/api/home`, `/api/pustaka`, `/api/search`,
+     `/api/manga`, `/api/chapter`, `/api/download_chapter`, `/api/push/*`.
+     Responsnya bergantung pada header filter pengguna (umur/genre diblokir);
+     endpoint tersebut memakai `Cache-Control: private` agar aman di cache
+     browser saja.
+   - Aset statis `/assets/*` sudah memakai `immutable` 1 tahun dan bisa
+     dicache otomatis oleh Cloudflare.
+4. Setelah aktif, uji header respons: gambar harus memiliki `cf-cache-status`
+   dan request kedua sebaiknya `HIT`.
+
+## 9. Cek pasca-deploy
 
 1. Buka `/` → halaman SPA tampil dan aset termuat.
 2. `/api/catalog/status` → siap.
@@ -177,7 +209,7 @@ https://domain-anda/tool.php?action=refresh_home&token=TOKEN
 7. Coba daftar web push di browser dan cek `POST /api/push/register`
    berhasil, lalu buka chapter dan uji unduh PDF.
 
-## 9. Update katalog (developer)
+## 10. Update katalog (developer)
 
 Ekspor ulang dari database SQLite katalog:
 

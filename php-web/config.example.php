@@ -23,6 +23,10 @@ return [
     'image_cache_mb' => 512,
     'image_cache_days' => 30,
 
+    // Jeda unduh PDF per IP dalam detik setelah satu PDF selesai dibuat.
+    // Slot PDF global tetap 1 proses agar shared hosting tidak terbebani.
+    'pdf_ip_cooldown_seconds' => 120,
+
     // Opsional: ganti public key admin push (base64 32 byte).
     'push_public_key' => 'uHNhd0f7dnhdPgztxRy//e0VKOetdqKxJwOeQkalZeo=',
 
