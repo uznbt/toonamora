@@ -30,29 +30,43 @@ try {
 
 const authHeader = `cpanel ${process.env.CPANEL_USER}:${process.env.CPANEL_API_TOKEN}`;
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function cpanelFileman(fn, params = {}, init = {}) {
   const url = `${hostUrl}/execute/Fileman/${fn}?${new URLSearchParams(params).toString()}`;
-  let res;
-  try {
-    res = await fetch(url, {
-      ...init,
-      headers: { ...(init.headers || {}), Authorization: authHeader },
-      redirect: 'manual',
-    });
-  } catch {
-    throw new Error(`cPanel ${fn}: koneksi gagal`);
+  let lastError;
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    let res;
+    let text;
+    try {
+      res = await fetch(url, {
+        ...init,
+        body: typeof init.body === 'function' ? init.body() : init.body,
+        headers: {
+          ...(init.headers || {}),
+          Authorization: authHeader,
+          Connection: 'close',
+        },
+        redirect: 'manual',
+      });
+      text = await res.text();
+    } catch {
+      lastError = new Error(`cPanel ${fn}: koneksi gagal`);
+      if (attempt < 5) await sleep(attempt * 1500);
+      continue;
+    }
+    let body;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      throw new Error(`cPanel ${fn}: respons tidak valid (HTTP ${res.status})`);
+    }
+    if (!res.ok || !body || body.status !== 1) {
+      throw new Error(`cPanel ${fn}: gagal (HTTP ${res.status})`);
+    }
+    return body.data;
   }
-  const text = await res.text();
-  let body;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    throw new Error(`cPanel ${fn}: respons tidak valid (HTTP ${res.status})`);
-  }
-  if (!res.ok || !body || body.status !== 1) {
-    throw new Error(`cPanel ${fn}: gagal (HTTP ${res.status})`);
-  }
-  return body.data;
+  throw lastError;
 }
 
 async function listDir(remoteDir) {
@@ -61,14 +75,19 @@ async function listDir(remoteDir) {
 }
 
 async function uploadBatch(remoteDir, entries) {
-  const form = new FormData();
-  entries.forEach((entry, index) => {
-    form.append(`file-${index}`, new Blob([fs.readFileSync(entry.abs)]), entry.name);
-  });
   const data = await cpanelFileman(
     'upload_files',
     { dir: remoteDir, overwrite: '1' },
-    { method: 'POST', body: form },
+    {
+      method: 'POST',
+      body: () => {
+        const form = new FormData();
+        entries.forEach((entry, index) => {
+          form.append(`file-${index}`, new Blob([fs.readFileSync(entry.abs)]), entry.name);
+        });
+        return form;
+      },
+    },
   );
   if (data && data.failed) {
     throw new Error(`cPanel upload_files: sebagian file gagal di ${remoteDir}`);
@@ -119,25 +138,34 @@ async function purgeCloudflare(files) {
   let purged = 0;
   for (let i = 0; i < urls.length; i += 30) {
     const chunk = urls.slice(i, i + 30);
-    const res = await fetch(
-      `https://api.cloudflare.com/client/v4/zones/${encodeURIComponent(zone)}/purge_cache`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ files: chunk }),
-      },
-    );
-    let body;
-    try {
-      body = await res.json();
-    } catch {
-      throw new Error(`Cloudflare purge_cache: respons tidak valid (HTTP ${res.status})`);
-    }
-    if (!res.ok || !body?.success) {
-      throw new Error(`Cloudflare purge_cache: gagal (HTTP ${res.status})`);
+    let body = null;
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      let res;
+      try {
+        res = await fetch(
+          `https://api.cloudflare.com/client/v4/zones/${encodeURIComponent(zone)}/purge_cache`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ files: chunk }),
+          },
+        );
+        body = await res.json().catch(() => null);
+      } catch {
+        res = null;
+        body = null;
+      }
+      if (res?.ok && body?.success) break;
+      if (attempt === 4) {
+        const status = res ? `HTTP ${res.status}` : 'koneksi gagal';
+        throw new Error(
+          body ? `Cloudflare purge_cache: gagal (${status})` : `Cloudflare purge_cache: respons tidak valid (${status})`,
+        );
+      }
+      await sleep(attempt * 1500);
     }
     purged += chunk.length;
   }
