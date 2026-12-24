@@ -36,6 +36,12 @@ function MangaCard({
   description,
   progress = null,
   onClick,
+  variant = 'default',
+  rank,
+  rankGenre = '',
+  rankType = '',
+  rankViews = '',
+  rankMeter = 0,
 }) {
   const cover = coverUrl(manga?.cover);
   const [coverState, setCoverState] = useState(cover ? 'loading' : 'none');
@@ -105,25 +111,68 @@ function MangaCard({
   const desc = description !== undefined ? description : cleanDescToGenreAndView(manga.desc);
   const chapter = cleanChapterLabel(manga.chapter || manga.latestChapterName);
   const hasFoot = showChapter && (chapter || progress !== null);
+  const isRanking = variant === 'ranking';
+  const rankNumber = rank ?? 1;
+  const linkClassName = `manga-tile group${isRanking ? ' ranking-card' : ''} ${className}`.trim();
 
-  return (
+  const content = isRanking ? (
     <>
-    <Link
-      to={target}
-      className={`manga-tile group ${className}`.trim()}
-      onClick={handleClick}
-      onKeyDown={handleKeyDown}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        openActionSheet();
-      }}
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={cancelLongPress}
-      onTouchCancel={cancelLongPress}
-      aria-haspopup="dialog"
-      aria-label={manga.title ? `Buka ${manga.title}` : undefined}
-    >
+      <span className={`ranking-rank${rankNumber <= 3 ? ' is-top' : ''}`} aria-hidden="true">
+        {rankNumber}
+      </span>
+      <div className="ranking-cover flex-shrink-0 relative overflow-hidden bg-slate-900">
+        {cover && (
+          <img
+            src={cover}
+            alt={manga.title}
+            className="h-full w-full object-cover"
+            loading="lazy"
+            decoding="async"
+            onError={(event) => { event.currentTarget.style.display = 'none'; }}
+          />
+        )}
+        <span className="manga-tile-badges ranking-badge">
+          <CoverBadges manga={manga} />
+        </span>
+      </div>
+      <div className="ranking-body flex min-w-0 flex-1 flex-col justify-center">
+        <h3 className="ranking-title line-clamp-2 leading-snug">{manga.title}</h3>
+        <div className="ranking-foot">
+          <span className="ranking-chapter">{chapter || 'Tanpa chapter'}</span>
+          <span className="ranking-inline-meta">
+            {rankGenre && <span className="ranking-inline-genre">{rankGenre}</span>}
+            {rankViews && (
+              <span className="ranking-inline-views">
+                {rankGenre ? ' · ' : ''}{rankViews} views
+              </span>
+            )}
+          </span>
+        </div>
+      </div>
+      <div className="ranking-meta">
+        <div className="ranking-meta-top">
+          {rankGenre && <span className="ranking-meta-genre">{rankGenre}</span>}
+          {rankType && <span className="ranking-meta-type">{rankType}</span>}
+        </div>
+        {rankViews ? (
+          <div className="ranking-meta-views">
+            <span className="ranking-meta-number">{rankViews}</span>
+            <span className="ranking-meta-unit">views</span>
+          </div>
+        ) : (
+          <div className="ranking-meta-views ranking-meta-views--muted">
+            Peringkat {manga.rank || rankNumber}
+          </div>
+        )}
+        {rankMeter > 0 && (
+          <div className="ranking-meter" aria-hidden="true">
+            <span style={{ width: `${rankMeter}%` }} />
+          </div>
+        )}
+      </div>
+    </>
+  ) : (
+    <>
       <span className="manga-tile-cover">
         {cover && (
           <img
@@ -166,8 +215,30 @@ function MangaCard({
           </span>
         )}
       </span>
-    </Link>
-    {sheetOpen && <MangaActionSheet manga={manga} onClose={closeSheet} />}
+    </>
+  );
+
+  return (
+    <>
+      <Link
+        to={target}
+        className={linkClassName}
+        onClick={handleClick}
+        onKeyDown={handleKeyDown}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          openActionSheet();
+        }}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={cancelLongPress}
+        onTouchCancel={cancelLongPress}
+        aria-haspopup="dialog"
+        aria-label={manga.title ? `Buka ${manga.title}` : undefined}
+      >
+        {content}
+      </Link>
+      {sheetOpen && <MangaActionSheet manga={manga} onClose={closeSheet} />}
     </>
   );
 }

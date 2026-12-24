@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link, useSearchParams, useLocation } from 'react-router-dom';
 import { Loader2, X, ChevronRight } from 'lucide-react';
 import { MangaCacheContext } from '../App';
-import MangaCard, { CoverBadges } from '../components/MangaCard';
+import MangaCard from '../components/MangaCard';
 import GenreCard from '../components/GenreCard';
 import LibraryTile from '../components/LibraryTile';
 import ReadingQueuePanel from '../components/ReadingQueuePanel';
@@ -11,9 +11,9 @@ import SettingsMobile from '../components/SettingsMobile';
 import HomeMobileHero from '../components/HomeMobileHero';
 import { removeHistoryItem } from '../lib/history';
 import { useReadingQueue } from '../lib/readingQueue';
-import { cleanChapterLabel, cleanDescToGenreAndView, parseRankingMeta, sourceLabelFor } from '../lib/format';
+import { cleanDescToGenreAndView, parseRankingMeta, sourceLabelFor } from '../lib/format';
 import { buildProfileSignature, readRecommendationCache, writeRecommendationCache } from '../lib/recommendations';
-import { coverFullSize, coverHeroSize, coverUrl } from '../lib/covers';
+import { coverFullSize, coverHeroSize } from '../lib/covers';
 import { isGenreHidden, readHiddenGenres } from '../lib/genreFilters';
 import { writeHomeCache } from '../lib/homeCache';
 import {
@@ -1678,65 +1678,16 @@ export default function Home() {
                         ? Math.max(6, Math.round((meta.views / rankPeakViews) * 100))
                         : 0;
                       return (
-                        <Link
+                        <MangaCard
                           key={`${manga.slug}-${idx}`}
-                          to={`/manga/${encodeURIComponent(manga.slug)}`}
-                          className="group flex items-center"
-                        >
-                          <span className={`ranking-rank ${idx < 3 ? 'is-top' : ''}`} aria-hidden="true">
-                            {idx + 1}
-                          </span>
-                          <div className="ranking-cover flex-shrink-0 relative overflow-hidden bg-slate-900">
-                            {manga.cover && (
-                              <img
-                                src={coverUrl(manga.cover)}
-                                alt={manga.title}
-                                className="h-full w-full object-cover"
-                                loading="lazy"
-                                decoding="async"
-                                onError={(event) => { event.currentTarget.style.display = 'none'; }}
-                              />
-                            )}
-                            <span className="manga-tile-badges ranking-badge">
-                              <CoverBadges manga={manga} />
-                            </span>
-                          </div>
-                          <div className="ranking-body flex min-w-0 flex-1 flex-col justify-center">
-                            <h3 className="ranking-title line-clamp-2 leading-snug">{manga.title}</h3>
-                            <div className="ranking-foot">
-                              <span className="ranking-chapter">{cleanChapterLabel(manga.chapter) || 'Tanpa chapter'}</span>
-                              <span className="ranking-inline-meta">
-                                {meta.genre && <span className="ranking-inline-genre">{meta.genre}</span>}
-                                {viewLabel && (
-                                  <span className="ranking-inline-views">
-                                    {meta.genre ? ' · ' : ''}{viewLabel} views
-                                  </span>
-                                )}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="ranking-meta">
-                            <div className="ranking-meta-top">
-                              {meta.genre && <span className="ranking-meta-genre">{meta.genre}</span>}
-                              {typeLabel && <span className="ranking-meta-type">{typeLabel}</span>}
-                            </div>
-                            {viewLabel ? (
-                              <div className="ranking-meta-views">
-                                <span className="ranking-meta-number">{viewLabel}</span>
-                                <span className="ranking-meta-unit">views</span>
-                              </div>
-                            ) : (
-                              <div className="ranking-meta-views ranking-meta-views--muted">
-                                Peringkat {manga.rank || idx + 1}
-                              </div>
-                            )}
-                            {meterWidth > 0 && (
-                              <div className="ranking-meter" aria-hidden="true">
-                                <span style={{ width: `${meterWidth}%` }} />
-                              </div>
-                            )}
-                          </div>
-                        </Link>
+                          manga={manga}
+                          variant="ranking"
+                          rank={idx + 1}
+                          rankGenre={meta.genre || ''}
+                          rankType={typeLabel}
+                          rankViews={viewLabel}
+                          rankMeter={meterWidth}
+                        />
                       );
                     })}
                   </div>
