@@ -454,6 +454,7 @@ pub fn normalize_genre_key(slug: &str) -> String {
     let key = genre_slug(slug.split('/').next_back().unwrap_or(""));
     match key.as_str() {
         "advanture" => "adventure",
+        "aksi" => "action",
         "fantasi" => "fantasy",
         "horor" => "horror",
         "komedi" => "comedy",
@@ -474,9 +475,10 @@ pub fn normalize_genre_key(slug: &str) -> String {
         "dungeon" => "dungeons",
         "game" | "games" | "video-games" => "game",
         "yakuza" | "yakuzas" => "yakuza",
-        "martial-art" => "martial-arts",
+        "martial-art" | "bela-diri" => "martial-arts",
         "genderswap" => "gender-bender",
         "supranatural" => "supernatural",
+        "fiksi-ilmiah" => "sci-fi",
         "shoujog" | "shoujo-g" => "shoujo",
         "shounenb" | "shounen-b" => "shounen",
         "seinenm" | "seinen-m" => "seinen",
@@ -498,6 +500,9 @@ pub fn normalize_genre_key(slug: &str) -> String {
         "adultmature" => "adult-mature",
         "omegavers-smut" | "omegaverse-smut" => "omegaverse",
         "webcomic" | "web-comic" | "webtoon" | "webtoons" => "webtoons",
+        "tamat" => "end",
+        "kehidupan-sekolah" => "school-life",
+        "potongan-kehidupan" => "slice-of-life",
         "one-shot" => "one-shot",
         _ => key.as_str(),
     }
@@ -700,6 +705,16 @@ mod tests {
         assert_eq!(normalize_genre_key("Web Comic"), "webtoons");
         assert_eq!(normalize_genre_key("Office Workers"), "office-workers");
         assert_eq!(normalize_genre_key("game"), normalize_genre_key("Video Games"));
+    }
+
+    #[test]
+    fn indonesian_genre_aliases_match_frontend() {
+        assert_eq!(normalize_genre_key("Aksi"), "action");
+        assert_eq!(normalize_genre_key("Bela Diri"), "martial-arts");
+        assert_eq!(normalize_genre_key("Fiksi Ilmiah"), "sci-fi");
+        assert_eq!(normalize_genre_key("Kehidupan Sekolah"), "school-life");
+        assert_eq!(normalize_genre_key("Potongan Kehidupan"), "slice-of-life");
+        assert_eq!(normalize_genre_key("Tamat"), "end");
     }
 
     #[test]

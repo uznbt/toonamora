@@ -3941,6 +3941,7 @@ pub fn router() -> Router {
             header::CONTENT_TYPE,
             HeaderName::from_static("x-user-age"),
             HeaderName::from_static("x-blocked-genres"),
+            HeaderName::from_static("x-download-retention-days"),
         ]);
 
     // Data milik perangkat host. Tidak boleh terbuka lewat mirror publik.

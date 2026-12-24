@@ -1200,17 +1200,14 @@ fn parse_pustaka_genre_filters(raw: &str) -> Vec<PustakaGenreFilter> {
     let mut filters: Vec<PustakaGenreFilter> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     for part in raw.split(',') {
-        let mut slug = part.trim().trim_matches('/').to_ascii_lowercase();
-        if let Some(rest) = slug.strip_prefix("genre/") {
-            slug = rest.to_string();
-        }
+        let slug = util::normalize_genre_key(part.trim().trim_matches('/'));
         // `populer-update` is the Pustaka default shelf, not a real genre.
         if slug.is_empty() || slug == "populer-update" {
             continue;
         }
         let filter = match slug.as_str() {
-            "statusmanga/end" | "tamat" | "end" => PustakaGenreFilter::StatusEnd,
-            "other/berwarna" | "berwarna" => PustakaGenreFilter::FullColor,
+            "end" => PustakaGenreFilter::StatusEnd,
+            "berwarna" => PustakaGenreFilter::FullColor,
             _ => PustakaGenreFilter::Regular(slug),
         };
         let key = match &filter {
@@ -2311,6 +2308,23 @@ mod tests {
         assert!(parse_pustaka_genre_filters(" , genre/ , populer-update ").iter().all(|filter| {
             !matches!(filter, PustakaGenreFilter::Regular(slug) if slug.is_empty())
         }));
+    }
+
+    #[test]
+    fn pustaka_genre_filters_normalize_frontend_aliases() {
+        assert_eq!(
+            parse_pustaka_genre_filters(
+                "aksi, bela-diri, fiksi-ilmiah, kehidupan-sekolah, potongan-kehidupan, tamat"
+            ),
+            vec![
+                PustakaGenreFilter::Regular("action".to_string()),
+                PustakaGenreFilter::Regular("martial-arts".to_string()),
+                PustakaGenreFilter::Regular("sci-fi".to_string()),
+                PustakaGenreFilter::Regular("school-life".to_string()),
+                PustakaGenreFilter::Regular("slice-of-life".to_string()),
+                PustakaGenreFilter::StatusEnd,
+            ]
+        );
     }
 
     #[test]
