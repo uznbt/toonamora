@@ -27,9 +27,9 @@
 
 .settings-desktop-layout {
   display: grid;
-  grid-template-columns: minmax(0, 236px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 224px) minmax(0, 1fr);
   align-items: start;
-  gap: clamp(1.75rem, 3.5vw, 3rem);
+  gap: clamp(1.75rem, 3.2vw, 2.75rem);
 }
 
 @media (max-width: 1023px) {
@@ -52,7 +52,9 @@
 }
 
 .settings-desktop-group > .settings-label {
-  margin: 0 0 0.1rem 0.55rem;
+  margin: 0 0 0.1rem 0.6rem;
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
 }
 
 .settings-desktop-account {
@@ -60,13 +62,18 @@
   align-items: center;
   gap: 0.75rem;
   min-width: 0;
-  padding: 0.8rem 0.85rem;
-  border: 1px solid var(--ui-line);
+  padding: 0.75rem 0.8rem;
+  border: 1px solid var(--ui-line-soft);
   border-radius: 10px;
   background: var(--ui-surface);
   color: var(--ui-text);
   text-decoration: none;
   transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.settings-desktop-account .settings-account-avatar {
+  width: 2rem;
+  height: 2rem;
 }
 
 .settings-desktop-account:hover {
@@ -114,33 +121,33 @@
 
 .settings-desktop-nav {
   display: grid;
-  gap: 0.15rem;
+  gap: 0.12rem;
 }
 
 .settings-desktop-link {
+  position: relative;
   display: flex;
-  min-height: 2.75rem;
+  min-height: 2.35rem;
   align-items: center;
   gap: 0.65rem;
-  padding: 0.35rem 0.55rem;
-  border: 1px solid transparent;
-  border-radius: 8px;
+  padding: 0.4rem 0.65rem 0.4rem 0.85rem;
+  border-radius: 7px;
   color: var(--ui-muted);
-  font-size: 0.84rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-size: 0.82rem;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+  line-height: 1.25;
   text-decoration: none;
-  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+  transition: color 0.15s ease, background-color 0.15s ease;
 }
 
-.settings-desktop-link .settings-menu-icon {
-  width: 2rem;
-  height: 2rem;
-}
-
-.settings-desktop-link .settings-menu-icon .avatar-diamond-body svg {
-  width: 0.95rem;
-  height: 0.95rem;
+.settings-desktop-link-icon {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  opacity: 0.85;
+  stroke-width: 1.8;
+  transition: color 0.15s ease, opacity 0.15s ease;
 }
 
 .settings-desktop-link:hover {
@@ -148,9 +155,9 @@
   color: var(--ui-text);
 }
 
-.settings-desktop-link:hover .settings-menu-icon .avatar-diamond-shape path {
-  fill: var(--ui-accent-soft);
-  stroke: transparent;
+.settings-desktop-link:hover .settings-desktop-link-icon {
+  color: var(--ui-accent);
+  opacity: 1;
 }
 
 .settings-desktop-link:focus-visible {
@@ -159,18 +166,25 @@
 }
 
 .settings-desktop-link.is-active {
-  border-color: var(--ui-line-soft);
   background: var(--ui-accent-soft);
+  color: var(--ui-text);
+  font-weight: 700;
+}
+
+.settings-desktop-link.is-active::before {
+  position: absolute;
+  top: 0.6rem;
+  bottom: 0.6rem;
+  left: 0.25rem;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--ui-accent);
+  content: "";
+}
+
+.settings-desktop-link.is-active .settings-desktop-link-icon {
   color: var(--ui-accent);
-}
-
-.settings-desktop-link.is-active .settings-menu-icon .avatar-diamond-shape path {
-  fill: var(--ui-accent);
-  stroke: transparent;
-}
-
-.settings-desktop-link.is-active .settings-menu-icon .avatar-diamond-body {
-  color: var(--ui-accent-ink);
+  opacity: 1;
 }
 
 .settings-desktop-panel {

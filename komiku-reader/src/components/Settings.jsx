@@ -1886,9 +1886,7 @@ export default function Settings({ layout = 'mobile' }) {
                         aria-current={active ? 'page' : undefined}
                         title={menuItem.description}
                       >
-                        <DiamondAvatar className="settings-menu-icon">
-                          <Icon />
-                        </DiamondAvatar>
+                        <Icon className="settings-desktop-link-icon" aria-hidden="true" />
                         <span>{menuItem.label}</span>
                       </Link>
                     );
