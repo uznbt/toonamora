@@ -28,6 +28,7 @@ import {
 } from '../lib/downloadQueue';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import BackIcon from '../components/BackIcon';
+import './Downloads.css';
 
 const formatDate = (value) => {
   const date = new Date(value);

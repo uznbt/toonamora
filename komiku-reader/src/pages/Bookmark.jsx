@@ -15,6 +15,7 @@ import { readRecommendationCache } from '../lib/recommendations';
 import { readHomeCache } from '../lib/homeCache';
 import { createCatalogFilter } from '../lib/genreFilters';
 import { fetchHome } from '../lib/catalogApi';
+import './Bookmark.css';
 
 export default function Bookmark() {
   const location = useLocation();

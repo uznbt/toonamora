@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowRight, Check, CircleAlert, Download, ShieldCheck, Smartphone } from 'lucide-react';
 import Wordmark from '../components/Wordmark';
 import { isLocalServer, isNativeShell } from '../lib/mobileApp';
+import './DownloadApp.css';
 
 const STEPS = [
   {

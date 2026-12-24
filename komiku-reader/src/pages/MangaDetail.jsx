@@ -18,6 +18,7 @@ import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { mangaShareUrl, shareLink } from '../lib/shareLink';
 import { coverUrl } from '../lib/covers';
 import { createGenreMatcher, normalizeGenreKey } from '../lib/genreFilters';
+import './MangaDetail.css';
 
 const chapterPath = (url) => {
   const parts = url.split('/').filter(Boolean);
