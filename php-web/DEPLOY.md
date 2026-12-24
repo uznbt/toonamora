@@ -150,13 +150,18 @@ https://domain-anda/tool.php?action=refresh_home&token=TOKEN
 ## 7. Proxy gambar dan unduh PDF
 
 - `GET /api/proxy_image?url=...`: mengambil gambar dari host yang diizinkan,
-  memblokir promo/SSRF, dan mencache di `storage/cache/images`.
+  memblokir host tidak dikenal/SSRF, dan mencache di `storage/cache/images`.
+  Halaman promo tidak diblokir di reader.
 - `GET /api/download_chapter?url=...`:
   - Chapter Komiku diambil dari cache `web_chapter_pages` (buka chapter di
     reader terlebih dahulu agar tersimpan di cache).
   - Chapter Wurmz/CGBUM diambil langsung dari sumbernya.
-  - Maksimal 300 halaman, gambar dikecilkan maksimal lebar 1600 px, output PDF
-    1.4. Hanya satu proses PDF dalam satu waktu (proses lain mendapat HTTP 429).
+  - Promo/iklan difilter khusus untuk PDF. Potongan gambar `*_partN`
+    digabung vertikal menjadi satu halaman, strip yang terlalu tinggi
+    dipotong di celah putih, lebar maksimal 1600 px, JPEG kualitas 90, dan
+    output PDF 1.7 dengan metadata serta bookmark chapter. Maksimal 300
+    halaman; hanya satu proses PDF dalam satu waktu (proses lain mendapat
+    HTTP 429).
   - Memerlukan ekstensi `gd` dan `curl`; `storage/tmp` harus writable.
 
 ## 8. Cek pasca-deploy

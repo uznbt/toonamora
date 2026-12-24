@@ -467,7 +467,6 @@ final class Scrapers
                 }
             }
         }
-        $pages = array_values(array_filter($pages, static fn(string $page): bool => !Promo::isPromoUrl($page)));
         $pages = array_slice($pages, 0, 300);
         if ($pages !== []) {
             try {
@@ -711,7 +710,6 @@ final class Scrapers
                 $pages = self::dedupe($matches[0]);
             }
         }
-        $pages = array_values(array_filter($pages, static fn(string $page): bool => !Promo::isPromoUrl($page)));
         return ['title' => $title !== '' ? $title : 'Chapter', 'pages' => $pages];
     }
 
@@ -1272,7 +1270,6 @@ final class Scrapers
         $url = rtrim($url, '/');
         [$page, $pages] = self::cgbumResourcePages($url, $sourceSlug);
         $pages = self::dedupe($pages);
-        $pages = array_values(array_filter($pages, static fn(string $page): bool => !Promo::isPromoUrl($page)));
         if ($pages === []) {
             throw new RuntimeException('Gambar CGBUM kosong');
         }

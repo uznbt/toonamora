@@ -72,9 +72,6 @@ final class ImageProxy
             if ($effectiveUrl === '') {
                 $effectiveUrl = $url;
             }
-            if (Promo::isPromoUrl($effectiveUrl)) {
-                return ['status' => self::RESULT_PROMO];
-            }
             $finalParts = @parse_url($effectiveUrl);
             $finalHost = strtolower((string)($finalParts['host'] ?? ''));
             if ($finalHost === '' || !Util::isAllowedImageHost($finalHost)) {
@@ -111,10 +108,6 @@ final class ImageProxy
         if ($host === '' || !Util::isAllowedImageHost($host)) {
             Http::error(403, 'Domain not allowed (SSRF Protection)');
         }
-        if (Promo::isPromoUrl($imgUrl)) {
-            ImageCache::remove($imgUrl);
-            Http::error(404, 'Halaman promo tidak tersedia');
-        }
 
         $cached = ImageCache::read($imgUrl);
         if ($cached !== null) {
@@ -132,23 +125,8 @@ final class ImageProxy
                 }
                 Http::error(502, 'Upstream bukan gambar yang valid');
             }
-            $outcome = ImageCache::writeChecked($imgUrl, $bytes, $contentType);
-            if ($outcome === ImageCache::OUTCOME_FILTERED) {
-                $stale = ImageCache::readStale($imgUrl);
-                if ($stale !== null) {
-                    self::send($stale['bytes'], $stale['content_type']);
-                }
-                Http::error(404, 'Halaman promo tidak tersedia');
-            }
+            ImageCache::writeChecked($imgUrl, $bytes, $contentType);
             self::send($bytes, $contentType);
-        }
-
-        if ($remote['status'] === self::RESULT_PROMO) {
-            $stale = ImageCache::readStale($imgUrl);
-            if ($stale !== null) {
-                self::send($stale['bytes'], $stale['content_type']);
-            }
-            Http::error(404, 'Halaman promo tidak tersedia');
         }
 
         $stale = ImageCache::readStale($imgUrl);
@@ -220,13 +198,14 @@ final class ImageProxy
     }
 
     /**
-     * Download up to eight images concurrently. Failed/promo pages are
-     * skipped; successful bytes keep their original relative order.
+     * Download up to eight images concurrently for PDF export. Hasil
+     * dikembalikan dengan indeks URL asli agar halaman yang terpecah
+     * (_part1, _part2, ...) bisa disatukan kembali oleh pemanggil.
      *
      * @param array<int,string> $urls
-     * @return array<int,string>
+     * @return array<int,array{status:string,bytes?:string}>
      */
-    public static function downloadPageImages(array $urls): array
+    public static function downloadPageResults(array $urls): array
     {
         $results = [];
         $pending = [];
@@ -235,11 +214,17 @@ final class ImageProxy
         $nextAdd = 0;
         $active = 0;
         $multi = curl_multi_init();
-        $addNext = static function () use (&$pending, &$queue, &$nextAdd, &$active, $total, $multi): void {
+        $addNext = static function () use (&$results, &$pending, &$queue, &$nextAdd, &$active, $total, $multi): void {
             while ($active < 8 && $nextAdd < $total) {
                 $index = $nextAdd++;
                 $url = $queue[$index];
                 if (Promo::isPromoUrl($url)) {
+                    $results[$index] = ['status' => 'promo'];
+                    continue;
+                }
+                $cached = ImageCache::read($url);
+                if ($cached !== null && !Promo::isPromoImageBytes($cached['bytes'])) {
+                    $results[$index] = ['status' => 'image', 'bytes' => $cached['bytes']];
                     continue;
                 }
                 $parts = @parse_url($url);
@@ -247,17 +232,19 @@ final class ImageProxy
                 $host = strtolower((string)($parts['host'] ?? ''));
                 if (!is_array($parts) || ($scheme !== 'http' && $scheme !== 'https')
                     || $host === '' || !Util::isAllowedImageHost($host)) {
+                    $results[$index] = ['status' => 'failed'];
                     continue;
                 }
                 $ch = curl_init($url);
                 if ($ch === false) {
+                    $results[$index] = ['status' => 'failed'];
                     continue;
                 }
                 curl_setopt_array($ch, [
                     CURLOPT_RETURNTRANSFER => true,
                     CURLOPT_FOLLOWLOCATION => true,
                     CURLOPT_MAXREDIRS => 10,
-                    CURLOPT_TIMEOUT => 15,
+                    CURLOPT_TIMEOUT => 20,
                     CURLOPT_CONNECTTIMEOUT => 10,
                     CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
                     CURLOPT_HTTPHEADER => [
@@ -286,25 +273,26 @@ final class ImageProxy
                     $effective = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
                     $body = curl_multi_getcontent($ch);
                     $valid = $errno === 0 && is_string($body) && $http >= 200 && $http < 300 && $body !== '';
+                    $result = ['status' => 'failed'];
                     if ($valid) {
                         if ($effective === '') {
                             $effective = $entry['url'];
                         }
                         if (Promo::isPromoUrl($effective)) {
-                            $valid = false;
+                            $result = ['status' => 'promo'];
                         } else {
                             $finalParts = @parse_url($effective);
                             $finalHost = strtolower((string)($finalParts['host'] ?? ''));
                             if ($finalHost === '' || !Util::isAllowedImageHost($finalHost)) {
-                                $valid = false;
+                                $result = ['status' => 'failed'];
                             } elseif (Promo::isPromoImageBytes($body)) {
-                                $valid = false;
+                                $result = ['status' => 'promo'];
+                            } else {
+                                $result = ['status' => 'image', 'bytes' => $body];
                             }
                         }
                     }
-                    if ($valid) {
-                        $results[$entry['index']] = $body;
-                    }
+                    $results[$entry['index']] = $result;
                 }
                 curl_multi_remove_handle($multi, $ch);
                 unset($ch);
@@ -315,7 +303,22 @@ final class ImageProxy
             }
         } while ($running > 0 || $active > 0);
         ksort($results, SORT_NUMERIC);
-        return array_values($results);
+        return $results;
+    }
+
+    /**
+     * @param array<int,string> $urls
+     * @return array<int,string>
+     */
+    public static function downloadPageImages(array $urls): array
+    {
+        $images = [];
+        foreach (self::downloadPageResults($urls) as $result) {
+            if (($result['status'] ?? '') === 'image' && isset($result['bytes'])) {
+                $images[] = (string)$result['bytes'];
+            }
+        }
+        return $images;
     }
 
     public static function send(string $bytes, string $contentType): void

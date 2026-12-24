@@ -345,7 +345,7 @@ final class Catalog
         $cleaned = [];
         foreach ($original as $page) {
             $page = Util::normalizeLegacyImageUrl($page);
-            if ($page !== '' && !Promo::isPromoUrl($page)) {
+            if ($page !== '') {
                 $cleaned[] = $page;
             }
         }
@@ -370,7 +370,7 @@ final class Catalog
         $cleaned = [];
         foreach ($pages as $page) {
             $page = Util::normalizeLegacyImageUrl((string)$page);
-            if ($page !== '' && !Promo::isPromoUrl($page)) {
+            if ($page !== '') {
                 $cleaned[] = $page;
             }
         }

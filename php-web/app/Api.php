@@ -628,7 +628,7 @@ final class Api
     {
         $out = [];
         foreach ($pages as $page) {
-            if (!is_string($page) || Promo::isPromoUrl($page)) {
+            if (!is_string($page) || $page === '') {
                 continue;
             }
             $proxied = Util::toProxyImageUrl($page);
@@ -834,13 +834,40 @@ final class Api
             Http::error(404, 'No pages to download');
         }
 
-        $images = ImageProxy::downloadPageImages($pages);
-        if ($images === []) {
+        $results = ImageProxy::downloadPageResults($pages);
+        $groups = [];
+        $currentBase = null;
+        $currentParts = [];
+        foreach ($pages as $index => $url) {
+            $result = $results[$index] ?? null;
+            if (!is_array($result) || ($result['status'] ?? '') !== 'image' || !isset($result['bytes'])) {
+                if ($currentParts !== []) {
+                    $groups[] = $currentParts;
+                    $currentParts = [];
+                }
+                $currentBase = null;
+                continue;
+            }
+            $identity = self::imagePartIdentity($url);
+            if ($identity !== null && $currentParts !== [] && $currentBase === $identity) {
+                $currentParts[] = (string)$result['bytes'];
+            } else {
+                if ($currentParts !== []) {
+                    $groups[] = $currentParts;
+                }
+                $currentBase = $identity;
+                $currentParts = [(string)$result['bytes']];
+            }
+        }
+        if ($currentParts !== []) {
+            $groups[] = $currentParts;
+        }
+        if ($groups === []) {
             Http::error(500, 'No valid images could be downloaded');
         }
 
         try {
-            $pdf = Pdf::buildFromImages($images);
+            $pdf = Pdf::buildFromGroups($groups, $title);
         } catch (Throwable $e) {
             $message = $e->getMessage();
             Http::error(500, $message !== '' ? $message : 'No valid images could be downloaded');
@@ -855,6 +882,21 @@ final class Api
         Http::raw(200, $pdf, 'application/pdf', [
             'Content-Disposition' => 'attachment; filename="' . $filename . '.pdf"',
         ]);
+    }
+
+    private static function imagePartIdentity(string $url): ?string
+    {
+        $path = (string)(@parse_url($url, PHP_URL_PATH) ?? '');
+        if ($path === '') {
+            return null;
+        }
+        $name = basename($path);
+        if (!preg_match('/^(.*?)[_-]part(\d+)\.[A-Za-z0-9]+$/i', $name, $matches)) {
+            return null;
+        }
+        $base = strtolower($matches[1]);
+        $dir = strtolower(str_replace('\\', '/', dirname($path)));
+        return $dir . '/' . $base;
     }
 
     // ---------------------------------------------------------------- share image

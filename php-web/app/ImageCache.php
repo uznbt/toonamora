@@ -117,10 +117,6 @@ final class ImageCache
         if ($cached === null) {
             return null;
         }
-        if (Promo::isPromoFileBytes($path, $cached['bytes'])) {
-            @unlink($path);
-            return null;
-        }
         self::touch($path);
         return $cached;
     }
@@ -140,19 +136,12 @@ final class ImageCache
         if ($cached === null) {
             return null;
         }
-        if (Promo::isPromoFileBytes($path, $cached['bytes'])) {
-            @unlink($path);
-            return null;
-        }
         self::touch($path);
         return $cached;
     }
 
     public static function writeChecked(string $url, string $bytes, string $contentType): string
     {
-        if (Promo::isPromoImageBytes($bytes)) {
-            return self::OUTCOME_FILTERED;
-        }
         $mime = self::cacheableMime($contentType, $bytes);
         if ($mime === null) {
             return self::OUTCOME_FAILED;
