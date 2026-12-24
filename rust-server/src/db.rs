@@ -2784,6 +2784,61 @@ mod tests {
         assert!(sync_done(&conn, "wurmz", false).unwrap().contains(&row.slug));
     }
 
+    /// Koneksi pool harus melihat commit yang tidak lewat VFS proses ini,
+    /// misalnya dari `toonamora-dbpack sql` yang berjalan bersamaan.
+    #[test]
+    fn pooled_connection_sees_writes_from_outside_the_vfs() {
+        let dir = temp_dir("pool-outside");
+        let options = crate::db_vfs::PackOptions {
+            chunk_size: 64 * 1024,
+            level: 3,
+            verify: true,
+            verbose: false,
+        };
+        let pack = |name: &str, value: i64, pad: i64| {
+            let source = dir.join(format!("{name}.db"));
+            let raw = Connection::open(&source).unwrap();
+            raw.execute_batch(&format!(
+                "CREATE TABLE t(v INTEGER); CREATE TABLE pad(x BLOB);
+                 INSERT INTO t VALUES ({value}); INSERT INTO pad VALUES (randomblob({pad}));"
+            ))
+            .unwrap();
+            drop(raw);
+            let container = dir.join(format!("{name}.db.omz"));
+            crate::db_vfs::pack(&source, &container, &options).unwrap();
+            container
+        };
+        let path = dir.join("play.db");
+        let container = crate::db_vfs::container_path(&path);
+        std::fs::rename(pack("first", 1, 10), &container).unwrap();
+        let grown = pack("grown", 2, 300_000);
+        let read = |conn: &Connection| -> (i64, i64) {
+            conn.query_row("SELECT v, length(x) FROM t, pad", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .unwrap()
+        };
+        assert_eq!(read(&open_pooled_at(&path).unwrap()), (1, 10));
+
+        // Koneksi biasa ke container meniru proses lain: isi dan ukuran berubah.
+        let outside = Connection::open(&container).unwrap();
+        outside
+            .execute("ATTACH DATABASE ?1 AS grown", params![grown.to_str().unwrap()])
+            .unwrap();
+        outside
+            .execute_batch(
+                "BEGIN;
+                 DELETE FROM chunks; INSERT INTO chunks SELECT * FROM grown.chunks;
+                 DELETE FROM meta; INSERT INTO meta SELECT * FROM grown.meta;
+                 COMMIT;",
+            )
+            .unwrap();
+        drop(outside);
+
+        assert_eq!(read(&open_pooled_at(&path).unwrap()), (2, 300_000));
+        reset_pool();
+    }
+
     #[test]
     fn pooled_connection_is_reused_until_pool_reset() {
         let dir = temp_dir("pool");

@@ -423,6 +423,12 @@ struct Store {
     handle: u64,
     lock_level: c_int,
     read_only: bool,
+    /// `PRAGMA data_version` container saat cache terakhir masih cocok.
+    data_version: i64,
+}
+
+fn data_version(conn: &Connection) -> rusqlite::Result<i64> {
+    conn.query_row("PRAGMA data_version", [], |row| row.get(0))
 }
 
 impl Store {
@@ -450,7 +456,10 @@ impl Store {
         let _ = conn.pragma_update(None, "cache_size", -4096i64);
         let _ = conn.pragma_update(None, "temp_store", "MEMORY");
         let handle = shared.next_handle.fetch_add(1, Ordering::Relaxed);
+        let data_version = data_version(&conn)
+            .map_err(|err| format!("data_version container: {err}"))?;
         Ok(Self {
+            data_version,
             shared,
             conn,
             cache: Cache::new(cache_bytes()),
@@ -462,6 +471,22 @@ impl Store {
             lock_level: LOCK_NONE,
             read_only,
         })
+    }
+
+    /// Buang cache kalau koneksi lain, termasuk dari proses lain, sudah commit.
+    /// `generation` hanya mencatat commit dari proses ini.
+    fn refresh_if_changed(&mut self) -> Result<()> {
+        let current = data_version(&self.conn)
+            .map_err(|err| format!("data_version container: {err}"))?;
+        if current != self.data_version {
+            self.cache.clear();
+            let size = read_meta_i64(&self.conn, "logical_size")?;
+            self.shared
+                .logical_size
+                .store(size.max(0) as u64, Ordering::Release);
+            self.data_version = current;
+        }
+        Ok(())
     }
 
     fn logical_size(&self) -> u64 {
@@ -1352,12 +1377,19 @@ unsafe extern "C" fn compressed_lock(
     let Some(store) = compressed_store(file) else {
         return ffi::SQLITE_IOERR_LOCK;
     };
-    acquire_locks(
+    let was_unlocked = store.lock_level == LOCK_NONE;
+    let result = acquire_locks(
         &store.shared,
         store.handle,
         &mut store.lock_level,
         level,
-    )
+    );
+    // Awal transaksi baru: pastikan cache masih sesuai isi container.
+    if result == ffi::SQLITE_OK && was_unlocked && store.refresh_if_changed().is_err() {
+        release_locks(&store.shared, store.handle, &mut store.lock_level, LOCK_NONE);
+        return ffi::SQLITE_BUSY;
+    }
+    result
 }
 
 unsafe extern "C" fn compressed_unlock(
