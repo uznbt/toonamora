@@ -1,9 +1,22 @@
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import BackIcon from '../components/BackIcon';
+import { applySeo } from '../lib/seo';
 
 export default function NotFound({ message }) {
   const navigate = useNavigate();
+
+  useEffect(() => {
+    applySeo({
+      title: 'Halaman tidak ditemukan — ToonAmora',
+      description: 'Halaman yang kamu cari tidak tersedia di ToonAmora. Kembali ke beranda atau cari judul manga, manhwa, dan manhua lainnya.',
+      canonicalPath: null,
+      robots: 'noindex, follow',
+      type: 'website',
+      jsonLd: null,
+    });
+  }, []);
 
   return (
     <main className="notfound-page">

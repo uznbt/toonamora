@@ -230,25 +230,6 @@ function DownloadPage() {
     : loading ? '…' : '—';
 
   useEffect(() => {
-    const previousTitle = document.title;
-    const meta = document.querySelector('meta[name="description"]');
-    const previousDescription = meta?.getAttribute('content') ?? null;
-    document.title = 'Unduh ToonAmora — Aplikasi Android, Windows, macOS, Linux';
-    if (meta) {
-      meta.setAttribute(
-        'content',
-        'Unduh aplikasi ToonAmora untuk Android, Windows, macOS, dan Linux. Pilih paket dari rilis resmi GitHub lengkap dengan panduan pemasangan.',
-      );
-    }
-    return () => {
-      document.title = previousTitle;
-      if (meta && previousDescription !== null) {
-        meta.setAttribute('content', previousDescription);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
     if (!location.hash) return undefined;
     let id = location.hash.slice(1);
     try {
@@ -302,8 +283,8 @@ function DownloadPage() {
             Baca manga di layar yang kamu punya<span className="dl-title-dot" aria-hidden="true">.</span>
           </h1>
           <p className="dl-hero-lede">
-            Katalog Komiku, Wurmz, dan CGBUM dalam satu aplikasi. Tersedia untuk
-            Android, Windows, macOS, dan Linux.
+            Katalog manga, manhwa, dan manhua bahasa Indonesia dalam satu aplikasi.
+            Tersedia untuk Android, Windows, macOS, dan Linux.
           </p>
 
           <div className="dl-hero-actions">
@@ -658,7 +639,7 @@ sudo pacman -U \\
           </AccordionItem>
           <AccordionItem index="03" title="Apakah katalog manga diunduh terpisah?">
             <p>
-              Ya. Katalog Komiku, Wurmz, dan CGBUM tidak tertanam di paket agar APK dan
+              Ya. Katalog manga, manhwa, dan manhua tidak tertanam di paket agar APK dan
               aplikasi desktop lebih kecil. Saat pertama jalan, aplikasi mengunduh
               play.db.omz sekali dari rilis catalog-data dengan progres dan verifikasi
               SHA-256, lalu menyimpannya di folder data. Setelah itu aplikasi bisa dibuka

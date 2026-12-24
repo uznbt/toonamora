@@ -8,6 +8,7 @@ import NotificationCenter from './components/NotificationCenter';
 import ReadingQueueToast from './components/ReadingQueueToast';
 import MobileTabPager from './components/MobileTabPager';
 import WindowControls from './components/WindowControls';
+import RouteSeo from './components/RouteSeo';
 import { readHomeCache } from './lib/homeCache';
 import useMediaQuery from './lib/useMediaQuery';
 import { isMobileTabPagerRoute } from './lib/mobileTabs';
@@ -233,6 +234,7 @@ export default function App() {
       <MangaCacheContext.Provider value={mangaCacheValue}>
         <div className={`app ${isBarePage ? 'p-0' : 'desktop-shell pt-[51px] sm:pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}`}>
           {!isDownloadPage && !isAuthPage && <MemoAgeGate />}
+          <RouteSeo />
           <ScrollToTop />
           <DeepLinkBridge />
           <GlobalShortcuts />

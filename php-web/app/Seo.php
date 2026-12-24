@@ -1,0 +1,524 @@
+<?php
+declare(strict_types=1);
+
+final class Seo
+{
+    public const DEFAULT_TITLE = 'ToonAmora — Baca Manga, Manhwa, Manhua Indonesia';
+    public const DEFAULT_DESCRIPTION = 'Baca manga, manhwa, dan manhua bahasa Indonesia gratis di ToonAmora. Jelajahi katalog lengkap, update chapter terbaru, tanpa akun, langsung dari HP.';
+    public const DEFAULT_ROBOTS = 'index, follow, max-image-preview:large';
+
+    private const TYPE_LABELS = [
+        'manga' => 'Manga',
+        'manhwa' => 'Manhwa',
+        'manhua' => 'Manhua',
+    ];
+
+    private const PRIVATE_PAGES = [
+        '/bookmark' => ['Koleksi', 'Koleksi manga yang disimpan di perangkat dan akun ToonAmora.'],
+        '/notifikasi' => ['Notifikasi', 'Notifikasi pembaruan chapter dan pengumuman dari ToonAmora.'],
+        '/unduhan' => ['Unduhan', 'Kelola unduhan chapter dan PDF dari ToonAmora.'],
+        '/pengaturan' => ['Pengaturan', 'Pengaturan tampilan, konten, notifikasi, dan akun ToonAmora.'],
+        '/masuk' => ['Masuk', 'Masuk ke akun ToonAmora untuk menyinkronkan koleksi dan riwayat baca.'],
+        '/daftar' => ['Daftar', 'Buat akun ToonAmora untuk menyimpan koleksi dan melanjutkan bacaan.'],
+        '/akun' => ['Akun', 'Profil dan sinkronisasi akun ToonAmora.'],
+    ];
+
+    /** @return array<string,mixed> */
+    public static function metaForRoute(string $path, array $query = []): array
+    {
+        $base = Config::siteUrl();
+        $rawPath = '/' . ltrim($path, '/');
+        if ($rawPath !== '/') {
+            $rawPath = rtrim($rawPath, '/');
+            if ($rawPath === '') {
+                $rawPath = '/';
+            }
+        }
+
+        if ($rawPath === '/') {
+            return self::homeMeta($base);
+        }
+        if ($rawPath === '/pustaka') {
+            $tipe = strtolower(trim((string)($query['tipe'] ?? '')));
+            return self::pustakaMeta($base, $tipe);
+        }
+        if ($rawPath === '/download') {
+            return self::downloadMeta($base);
+        }
+        if ($rawPath === '/cari') {
+            $hasQuery = trim((string)($query['q'] ?? '')) !== '';
+            return self::searchMeta($base, $hasQuery);
+        }
+        if (str_starts_with($rawPath, '/manga/')) {
+            $slug = rawurldecode(substr($rawPath, 7));
+            if ($slug !== '' && !str_contains($slug, '/')) {
+                return self::mangaMeta($base, $slug);
+            }
+            return self::notFoundMeta();
+        }
+        if (str_starts_with($rawPath, '/read/')) {
+            $rest = ltrim(substr($rawPath, 6), '/');
+            $slug = rawurldecode(explode('/', $rest, 2)[0] ?? '');
+            return self::readerMeta($base, $rawPath, $slug);
+        }
+        if (isset(self::PRIVATE_PAGES[$rawPath])) {
+            [$label, $description] = self::PRIVATE_PAGES[$rawPath];
+            return [
+                'title' => $label . ' — ToonAmora',
+                'description' => $description,
+                'canonical' => $base . $rawPath,
+                'robots' => 'noindex, nofollow',
+                'type' => 'website',
+                'jsonld' => null,
+            ];
+        }
+        return self::notFoundMeta();
+    }
+
+    /** @return array<string,mixed> */
+    private static function homeMeta(string $base): array
+    {
+        return [
+            'title' => self::DEFAULT_TITLE,
+            'description' => self::DEFAULT_DESCRIPTION,
+            'canonical' => $base . '/',
+            'robots' => self::DEFAULT_ROBOTS,
+            'type' => 'website',
+            'jsonld' => null,
+        ];
+    }
+
+    /** @return array<string,mixed> */
+    private static function pustakaMeta(string $base, string $tipe): array
+    {
+        $label = self::TYPE_LABELS[$tipe] ?? null;
+        if ($label !== null) {
+            $canonical = $base . '/pustaka?tipe=' . rawurlencode($tipe);
+            $title = 'Pustaka ' . $label . ' Bahasa Indonesia — ToonAmora';
+            $description = 'Baca ' . $label . ' bahasa Indonesia terbaru di ToonAmora. Jelajahi katalog ' . $label . ' populer, update chapter terbaru, dan temukan bacaan berikutnya.';
+            $breadcrumbs = [
+                ['Beranda', $base . '/'],
+                ['Pustaka', $base . '/pustaka'],
+                [$label, $canonical],
+            ];
+            return [
+                'title' => $title,
+                'description' => $description,
+                'canonical' => $canonical,
+                'robots' => self::DEFAULT_ROBOTS,
+                'type' => 'website',
+                'jsonld' => self::pageGraph('CollectionPage', $title, $description, $canonical, $breadcrumbs),
+            ];
+        }
+
+        $canonical = $base . '/pustaka';
+        $title = 'Pustaka Manga, Manhwa, Manhua — ToonAmora';
+        $description = 'Jelajahi pustaka manga, manhwa, dan manhua bahasa Indonesia di ToonAmora. Filter berdasarkan tipe dan genre untuk menemukan bacaan berikutnya.';
+        $breadcrumbs = [
+            ['Beranda', $base . '/'],
+            ['Pustaka', $canonical],
+        ];
+        return [
+            'title' => $title,
+            'description' => $description,
+            'canonical' => $canonical,
+            'robots' => self::DEFAULT_ROBOTS,
+            'type' => 'website',
+            'jsonld' => self::pageGraph('CollectionPage', $title, $description, $canonical, $breadcrumbs),
+        ];
+    }
+
+    /** @return array<string,mixed> */
+    private static function downloadMeta(string $base): array
+    {
+        $canonical = $base . '/download';
+        $title = 'Unduh ToonAmora — Aplikasi Android, Windows, macOS, Linux';
+        $description = 'Unduh aplikasi ToonAmora untuk Android, Windows, macOS, dan Linux. Pilih paket dari rilis resmi GitHub lengkap dengan panduan pemasangan.';
+        $breadcrumbs = [
+            ['Beranda', $base . '/'],
+            ['Unduh aplikasi', $canonical],
+        ];
+        $app = [
+            '@type' => 'SoftwareApplication',
+            'name' => 'ToonAmora',
+            'operatingSystem' => 'Android, Windows, macOS, Linux',
+            'applicationCategory' => 'EntertainmentApplication',
+            'url' => $canonical,
+            'downloadUrl' => 'https://github.com/uznbt/toonamora/releases',
+            'offers' => [
+                '@type' => 'Offer',
+                'price' => '0',
+                'priceCurrency' => 'IDR',
+            ],
+        ];
+        return [
+            'title' => $title,
+            'description' => $description,
+            'canonical' => $canonical,
+            'robots' => self::DEFAULT_ROBOTS,
+            'type' => 'website',
+            'jsonld' => self::pageGraph('WebPage', $title, $description, $canonical, $breadcrumbs, [$app]),
+        ];
+    }
+
+    /** @return array<string,mixed> */
+    private static function searchMeta(string $base, bool $hasQuery): array
+    {
+        $canonical = $base . '/cari';
+        $title = 'Cari Manga, Manhwa, Manhua — ToonAmora';
+        $description = 'Cari manga, manhwa, dan manhua bahasa Indonesia di katalog ToonAmora. Temukan judul favoritmu dengan cepat berdasarkan judul atau genre.';
+        $breadcrumbs = [
+            ['Beranda', $base . '/'],
+            ['Cari', $canonical],
+        ];
+        return [
+            'title' => $title,
+            'description' => $description,
+            'canonical' => $canonical,
+            'robots' => $hasQuery ? 'noindex, follow' : self::DEFAULT_ROBOTS,
+            'type' => 'website',
+            'jsonld' => self::pageGraph('SearchResultsPage', $title, $description, $canonical, $breadcrumbs),
+        ];
+    }
+
+    /** @return array<string,mixed> */
+    private static function mangaMeta(string $base, string $slug): array
+    {
+        $canonical = $base . '/manga/' . rawurlencode($slug);
+        try {
+            $row = Db::one(
+                'SELECT title, cover, `desc`, genres, metadata, cached_at
+                 FROM web_manga_detail WHERE slug = ? LIMIT 1',
+                [$slug]
+            );
+        } catch (Throwable) {
+            return [
+                'title' => 'Baca Manga — ToonAmora',
+                'description' => self::DEFAULT_DESCRIPTION,
+                'canonical' => $canonical,
+                'robots' => self::DEFAULT_ROBOTS,
+                'type' => 'article',
+                'jsonld' => null,
+            ];
+        }
+        if ($row === null) {
+            return self::notFoundMeta();
+        }
+
+        $title = trim((string)($row['title'] ?? ''));
+        if ($title === '') {
+            $title = $slug;
+        }
+        $metadata = Models::parseMetadata((string)($row['metadata'] ?? ''));
+        $typeRaw = strtolower(trim((string)($metadata['Tipe:'] ?? $metadata['Tipe'] ?? $metadata['Type:'] ?? 'manga')));
+        $typeLabel = str_contains($typeRaw, 'manhwa')
+            ? 'Manhwa'
+            : (str_contains($typeRaw, 'manhua') ? 'Manhua' : 'Manga');
+        $description = self::excerpt((string)($row['desc'] ?? ''), 155);
+        if ($description === '') {
+            $description = 'Baca ' . $title . ' (' . $typeLabel . ') bahasa Indonesia lengkap di ToonAmora. Sinopsis, daftar chapter, dan link baca cepat.';
+        }
+        $genreRaw = json_decode((string)($row['genres'] ?? ''), true);
+        $genres = [];
+        if (is_array($genreRaw)) {
+            foreach ($genreRaw as $genre) {
+                if (is_string($genre) && trim($genre) !== '') {
+                    $genres[] = trim($genre);
+                }
+            }
+        }
+        $image = self::absoluteUrl($base, (string)($row['cover'] ?? ''));
+
+        $comic = [
+            '@type' => 'ComicStory',
+            '@id' => $canonical . '#comic',
+            'name' => $title,
+            'url' => $canonical,
+            'description' => $description,
+            'inLanguage' => 'id-ID',
+            'isPartOf' => ['@id' => $base . '/#website'],
+        ];
+        if ($genres !== []) {
+            $comic['genre'] = $genres;
+        }
+        if ($image !== null) {
+            $comic['image'] = $image;
+        }
+        $breadcrumbs = [
+            ['Beranda', $base . '/'],
+            ['Pustaka', $base . '/pustaka'],
+            [$title, $canonical],
+        ];
+        $graph = self::pageGraph(
+            'WebPage',
+            $title . ' — Baca ' . $typeLabel . ' di ToonAmora',
+            $description,
+            $canonical,
+            $breadcrumbs,
+            [$comic]
+        );
+
+        return [
+            'title' => $title . ' — Baca ' . $typeLabel . ' di ToonAmora',
+            'description' => $description,
+            'canonical' => $canonical,
+            'robots' => self::DEFAULT_ROBOTS,
+            'type' => 'article',
+            'jsonld' => $graph,
+        ];
+    }
+
+    /** @return array<string,mixed> */
+    private static function readerMeta(string $base, string $rawPath, string $slug): array
+    {
+        $segments = explode('/', trim(substr($rawPath, 6), '/'));
+        $chapterLabel = self::chapterLabel((string)($segments[1] ?? ''));
+        $title = '';
+        if ($slug !== '') {
+            try {
+                $row = Db::one('SELECT title FROM web_manga_detail WHERE slug = ? LIMIT 1', [$slug]);
+                $title = trim((string)($row['title'] ?? ''));
+            } catch (Throwable) {
+            }
+        }
+        $canonical = $base . $rawPath;
+        if ($title !== '') {
+            $pageTitle = $chapterLabel !== ''
+                ? 'Baca ' . $title . ' ' . $chapterLabel . ' — ToonAmora'
+                : 'Baca ' . $title . ' — ToonAmora';
+            $description = $chapterLabel !== ''
+                ? 'Baca ' . $chapterLabel . ' dari ' . $title . ' bahasa Indonesia di ToonAmora. Pengalaman baca cepat, nyaman, dan bisa dilanjutkan kapan saja.'
+                : 'Baca chapter ' . $title . ' bahasa Indonesia di ToonAmora. Pengalaman baca cepat, nyaman, dan bisa dilanjutkan kapan saja.';
+        } else {
+            $pageTitle = 'Baca Chapter — ToonAmora';
+            $description = 'Baca chapter manga, manhwa, dan manhua bahasa Indonesia di ToonAmora.';
+        }
+        return [
+            'title' => $pageTitle,
+            'description' => $description,
+            'canonical' => $canonical,
+            'robots' => self::DEFAULT_ROBOTS,
+            'type' => 'article',
+            'jsonld' => null,
+        ];
+    }
+
+    private static function chapterLabel(string $raw): string
+    {
+        $value = trim(rawurldecode($raw));
+        if ($value === '') {
+            return '';
+        }
+        if (preg_match('/^chapter[\s_-]*([0-9]+(?:\.[0-9]+)?)$/i', $value, $match)) {
+            return 'Chapter ' . $match[1];
+        }
+        $value = trim((string)preg_replace('/[-_]+/', ' ', $value));
+        if ($value === '') {
+            return '';
+        }
+        return mb_convert_case($value, MB_CASE_TITLE, 'UTF-8');
+    }
+
+    /** @return array<string,mixed> */
+    private static function notFoundMeta(): array
+    {
+        return [
+            'status' => 404,
+            'title' => 'Halaman tidak ditemukan — ToonAmora',
+            'description' => 'Halaman yang kamu cari tidak tersedia di ToonAmora. Kembali ke beranda atau cari judul manga, manhwa, dan manhua lainnya.',
+            'canonical' => null,
+            'robots' => 'noindex, follow',
+            'type' => 'website',
+            'jsonld' => null,
+        ];
+    }
+
+    /** @return array<string,mixed> */
+    private static function pageGraph(
+        string $type,
+        string $name,
+        string $description,
+        string $url,
+        array $breadcrumbs = [],
+        array $extra = []
+    ): array {
+        $graph = [];
+        $page = [
+            '@type' => $type,
+            '@id' => $url . '#webpage',
+            'url' => $url,
+            'name' => $name,
+            'description' => $description,
+            'inLanguage' => 'id-ID',
+            'isPartOf' => ['@id' => Config::siteUrl() . '/#website'],
+        ];
+        if ($breadcrumbs !== []) {
+            $page['breadcrumb'] = ['@id' => $url . '#breadcrumb'];
+        }
+        $graph[] = $page;
+        if ($breadcrumbs !== []) {
+            $breadcrumb = self::breadcrumb($breadcrumbs);
+            $breadcrumb['@id'] = $url . '#breadcrumb';
+            $graph[] = $breadcrumb;
+        }
+        foreach ($extra as $item) {
+            if (is_array($item)) {
+                $graph[] = $item;
+            }
+        }
+        return [
+            '@context' => 'https://schema.org',
+            '@graph' => $graph,
+        ];
+    }
+
+    /** @param array<int,array{0:string,1:string}> $items */
+    private static function breadcrumb(array $items): array
+    {
+        $list = [];
+        foreach ($items as $index => [$name, $url]) {
+            $list[] = [
+                '@type' => 'ListItem',
+                'position' => $index + 1,
+                'name' => $name,
+                'item' => $url,
+            ];
+        }
+        return [
+            '@type' => 'BreadcrumbList',
+            'itemListElement' => $list,
+        ];
+    }
+
+    private static function absoluteUrl(string $base, string $url): ?string
+    {
+        $url = trim($url);
+        if ($url === '') {
+            return null;
+        }
+        if (str_starts_with($url, '//')) {
+            return 'https:' . $url;
+        }
+        if (str_starts_with($url, '/')) {
+            return $base . $url;
+        }
+        if (preg_match('~^https?://~i', $url)) {
+            return $url;
+        }
+        return null;
+    }
+
+    public static function excerpt(string $text, int $limit = 155): string
+    {
+        $clean = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $clean = trim(preg_replace('/\s+/u', ' ', $clean) ?? $clean);
+        if ($clean === '') {
+            return '';
+        }
+        if (mb_strlen($clean, 'UTF-8') <= $limit) {
+            return $clean;
+        }
+        $cut = mb_substr($clean, 0, $limit - 1, 'UTF-8');
+        $space = mb_strrpos($cut, ' ', 0, 'UTF-8');
+        if ($space !== false && $space > (int)($limit * 0.6)) {
+            $cut = mb_substr($cut, 0, $space, 'UTF-8');
+        }
+        return rtrim($cut, " \t\n\r\0\x0B.,;:—-") . '…';
+    }
+
+    public static function inject(string $html, array $meta): string
+    {
+        $title = trim((string)($meta['title'] ?? ''));
+        if ($title === '') {
+            $title = self::DEFAULT_TITLE;
+        }
+        $description = trim((string)($meta['description'] ?? ''));
+        if ($description === '') {
+            $description = self::DEFAULT_DESCRIPTION;
+        }
+        $robots = trim((string)($meta['robots'] ?? self::DEFAULT_ROBOTS));
+        if ($robots === '') {
+            $robots = self::DEFAULT_ROBOTS;
+        }
+        $type = trim((string)($meta['type'] ?? 'website'));
+        if ($type === '') {
+            $type = 'website';
+        }
+        $canonical = isset($meta['canonical']) && is_string($meta['canonical']) && $meta['canonical'] !== ''
+            ? $meta['canonical']
+            : null;
+        $esc = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        if (preg_match('~<title>.*?</title>~is', $html)) {
+            $html = preg_replace('~<title>.*?</title>~is', '<title>' . $esc($title) . '</title>', $html, 1) ?? $html;
+        } else {
+            $html = self::beforeHead($html, '<title>' . $esc($title) . '</title>');
+        }
+
+        $html = self::upsertMeta($html, 'name', 'description', $description);
+        $html = self::upsertMeta($html, 'name', 'robots', $robots);
+        $html = self::upsertMeta($html, 'property', 'og:title', $title);
+        $html = self::upsertMeta($html, 'property', 'og:description', $description);
+        $html = self::upsertMeta($html, 'property', 'og:type', $type);
+        if ($canonical !== null) {
+            $html = self::upsertMeta($html, 'property', 'og:url', $canonical);
+        } else {
+            $html = self::removeMeta($html, 'property', 'og:url');
+        }
+        $html = self::upsertMeta($html, 'name', 'twitter:title', $title);
+        $html = self::upsertMeta($html, 'name', 'twitter:description', $description);
+        $html = self::upsertCanonical($html, $canonical);
+
+        $jsonLd = $meta['jsonld'] ?? null;
+        $html = preg_replace('~<script\b[^>]*\bid=(["\'])route-jsonld\1[^>]*>.*?</script>\s*~is', '', $html) ?? $html;
+        if (is_array($jsonLd)) {
+            $encoded = json_encode(
+                $jsonLd,
+                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP
+            );
+            if (is_string($encoded)) {
+                $html = self::beforeHead($html, '<script type="application/ld+json" id="route-jsonld">' . $encoded . '</script>');
+            }
+        }
+        return $html;
+    }
+
+    private static function upsertMeta(string $html, string $attr, string $key, string $content): string
+    {
+        $escaped = htmlspecialchars($content, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $tag = '<meta ' . $attr . '="' . $key . '" content="' . $escaped . '" />';
+        $pattern = '~<meta\b[^>]*\b' . preg_quote($attr, '~') . '\s*=\s*(["\'])' . preg_quote($key, '~') . '\1[^>]*>\s*~i';
+        if (preg_match($pattern, $html)) {
+            return preg_replace_callback($pattern, static fn(): string => $tag, $html, 1) ?? $html;
+        }
+        return self::beforeHead($html, $tag);
+    }
+
+    private static function removeMeta(string $html, string $attr, string $key): string
+    {
+        $pattern = '~<meta\b[^>]*\b' . preg_quote($attr, '~') . '\s*=\s*(["\'])' . preg_quote($key, '~') . '\1[^>]*>\s*~i';
+        return preg_replace($pattern, '', $html) ?? $html;
+    }
+
+    private static function upsertCanonical(string $html, ?string $canonical): string
+    {
+        $pattern = '~<link\b[^>]*\brel\s*=\s*(["\'])canonical\1[^>]*>\s*~i';
+        if ($canonical === null) {
+            return preg_replace($pattern, '', $html) ?? $html;
+        }
+        $tag = '<link rel="canonical" href="' . htmlspecialchars($canonical, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" />';
+        if (preg_match($pattern, $html)) {
+            return preg_replace_callback($pattern, static fn(): string => $tag, $html, 1) ?? $html;
+        }
+        return self::beforeHead($html, $tag);
+    }
+
+    private static function beforeHead(string $html, string $tag): string
+    {
+        $pos = stripos($html, '</head>');
+        if ($pos === false) {
+            return $html . $tag;
+        }
+        return substr($html, 0, $pos) . '    ' . $tag . "\n  " . substr($html, $pos);
+    }
+}

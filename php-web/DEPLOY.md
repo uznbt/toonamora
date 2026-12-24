@@ -203,7 +203,10 @@ Langkah aktivasi (butuh akses akun Cloudflare + DNS registrar):
 1. Buka `/` → halaman SPA tampil dan aset termuat.
 2. `/api/catalog/status` → siap.
 3. `/api/home`, `/api/search?q=naruto`, `/api/manga?slug=...` berjalan.
-4. `/robots.txt` dan `/sitemap.xml` merespons dengan benar.
+4. `/robots.txt` merespons dengan benar; `/sitemap.xml` adalah sitemap index
+   yang menautkan `/sitemap-pages.xml` dan `/sitemap-manga-N.xml`. Rute SPA
+   seperti `/pustaka?tipe=manga`, `/download`, dan `/manga/<slug>` harus
+   mengembalikan `<title>`, canonical, dan metadata yang sesuai di HTML awal.
 5. `/storage/config.php`, `/tools/import_catalog.php`, `/cron/maintenance.php`
    harus **403/404** (tidak bisa diakses publik).
 6. `/tool.php` tanpa token → 404 bila token kosong, atau 401 JSON bila token

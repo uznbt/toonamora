@@ -18,6 +18,15 @@ import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { mangaShareUrl, shareLink } from '../lib/shareLink';
 import { coverUrl } from '../lib/covers';
 import { createGenreMatcher, normalizeGenreKey } from '../lib/genreFilters';
+import {
+  SITE_URL,
+  DEFAULT_ROBOTS,
+  applySeo,
+  excerpt,
+  encodePathSegment,
+  absoluteUrl,
+  pageGraph,
+} from '../lib/seo';
 import './MangaDetail.css';
 
 const chapterPath = (url) => {
@@ -805,6 +814,46 @@ export default function MangaDetail() {
     };
     fetchSimilar();
   }, [activeTab, isDesktop, manga, similarData, similarLoading, slug]);
+
+  useEffect(() => {
+    if (!manga || mangaLoadedSlug !== slug || error || blockedGenre) return;
+    const title = String(manga.title || slug).trim() || slug;
+    const rawType = String(manga.metadata?.['Tipe:'] || manga.type || 'manga').toLowerCase();
+    const typeLabel = rawType.includes('manhwa')
+      ? 'Manhwa'
+      : rawType.includes('manhua') ? 'Manhua' : 'Manga';
+    const canonicalPath = `/manga/${encodePathSegment(slug)}`;
+    const canonical = `${SITE_URL}${canonicalPath}`;
+    const description = excerpt(manga.desc || '')
+      || `Baca ${title} (${typeLabel}) bahasa Indonesia lengkap di ToonAmora. Sinopsis, daftar chapter, dan link baca cepat.`;
+    const pageTitle = `${title} — Baca ${typeLabel} di ToonAmora`;
+    const comic = {
+      '@type': 'ComicStory',
+      '@id': `${canonical}#comic`,
+      name: title,
+      url: canonical,
+      description,
+      inLanguage: 'id-ID',
+      isPartOf: { '@id': `${SITE_URL}/#website` },
+    };
+    if (Array.isArray(manga.genres) && manga.genres.length > 0) {
+      comic.genre = manga.genres.map(String);
+    }
+    const image = absoluteUrl(manga.cover);
+    if (image) comic.image = image;
+    applySeo({
+      title: pageTitle,
+      description,
+      canonicalPath,
+      robots: DEFAULT_ROBOTS,
+      type: 'article',
+      jsonLd: pageGraph('WebPage', pageTitle, description, canonical, [
+        ['Beranda', `${SITE_URL}/`],
+        ['Pustaka', `${SITE_URL}/pustaka`],
+        [title, canonical],
+      ], [comic]),
+    });
+  }, [manga, mangaLoadedSlug, slug, error, blockedGenre]);
 
   if (loading) {
     return (

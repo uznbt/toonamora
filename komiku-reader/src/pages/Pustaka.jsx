@@ -375,7 +375,7 @@ export default function Pustaka() {
 
   return (
     <main className="pustaka-main">
-      <h1 className="pustaka-sr-only">Pustaka</h1>
+      <h1 className="pustaka-sr-only">{tipe ? `Pustaka ${TYPE_LABEL[tipe]}` : 'Pustaka'}</h1>
 
       <div className="pustaka-toolbar">
         <div className="pustaka-types" role="group" aria-label="Jenis komik">

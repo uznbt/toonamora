@@ -21,5 +21,7 @@ require_once __DIR__ . '/Scrapers.php';
 require_once __DIR__ . '/Releases.php';
 require_once __DIR__ . '/Pdf.php';
 require_once __DIR__ . '/Api.php';
+require_once __DIR__ . '/Seo.php';
+require_once __DIR__ . '/Sitemap.php';
 
 date_default_timezone_set('UTC');

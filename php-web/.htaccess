@@ -9,7 +9,7 @@ AddDefaultCharset UTF-8
         Header set Pragma "no-cache"
         Header set Expires "0"
     </FilesMatch>
-    <FilesMatch "^index\.html$">
+    <FilesMatch "^(?:index\.html|index\.php)$">
         Header set Cache-Control "no-cache, no-store, must-revalidate"
         Header set Pragma "no-cache"
         Header set Expires "0"
@@ -30,8 +30,9 @@ AddDefaultCharset UTF-8
     # API PHP.
     RewriteRule ^api(?:/.*)?$ api.php [QSA,L]
 
-    # Sitemap dinamis.
-    RewriteRule ^sitemap\.xml$ sitemap.php [QSA,L]
+    # Sitemap dinamis: indeks dan sitemap anak.
+    RewriteRule ^sitemap\.xml$ sitemap.php?part=index [QSA,L]
+    RewriteRule ^sitemap-([a-z0-9-]+)\.xml$ sitemap.php?part=$1 [QSA,L]
 
     # App Links Android.
     RewriteRule ^\.well-known/assetlinks\.json$ frontend/.well-known/assetlinks.json [L]
@@ -53,6 +54,6 @@ AddDefaultCharset UTF-8
     RewriteCond %{REQUEST_URI} !^/(?:manga|read)/
     RewriteRule ^ - [R=404,L]
 
-    # Fallback SPA (React Router).
-    RewriteRule ^ frontend/index.html [QSA,L]
+    # Fallback SPA (React Router) dengan metadata per rute.
+    RewriteRule ^ index.php [QSA,L]
 </IfModule>
