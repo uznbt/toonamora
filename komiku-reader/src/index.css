@@ -78,6 +78,9 @@
   --ui-radius: 12px;
   --ui-radius-lg: 18px;
   --ui-radius-xl: 24px;
+  --rail-mark-line: color-mix(in srgb, var(--ui-text) 18%, transparent);
+  --rail-hover-face: var(--ui-surface-raised);
+  --rail-hover-wash: var(--ui-surface-raised);
 
   --t-slate-950: #09090b;
   --t-slate-900: #0d0d0f;
@@ -136,6 +139,10 @@ html.light {
   --ui-radius: 12px;
   --ui-radius-lg: 18px;
   --ui-radius-xl: 24px;
+  /* Paper needs stronger rail chrome: #f4f4f5 and 18% ink vanish on white. */
+  --rail-mark-line: color-mix(in srgb, var(--ui-text) 36%, transparent);
+  --rail-hover-face: color-mix(in srgb, var(--ui-text) 15%, var(--ui-surface));
+  --rail-hover-wash: color-mix(in srgb, var(--ui-text) 8%, var(--ui-surface));
 
   --t-slate-950: #e4e4e7;
   --t-slate-900: #f4f4f5;
@@ -3045,7 +3052,7 @@ html.native-shell .mobile-nav {
 
 .rail-icon > .rail-diamond path {
   fill: transparent;
-  stroke: color-mix(in srgb, var(--ui-text) 18%, transparent);
+  stroke: var(--rail-mark-line);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
   transition: fill 0.15s ease, stroke 0.15s ease;
@@ -3064,19 +3071,12 @@ html.native-shell .mobile-nav {
 }
 
 .rail-link:hover {
-  background: var(--ui-surface-raised);
   color: var(--ui-text);
 }
 
-/* Expanded-rail hover mirrors the active row's squared, fading shape. The
-   diamond becomes a solid mark and the highlight starts at its centre, notched
-   around its right half so it never spills past the diamond's left tip. */
-html:not(.rail-collapsed) .rail-link:hover:not(.is-active) {
-  border-radius: 0;
-  background: transparent;
-}
-
-html:not(.rail-collapsed) .rail-link:hover:not(.is-active) .rail-icon {
+/* The diamond is the state marker in both rail widths: no row background box
+   behind it, so the collapsed rail keeps the same shape language as expanded. */
+.rail-link:hover:not(.is-active) .rail-icon {
   --rail-mark-scale: 1.125;
 }
 
@@ -3097,7 +3097,7 @@ html:not(.rail-collapsed) .rail-link::after {
 }
 
 html:not(.rail-collapsed) .rail-link::before {
-  background: linear-gradient(90deg, var(--ui-surface-raised) 0%, transparent 100%);
+  background: linear-gradient(90deg, var(--rail-hover-wash) 0%, transparent 100%);
 }
 
 html:not(.rail-collapsed) .rail-link::after {
@@ -3110,7 +3110,7 @@ html:not(.rail-collapsed) .rail-link:hover:not(.is-active)::before {
 }
 
 .rail-link:hover .rail-icon > .rail-diamond path {
-  fill: var(--ui-surface-raised);
+  fill: var(--rail-hover-face);
   stroke: transparent;
 }
 
@@ -3119,7 +3119,6 @@ html:not(.rail-collapsed) .rail-link:hover:not(.is-active)::before {
 }
 
 .rail-link.is-active {
-  background: var(--ui-accent-soft);
   color: var(--ui-text);
 }
 
@@ -3128,10 +3127,8 @@ html:not(.rail-collapsed) .rail-link:hover:not(.is-active)::before {
   stroke: transparent;
 }
 
-/* The current row starts at the icon's centre: the full-height diamond face
-   covers that edge and becomes the notch on the left. */
-html:not(.rail-collapsed) .rail-link.is-active { background: transparent; }
-
+/* In the expanded rail the current row starts at the icon's centre: the
+   full-height diamond face covers that edge and becomes the notch on the left. */
 html:not(.rail-collapsed) .rail-link.is-active::after {
   opacity: 1;
   transition-delay: 0.1s;
@@ -3140,7 +3137,7 @@ html:not(.rail-collapsed) .rail-link.is-active::after {
 /* The face grows to the row's full height so its tips meet the row's edges
    instead of leaving a square shoulder above and below the notch. Scaling the
    SVG keeps the motion on the compositor instead of reflowing the page. */
-html:not(.rail-collapsed) .rail-link.is-active .rail-icon {
+.rail-link.is-active .rail-icon {
   --rail-mark-scale: 1.3125;
 }
 
@@ -3161,7 +3158,7 @@ html:not(.rail-collapsed) .rail-link.is-active .rail-icon {
 }
 
 .rail-icon > .rail-origin-flag .rail-origin-outline {
-  stroke: color-mix(in srgb, var(--ui-text) 18%, transparent);
+  stroke: var(--rail-mark-line);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
   transition: stroke 0.15s ease;

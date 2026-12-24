@@ -58,6 +58,9 @@ Token ada di `:root` dan `html.light` pada `index.css`.
 | Bahaya | `--ui-danger` | `#fda4af` | `#b91c1c` |
 | Skeleton | `--ui-skeleton` | `#222226` | `#e4e4e7` |
 | Skeleton terang | `--ui-skeleton-strong` | `#333339` | `#f4f4f5` |
+| Garis penanda rail | `--rail-mark-line` | `color-mix(text 18%)` | `color-mix(text 36%)` |
+| Wajah hover rail | `--rail-hover-face` | `--ui-surface-raised` | `color-mix(text 15%, surface)` |
+| Sorotan hover rail | `--rail-hover-wash` | `--ui-surface-raised` | `color-mix(text 8%, surface)` |
 
 Aturan pemakaian:
 
@@ -263,8 +266,8 @@ Root `.app` adalah kolom flex setinggi minimal viewport. Halaman non-bare memaka
 - Fixed mulai `top: 65px`, lebar 248 px (80 px ciut), latar solid `--ui-surface`, border kanan `--ui-line-soft`, padding 1.15rem 0.75rem 1.25rem (ciut 0.5rem). State disimpan di `toonamora_rail_collapsed_v2`; `.desktop-shell` mendapat padding kiri 248 px atau 80 px.
 - Grup "Menu": Beranda, Cari, Koleksi, Unduhan (bila didukung), Pengaturan. Grup "Jelajahi": Pustaka, Manga, Manhwa, Manhua dengan lambang asal.
 - Label grup uppercase 0.68rem 800 tracking 0.1em, margin kiri 0.55rem. Panah/tautan min-height 2.5rem, gap 0.9rem, teks 0.88rem 600, ikon 1rem stroke 1.8. Antar grup dipisah border `--ui-line-soft` dan jarak 1.1rem.
-- Penanda aktif adalah berlian SVG di belakang ikon: outline tipis `color-mix(text 18%)` saat diam, isi `--ui-accent-soft` saat hover, isi aksen penuh saat aktif. Di rail terbuka, berlian membesar menjadi 2.65rem setinggi baris dan latar `--ui-accent-soft` dimulai dari pusat ikon (`left: 1.5625rem`) sehingga membentuk takik di tepi kiri baris. Teks aktif memakai `--ui-text`, ikon aktif `#fff` (khusus rail terbuka; di Paper pun tetap putih di atas wajah aksen).
-- Saat ciut: label, foot, dan panah grup hilang; baris menjadi ikon terpusat; tooltip kustom `data-label` muncul saat hover/focus. Lebar rail tidak bertransisi; yang bertransisi hanya warna hover dan skala berlian 0.15s lewat `transform` (bukan lebar/tinggi) agar tetap halus di halaman berat. Baris muncul belakangan setelah berlian (fade 0.16s dengan jeda 0.1s), dan memudar lebih dulu saat state dilepas.
+- Penanda aktif adalah berlian SVG di belakang ikon: outline `--rail-mark-line` saat diam (Paper lebih pekat agar tidak hilang di putih), isi `--rail-hover-face` dengan sorotan `--rail-hover-wash` saat hover, isi aksen penuh saat aktif. Di rail terbuka, berlian membesar menjadi 2.625rem setinggi baris dan latar `--ui-accent-soft` dimulai dari pusat ikon (`left: 1.5625rem`) sehingga membentuk takik di tepi kiri baris. Teks aktif memakai `--ui-text`, ikon aktif `#fff` (khusus rail terbuka; di Paper pun tetap putih di atas wajah aksen).
+- Saat ciut: label, foot, dan panah grup hilang; baris menjadi ikon terpusat tanpa kotak latar di belakang berlian, sehingga skala berlian (1.125 hover, 1.3125 aktif) sama dengan rail terbuka. Tooltip kustom `data-label` muncul saat hover/focus. Lebar rail tidak bertransisi; yang bertransisi hanya warna hover dan skala berlian 0.15s lewat `transform` (bukan lebar/tinggi) agar tetap halus di halaman berat. Baris muncul belakangan setelah berlian (fade 0.16s dengan jeda 0.1s), dan memudar lebih dulu saat state dilepas.
 - Focus rail menyorot outline berlian dan tidak menampilkan kotak fokus.
 - Foot rail: label "Katalog", teks "Komiku, Wurmz, CGBUM".
 

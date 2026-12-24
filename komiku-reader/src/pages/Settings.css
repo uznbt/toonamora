@@ -162,7 +162,7 @@
 
 .settings-desktop-link-icon > .rail-diamond path {
   fill: transparent;
-  stroke: color-mix(in srgb, var(--ui-text) 18%, transparent);
+  stroke: var(--rail-mark-line);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
   transition: fill 0.15s ease, stroke 0.15s ease;
@@ -195,7 +195,7 @@
 }
 
 .settings-desktop-link::before {
-  background: linear-gradient(90deg, var(--ui-surface-raised) 0%, transparent 100%);
+  background: linear-gradient(90deg, var(--rail-hover-wash) 0%, transparent 100%);
 }
 
 .settings-desktop-link::after {
@@ -217,7 +217,7 @@
 }
 
 .settings-desktop-link:hover .settings-desktop-link-icon > .rail-diamond path {
-  fill: var(--ui-surface-raised);
+  fill: var(--rail-hover-face);
   stroke: transparent;
 }
 
