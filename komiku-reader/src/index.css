@@ -3047,10 +3047,20 @@ html.native-shell .mobile-nav {
 }
 
 /* Expanded-rail hover mirrors the active row's squared, fading shape without
-   growing the diamond; only the current row gets the full-height mark. */
+   growing the diamond. The highlight starts at the diamond's centre and is
+   notched around its right half so it never spills past the diamond's left tip. */
 html:not(.rail-collapsed) .rail-link:hover:not(.is-active) {
   border-radius: 0;
+  background: transparent;
+}
+
+html:not(.rail-collapsed) .rail-link:hover:not(.is-active)::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 1.5625rem;
+  z-index: -1;
   background: linear-gradient(90deg, var(--ui-surface-raised) 0%, transparent 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 1.1875rem 50%);
 }
 
 .rail-link:hover .rail-icon > .rail-diamond path {
