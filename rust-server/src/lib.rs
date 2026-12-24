@@ -18,6 +18,7 @@ pub mod state;
 pub mod ui_sync;
 pub mod update;
 pub mod util;
+pub mod web_push;
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
@@ -3157,6 +3158,97 @@ async fn api_ui_status() -> Response {
     ok(ui_sync::status_json())
 }
 
+/// Browser web push registration: stores the FID and desired topic list. An
+/// empty list removes the subscription so a device with every category off is
+/// not woken by pushes.
+async fn api_push_register(
+    payload: Result<Json<Value>, axum::extract::rejection::JsonRejection>,
+) -> Response {
+    let body = match payload {
+        Ok(Json(value)) => value,
+        Err(_) => return error(StatusCode::BAD_REQUEST, "JSON tidak valid"),
+    };
+    let Some(fid) = body
+        .get("fid")
+        .and_then(Value::as_str)
+        .and_then(web_push::normalize_fid)
+    else {
+        return error(StatusCode::BAD_REQUEST, "fid tidak valid");
+    };
+    let raw_topics: Vec<&str> = body
+        .get("topics")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let topics = web_push::normalize_topics(raw_topics);
+    if let Err(err) = web_push::store_subscription(&fid, &topics) {
+        return error(StatusCode::INTERNAL_SERVER_ERROR, err);
+    }
+    ok(json!({ "ok": true, "topics": topics }))
+}
+
+async fn api_push_unregister(
+    payload: Result<Json<Value>, axum::extract::rejection::JsonRejection>,
+) -> Response {
+    let body = match payload {
+        Ok(Json(value)) => value,
+        Err(_) => return error(StatusCode::BAD_REQUEST, "JSON tidak valid"),
+    };
+    let Some(fid) = body
+        .get("fid")
+        .and_then(Value::as_str)
+        .and_then(web_push::normalize_fid)
+    else {
+        return error(StatusCode::BAD_REQUEST, "fid tidak valid");
+    };
+    match web_push::remove_subscription(&fid) {
+        Ok(removed) => ok(json!({ "ok": true, "removed": removed > 0 })),
+        Err(err) => error(StatusCode::INTERNAL_SERVER_ERROR, err),
+    }
+}
+
+/// Workflow-only listing. Requests are signed with the service key that
+/// matches `web_push::ADMIN_PUBLIC_KEY_B64`.
+async fn api_push_subscriptions(headers: HeaderMap) -> Response {
+    if let Err(err) =
+        web_push::authorize_admin(&headers, "GET", "/api/push/subscriptions")
+    {
+        return error(StatusCode::UNAUTHORIZED, err);
+    }
+    match web_push::list_subscriptions() {
+        Ok(subscriptions) => ok(json!({ "subscriptions": subscriptions })),
+        Err(err) => error(StatusCode::INTERNAL_SERVER_ERROR, err),
+    }
+}
+
+async fn api_push_prune(
+    headers: HeaderMap,
+    payload: Result<Json<Value>, axum::extract::rejection::JsonRejection>,
+) -> Response {
+    if let Err(err) = web_push::authorize_admin(&headers, "POST", "/api/push/prune") {
+        return error(StatusCode::UNAUTHORIZED, err);
+    }
+    let body = match payload {
+        Ok(Json(value)) => value,
+        Err(_) => return error(StatusCode::BAD_REQUEST, "JSON tidak valid"),
+    };
+    let fids: Vec<String> = body
+        .get("fids")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .filter_map(web_push::normalize_fid)
+                .collect()
+        })
+        .unwrap_or_default();
+    match web_push::remove_subscriptions(&fids) {
+        Ok(removed) => ok(json!({ "ok": true, "removed": removed })),
+        Err(err) => error(StatusCode::INTERNAL_SERVER_ERROR, err),
+    }
+}
+
 async fn api_catalog_download() -> Response {
     if !catalog::is_ready() {
         catalog::ensure_download_started();
@@ -3170,7 +3262,8 @@ async fn catalog_gate(request: Request, next: Next) -> Response {
     let path = request.uri().path();
     let allowed = path == "/api/catalog/status"
         || path == "/api/catalog/download"
-        || path == "/api/ui/status";
+        || path == "/api/ui/status"
+        || path.starts_with("/api/push/");
     if !allowed
         && request.method() != Method::OPTIONS
         && path.starts_with("/api/")
@@ -3549,7 +3642,17 @@ fn static_asset_response(path: &str, bytes: Vec<u8>) -> Response {
         .and_then(|name| name.to_str())
         .map(|name| name.eq_ignore_ascii_case("index.html"))
         .unwrap_or(false);
-    let cache = if is_index {
+    // Service workers must be revalidated on every visit; a long-lived cached
+    // copy would keep an old Firebase SW after an update.
+    let is_service_worker = FsPath::new(path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(|name| {
+            name.eq_ignore_ascii_case("firebase-messaging-sw.js")
+                || name.eq_ignore_ascii_case("sw.js")
+        })
+        .unwrap_or(false);
+    let cache = if is_index || is_service_worker {
         "no-cache, no-store, must-revalidate"
     } else {
         "public, max-age=31536000, immutable"
@@ -3696,11 +3799,12 @@ async fn security_headers(request: Request, next: Next) -> Response {
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static(
             "default-src 'self'; \
-             script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; \
+             script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://www.gstatic.com; \
+             worker-src 'self'; \
              style-src 'self' 'unsafe-inline'; \
              img-src 'self' data: blob:; \
              font-src 'self' data:; \
-             connect-src 'self' https://cloudflareinsights.com https://*.supabase.co wss://*.supabase.co; \
+             connect-src 'self' https://cloudflareinsights.com https://*.supabase.co wss://*.supabase.co https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com https://fcm.googleapis.com https://www.googleapis.com; \
              frame-src 'self'; \
              frame-ancestors 'self'; \
              object-src 'none'; \
@@ -3976,6 +4080,10 @@ pub fn router() -> Router {
         .route("/api/catalog/status", get(api_catalog_status))
         .route("/api/catalog/download", post(api_catalog_download))
         .route("/api/ui/status", get(api_ui_status))
+        .route("/api/push/register", post(api_push_register))
+        .route("/api/push/unregister", post(api_push_unregister))
+        .route("/api/push/subscriptions", get(api_push_subscriptions))
+        .route("/api/push/prune", post(api_push_prune))
         .route("/api/update", get(api_update))
         .route("/api/update/apk", get(api_update_apk))
         .route("/api/update/prepare", post(api_update_prepare))

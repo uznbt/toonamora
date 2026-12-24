@@ -52,6 +52,7 @@ ab_glyph = "0.2"
 fs2 = "0.4"
 libc = "0.2"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+ring = "0.17"
 
 [profile.release]
 opt-level = 3

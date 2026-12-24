@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
-import { isLocalServer, isNativeShell } from '../lib/mobileApp';
+import { isDesktopShell, isLocalServer, isNativeShell } from '../lib/mobileApp';
 import { notifySystem, notifyUpdate } from '../lib/systemNotify';
 import { readNotifyPrefs, onNotifyPrefsChange } from '../lib/notifyPrefs';
 import { syncNotificationTopics } from '../lib/notificationTopics';
+import { syncWebPush } from '../lib/webPush';
 import { addNotification, addNotifications } from '../lib/notifications';
 import { fetchHome } from '../lib/catalogApi';
 
@@ -480,6 +481,37 @@ function useAndroidNotifications() {
 }
 
 /**
+ * Keep the public website's web push topics aligned with notification
+ * preferences and Pustaka bookmarks. Registration only runs after permission
+ * was granted, so this never opens a browser prompt by itself.
+ */
+function useWebPushSync() {
+  useEffect(() => {
+    if (isNativeShell() || isDesktopShell()) return undefined;
+    let timer = 0;
+    const run = () => {
+      syncWebPush().catch((error) => {
+        console.warn('Sinkronisasi web push gagal:', error);
+      });
+    };
+    timer = window.setTimeout(run, INITIAL_DELAY_MS);
+    const offPrefs = onNotifyPrefsChange(run);
+    const onBookmarks = () => run();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') run();
+    };
+    window.addEventListener('toonamora:bookmarks', onBookmarks);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearTimeout(timer);
+      offPrefs();
+      window.removeEventListener('toonamora:bookmarks', onBookmarks);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+}
+
+/**
  * Headless notification hub. It renders nothing: every alert is either an OS
  * notification or an FCM push. There is no in-app banner.
  */
@@ -488,5 +520,6 @@ export default function NotificationCenter() {
   useLibraryWatch();
   useNewSeriesWatch();
   useAndroidNotifications();
+  useWebPushSync();
   return null;
 }

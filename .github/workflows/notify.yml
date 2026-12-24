@@ -30,5 +30,7 @@ jobs:
       - name: Kirim notifikasi
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PUSH_API_PRIVATE_KEY: ${{ secrets.PUSH_API_PRIVATE_KEY }}
+          TOONAMORA_API_BASE: ${{ vars.TOONAMORA_API_BASE || 'https://toonamora.my.id' }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: node .github/scripts/send-fcm.mjs

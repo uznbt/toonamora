@@ -256,6 +256,7 @@ jobs:
           CI: "true"
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_FIREBASE_VAPID_KEY: ${{ vars.VITE_FIREBASE_VAPID_KEY }}
         run: |
           export NDK_HOME="$ANDROID_SDK_ROOT/ndk/$ANDROID_NDK"
           export ANDROID_NDK_HOME="$NDK_HOME"
@@ -394,6 +395,7 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_FIREBASE_VAPID_KEY: ${{ vars.VITE_FIREBASE_VAPID_KEY }}
         run: npm run tauri -- build --features custom-protocol --bundles deb,rpm,appimage
 
       - name: Uji semai katalog lokal
@@ -481,6 +483,7 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_FIREBASE_VAPID_KEY: ${{ vars.VITE_FIREBASE_VAPID_KEY }}
         run: npm run tauri -- build --features custom-protocol --bundles nsis,msi
 
       - name: Uji semai katalog lokal
@@ -543,6 +546,7 @@ jobs:
     env:
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      VITE_FIREBASE_VAPID_KEY: ${{ vars.VITE_FIREBASE_VAPID_KEY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -989,5 +993,7 @@ jobs:
       - name: Kirim notifikasi FCM
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PUSH_API_PRIVATE_KEY: ${{ secrets.PUSH_API_PRIVATE_KEY }}
+          TOONAMORA_API_BASE: ${{ vars.TOONAMORA_API_BASE || 'https://toonamora.my.id' }}
         run: node .github/scripts/send-fcm.mjs
 

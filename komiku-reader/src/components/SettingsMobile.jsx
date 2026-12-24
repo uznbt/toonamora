@@ -26,10 +26,19 @@ import { useAuth } from '../lib/authContext';
 import { useSync } from '../lib/syncContext';
 import DiamondAvatar from './DiamondAvatar';
 import BackIcon from './BackIcon';
-import { isNativeShell, isLocalServer, supportsOfflineDownloads } from '../lib/mobileApp';
+import { isDesktopShell, isNativeShell, isLocalServer, supportsOfflineDownloads } from '../lib/mobileApp';
 import { readNotifyPrefs, writeNotifyPrefs } from '../lib/notifyPrefs';
 import { isPromoFilterEnabled, setPromoFilterEnabled } from '../lib/promoFilter';
 import { notifyTest } from '../lib/systemNotify';
+import {
+  disableWebPush,
+  enableWebPush,
+  getWebPushStatus,
+  isWebPushConfigured,
+  isWebPushSupported,
+  showWebPushTest,
+  syncWebPush,
+} from '../lib/webPush';
 import { fetchGenres } from '../lib/catalogApi';
 import { DEFAULT_HIDDEN_GENRES, STRICT_HIDDEN_GENRES } from '../lib/genreFilters';
 import {
@@ -228,6 +237,9 @@ export default function SettingsMobile() {
   const [updateStatus, setUpdateStatus] = useState({ state: 'idle', progress: 0, message: '' });
   const [copiedCommand, setCopiedCommand] = useState('');
   const [notifyNote, setNotifyNote] = useState('');
+  const [webPushStatus, setWebPushStatus] = useState(() => getWebPushStatus());
+  const [webPushBusy, setWebPushBusy] = useState(false);
+  const [webPushNote, setWebPushNote] = useState('');
   const [notifyPrefs, setNotifyPrefs] = useState(() => readNotifyPrefs());
   const [initialNotifyPrefs] = useState(() => readNotifyPrefs());
   const prepareAbort = useRef(null);
@@ -444,6 +456,22 @@ export default function SettingsMobile() {
     return () => {
       cancelled = true;
       clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isNativeShell() || isDesktopShell()) return undefined;
+    const refresh = () => setWebPushStatus(getWebPushStatus());
+    refresh();
+    window.addEventListener('toonamora:webpush', refresh);
+    window.addEventListener('toonamora:notify-prefs', refresh);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('toonamora:webpush', refresh);
+      window.removeEventListener('toonamora:notify-prefs', refresh);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
     };
   }, []);
 
@@ -739,6 +767,34 @@ export default function SettingsMobile() {
     }
   };
 
+  const toggleWebPush = async () => {
+    if (webPushBusy) return;
+    setWebPushBusy(true);
+    setWebPushNote('');
+    try {
+      if (webPushStatus.active) {
+        await disableWebPush();
+        setWebPushNote('Notifikasi latar belakang dimatikan.');
+        return;
+      }
+      const result = await enableWebPush(notifyPrefs);
+      if (result.ok) {
+        setWebPushNote('Notifikasi latar belakang aktif.');
+      } else if (result.reason === 'denied') {
+        setWebPushNote('Izin notifikasi diblokir. Izinkan lewat pengaturan situs di browser.');
+      } else if (result.reason === 'unsupported') {
+        setWebPushNote('Browser ini belum mendukung notifikasi latar belakang.');
+      } else if (result.reason === 'unconfigured') {
+        setWebPushNote('Notifikasi latar belakang belum tersedia di build ini.');
+      } else {
+        setWebPushNote(result.message || 'Gagal mengaktifkan notifikasi latar belakang.');
+      }
+    } finally {
+      setWebPushBusy(false);
+      setWebPushStatus(getWebPushStatus());
+    }
+  };
+
   const testNotification = async () => {
     if (isNativeShell()) {
       const result = testNativeNotification();
@@ -749,8 +805,16 @@ export default function SettingsMobile() {
           : 'Gagal mengirim notifikasi uji.');
       return;
     }
+    if (webPushStatus.active) {
+      const shown = await showWebPushTest();
+      setNotifyNote(shown
+        ? 'Notifikasi uji dikirim lewat service worker.'
+        : 'Gagal mengirim notifikasi uji.');
+      return;
+    }
     const shown = await notifyTest();
     setNotifyNote(shown ? 'Notifikasi uji dikirim.' : 'Izin notifikasi belum diberikan.');
+    setWebPushStatus(getWebPushStatus());
   };
 
   // DownloadManager gives up after 20 seconds without a response. Let the
@@ -1214,6 +1278,56 @@ export default function SettingsMobile() {
                 />
               </div>
             </div>
+            {webPushStatus.supported && (
+              <div className="settings-webpush">
+                <div className="settings-webpush-head">
+                  <div>
+                    <p className="font-semibold">Notifikasi latar belakang browser</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      {webPushStatus.active
+                        ? 'Aktif. Kabar chapter dan rilis baru tetap masuk walau tab ditutup.'
+                        : webPushStatus.configured
+                          ? 'Aktifkan agar notifikasi tetap masuk walau tab ditutup.'
+                          : 'Belum tersedia di build ini.'}
+                    </p>
+                  </div>
+                  <span className={`settings-webpush-badge${webPushStatus.active ? ' is-active' : ''}`}>
+                    {webPushStatus.active
+                      ? 'Aktif'
+                      : webPushStatus.permission === 'denied'
+                        ? 'Diblokir'
+                        : webPushStatus.configured
+                          ? 'Nonaktif'
+                          : 'Belum siap'}
+                  </span>
+                </div>
+                {webPushStatus.configured && webPushStatus.permission !== 'denied' && (
+                  <div className="settings-webpush-actions">
+                    <button
+                      type="button"
+                      className="settings-update-check"
+                      onClick={toggleWebPush}
+                      disabled={webPushBusy}
+                    >
+                      {webPushBusy
+                        ? <Loader2 className="animate-spin" aria-hidden="true" />
+                        : <Bell aria-hidden="true" />}
+                      {webPushBusy
+                        ? 'Memproses…'
+                        : webPushStatus.active
+                          ? 'Nonaktifkan latar belakang'
+                          : 'Aktifkan latar belakang'}
+                    </button>
+                  </div>
+                )}
+                {webPushStatus.permission === 'denied' && (
+                  <p className="settings-links-hint">
+                    Izin notifikasi situs sedang diblokir. Izinkan lewat pengaturan situs di browser, lalu muat ulang halaman.
+                  </p>
+                )}
+                {webPushNote && <p className="settings-links-hint">{webPushNote}</p>}
+              </div>
+            )}
             <div className="settings-notify-test">
               <Link to="/notifikasi" className="settings-links-btn">
                 <Bell aria-hidden="true" />
@@ -1250,9 +1364,11 @@ export default function SettingsMobile() {
               </div>
             )}
             <p className="settings-links-hint">
-              Di PC notifikasi muncul selama aplikasi terbuka. Di Android chapter
-              dan judul baru juga diperiksa langsung di HP secara berkala, jadi
-              tetap masuk walau aplikasi ditutup atau di-swipe.
+              Di aplikasi desktop notifikasi muncul selama aplikasi terbuka. Di
+              browser, aktifkan notifikasi latar belakang agar tetap masuk walau
+              tab ditutup. Di Android chapter dan judul baru juga diperiksa
+              langsung di HP secara berkala, jadi tetap masuk walau aplikasi
+              ditutup atau di-swipe.
             </p>
           </section>
         )}

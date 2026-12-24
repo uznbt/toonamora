@@ -15,7 +15,7 @@ function readBookmarks() {
   }
 }
 
-function bookmarkSlugs() {
+export function bookmarkSlugs() {
   const list = readBookmarks();
   if (!Array.isArray(list)) return [];
   const slugs = [];
@@ -47,6 +47,11 @@ function desiredTopics(prefs, slugs) {
     }
   }
   return topics;
+}
+
+/** Topic list shared by Android topic sync and website web push. */
+export function desiredNotificationTopics(prefs = readNotifyPrefs(), slugs = bookmarkSlugs()) {
+  return [...desiredTopics(prefs, slugs)];
 }
 
 /**

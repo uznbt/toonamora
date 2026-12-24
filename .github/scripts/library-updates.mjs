@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { getAccessToken, loadServiceAccount, sendMessage } from './fcm.mjs';
+import { getAccessToken, loadServiceAccount, loadWebPushDispatcher, sendMessage } from './fcm.mjs';
 
 // Watches the public home feed and pushes one FCM message per series that got
 // a new chapter. One topic per bookmarked series keeps the reach narrow: a
@@ -120,6 +120,20 @@ async function main() {
     console.log('::warning::FIREBASE_SERVICE_ACCOUNT belum diisi; state tidak diubah.');
     return;
   }
+  const webPush = await loadWebPushDispatcher(account, accessToken);
+  const webSummary = { targets: 0, sent: 0, failed: 0, pruned: 0 };
+  const sendWeb = async (topics, message) => {
+    if (!webPush) return;
+    try {
+      const result = await webPush.send(topics, message);
+      webSummary.targets += result.targets;
+      webSummary.sent += result.sent;
+      webSummary.failed += result.failed;
+      webSummary.pruned += result.pruned;
+    } catch (error) {
+      console.log(`::warning::Gagal kirim web push: ${error.message}`);
+    }
+  };
 
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
@@ -164,21 +178,27 @@ async function main() {
   const chapterPushes = pending.slice(0, MAX_CHAPTER_PUSHES);
   let sent = 0;
   for (const change of chapterPushes) {
+    const topic = `m-${change.slug.toLowerCase()}`;
+    const data = {
+      kind: 'chapter',
+      title: truncate(change.title, 45),
+      body: `${change.label} sudah terbit.`,
+      url: change.url,
+      slug: change.slug,
+    };
     try {
       await sendMessage(account, accessToken, {
-        topic: `m-${change.slug.toLowerCase()}`,
-        data: {
-          kind: 'chapter',
-          title: truncate(change.title, 45),
-          body: `${change.label} sudah terbit.`,
-          url: change.url,
-          slug: change.slug,
-        },
+        topic,
+        data,
         android: { priority: 'high' },
       });
       state.chapters[change.slug] = { num: change.num, label: change.label, at: nowIso };
       state.lastSent[change.slug] = nowIso;
       sent += 1;
+      await sendWeb([topic], {
+        data: { ...data, tag: `chapter-${change.slug}` },
+        webpush: { headers: { Urgency: 'high', TTL: '86400' } },
+      });
     } catch (error) {
       console.log(`::warning::Gagal kirim ${change.slug}: ${error.message}`);
     }
@@ -211,23 +231,28 @@ async function main() {
     const body = recent.length === 1
       ? `${genreOf(recent[0])} · Chapter 1 · baru di ToonAmora.`
       : truncate(`${titles.join(', ')}${rest > 0 ? `, +${rest} lagi.` : '.'}`, 90);
+    const data = {
+      kind: 'new_series',
+      title: recent.length === 1 ? truncate(recent[0].title, 45) : `${recent.length} judul baru di ToonAmora`,
+      body,
+      url: recent.length === 1
+        ? `${API_BASE}/manga/${encodeURIComponent(recent[0].slug)}`
+        : `${API_BASE}/`,
+      slug: picks[0].slug,
+    };
     try {
       await sendMessage(account, accessToken, {
         topic: 'toonamora-new-series',
-        data: {
-          kind: 'new_series',
-          title: recent.length === 1 ? truncate(recent[0].title, 45) : `${recent.length} judul baru di ToonAmora`,
-          body,
-          url: recent.length === 1
-            ? `${API_BASE}/manga/${encodeURIComponent(recent[0].slug)}`
-            : `${API_BASE}/`,
-          slug: picks[0].slug,
-        },
+        data,
         android: { priority: 'high' },
       });
       state.lastNewSeriesPush = today;
       state.lastNewSeriesAt = nowIso;
       newSeriesSent = 1;
+      await sendWeb(['toonamora-new-series'], {
+        data: { ...data, tag: `new-series-${today}` },
+        webpush: { headers: { Urgency: 'high', TTL: '86400' } },
+      });
     } catch (error) {
       console.log(`::warning::Gagal kirim judul baru: ${error.message}`);
     }
@@ -246,7 +271,9 @@ async function main() {
 
   writeState(state);
   const summary = `Chapter: ${sent}/${chapterPushes.length} terkirim, judul baru: ${newSeriesSent}, ` +
-    `dipantau: ${Object.keys(state.chapters).length} judul.`;
+    `dipantau: ${Object.keys(state.chapters).length} judul. ` +
+    `Web push: ${webSummary.sent}/${webSummary.targets} terkirim` +
+    ` (gagal ${webSummary.failed}, dipangkas ${webSummary.pruned}).`;
   console.log(summary);
   if (process.env.GITHUB_STEP_SUMMARY) {
     const { appendFileSync } = await import('node:fs');
