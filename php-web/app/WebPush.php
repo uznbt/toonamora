@@ -153,6 +153,26 @@ final class WebPush
 
     private static function verifyEd25519(string $publicKey, string $message, string $signature): bool
     {
+        // ext-sodium sudah tersedia sejak PHP 7.2 dan bisa memverifikasi
+        // Ed25519 di semua versi yang didukung. openssl_verify() baru
+        // mendukung Ed25519 sejak PHP 8.4 dengan OpenSSL 3.0+, jadi jalur
+        // openssl hanya menjadi fallback untuk PHP 8.4+ tanpa sodium.
+        if (function_exists('sodium_crypto_sign_verify_detached')) {
+            try {
+                return sodium_crypto_sign_verify_detached($signature, $message, $publicKey);
+            } catch (Throwable) {
+                return false;
+            }
+        }
+        if (
+            PHP_VERSION_ID < 80400
+            || !defined('OPENSSL_VERSION_NUMBER')
+            || OPENSSL_VERSION_NUMBER < 0x30000000
+        ) {
+            throw new RuntimeException(
+                'verifikasi admin push membutuhkan ekstensi sodium atau PHP 8.4+ dengan OpenSSL 3.0+'
+            );
+        }
         $spki = hex2bin(self::ED25519_SPKI_PREFIX) . $publicKey;
         $pem = "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($spki), 64, "\n") . "-----END PUBLIC KEY-----\n";
         $key = @openssl_pkey_get_public($pem);

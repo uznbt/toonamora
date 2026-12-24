@@ -79,6 +79,7 @@ try {
             'gd' => function_exists('imagecreatefromstring'),
             'curl' => function_exists('curl_init'),
             'pdo_mysql' => in_array('mysql', PDO::getAvailableDrivers(), true),
+            'sodium' => function_exists('sodium_crypto_sign_verify_detached'),
         ]);
     }
 

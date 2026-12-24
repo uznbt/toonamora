@@ -7,9 +7,11 @@ hosting cPanel/LiteSpeed tanpa SSH/root. Frontend statis sudah ikut di folder
 ## 1. Prasyarat hosting
 
 - PHP **8.1+** (8.2/8.3/8.4 juga didukung).
-- Ekstensi PHP: `pdo_mysql`, `curl`, `gd`, `mbstring`, `openssl`, `zip`, `zlib`.
+- Ekstensi PHP: `pdo_mysql`, `curl`, `gd`, `mbstring`, `openssl`, `sodium`, `zip`, `zlib`.
+  Verifikasi tanda tangan admin web push memakai `sodium`; tanpa `sodium`, jalur
+  `openssl` hanya berfungsi di PHP 8.4+ dengan OpenSSL 3.0+.
   Cek lewat `tool.php` aksi `status` (bagian `php`, `zip`, `zlib`, `gd`, `curl`,
-  `pdo_mysql`).
+  `pdo_mysql`, `sodium`).
 - MySQL/MariaDB dengan database dan user yang punya hak akses penuh ke database
   tersebut (InnoDB).
 - `memory_limit` disarankan **minimal 256M** (512M lebih aman untuk unduh PDF
