@@ -1,8 +1,9 @@
 name: Build UI
 
-# Rilis UI ToonAmora terpisah dari APK/desktop. Workflow ini hanya membangun
-# frontend Vite lalu mempublikasikan ui.zip + ui-manifest.json ke rilis
-# `ui-data`. APK, Gradle, dan Rust native tidak dibangun ulang di sini.
+# Rilis UI ToonAmora terpisah dari APK/desktop. Workflow ini membangun
+# frontend Vite, mempublikasikan ui.zip + ui-manifest.json ke rilis `ui-data`,
+# lalu menyinkronkan hasil build ke cPanel dan purge cache Cloudflare.
+# APK, Gradle, dan Rust native tidak dibangun ulang di sini.
 on:
   workflow_dispatch:
     inputs:
@@ -90,6 +91,15 @@ jobs:
           cat ui-manifest.json
           ls -lh ui.zip ui-manifest.json
 
+      - name: Simpan hasil build
+        if: inputs.publish
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-dist
+          path: komiku-reader/dist
+          include-hidden-files: true
+          retention-days: 1
+
       - name: Unggah ke rilis ui-data
         if: inputs.publish
         env:
@@ -145,3 +155,39 @@ jobs:
             fi
           done
           gh release view "$TAG" --repo "$REPO" --json tagName,isDraft,isPrerelease,url --jq '.'
+
+  deploy-cpanel:
+    name: Deploy UI ke cPanel
+    needs: build
+    if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          lfs: false
+
+      - name: Siapkan Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Unduh hasil build
+        uses: actions/download-artifact@v4
+        with:
+          name: ui-dist
+          path: komiku-reader/dist
+
+      - name: Sinkronkan ke cPanel dan purge Cloudflare
+        env:
+          CPANEL_HOST: ${{ secrets.CPANEL_HOST }}
+          CPANEL_USER: ${{ secrets.CPANEL_USER }}
+          CPANEL_API_TOKEN: ${{ secrets.CPANEL_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          DIST_DIR: komiku-reader/dist
+          REMOTE_FRONTEND_DIR: /home/omnitoon/public_html/frontend
+          SITE_URL: https://toonamora.my.id
+        run: node .github/scripts/deploy-cpanel.mjs

@@ -345,9 +345,10 @@ container ke folder data atau biarkan aplikasi mengunduhnya dari rilis
 `catalog-data`.
 
 Perubahan tampilan setelah APK terpasang cukup dirilis lewat workflow manual
-`Build UI` (`.github/workflows/ui-release.yml`). Workflow itu hanya menjalankan
+`Build UI` (`.github/workflows/ui-release.yml`). Workflow itu menjalankan
 build Vite, mengemas `komiku-reader/dist` menjadi `ui.zip` + `ui-manifest.json`,
-lalu memperbarui rilis `ui-data`; APK dan binary desktop tidak ikut dibangun.
+memperbarui rilis `ui-data`, lalu menyinkronkan aset yang berubah ke cPanel dan
+melakukan purge cache Cloudflare. APK dan binary desktop tidak ikut dibangun.
 Aplikasi memeriksa manifest itu saat startup dan berkala, memverifikasi SHA-256,
 lalu mengaktifkan UI baru di `<folder data>/ui/` tanpa mengganti origin WebView.
 

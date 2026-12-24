@@ -239,6 +239,30 @@ python3 tools/export_catalog.py \
 Upload `catalog.zip` baru ke `storage/catalog.zip`, lalu jalankan impor ulang
 (CLI atau `tool.php`) seperti pada bagian 4.
 
+## 11. Deploy UI otomatis ke cPanel
+
+Workflow `.github/workflows/ui-release.yml` menjalankan job `Deploy UI ke cPanel`
+setelah build UI dan publikasi `ui-data` sukses di branch `main`. Job tersebut
+menjalankan `.github/scripts/deploy-cpanel.mjs` untuk:
+
+1. Mengunggah hanya file yang baru/berubah ke
+   `/home/omnitoon/public_html/frontend` lewat cPanel UAPI Fileman.
+2. Menulis ulang `index.html` paling akhir.
+3. Menghapus aset lama di `/frontend/assets` yang tidak ada di build baru.
+4. Mem-push purge URL yang berubah ke Cloudflare Cache API.
+
+Isi secrets repositori GitHub (jangan pernah menaruh nilainya di repo/log):
+
+- `CPANEL_HOST` — host cPanel, misalnya `domain:2083` atau URL lengkap.
+- `CPANEL_USER` — username cPanel.
+- `CPANEL_API_TOKEN` — token UAPI cPanel dengan akses Fileman.
+- `CLOUDFLARE_API_TOKEN` — token API Cloudflare berizin **Zone → Cache Purge**.
+- `CLOUDFLARE_ZONE_ID` — Zone ID domain di Cloudflare.
+
+Bila secret Cloudflare belum lengkap, upload ke cPanel tetap berjalan dan
+langkah purge dilewati dengan peringatan. Kredensial hanya dibaca dari env
+GitHub Actions; skrip tidak mencetak token ke log.
+
 ## Catatan batasan
 
 Endpoint khusus aplikasi native/desktop (`/api/update*`, `/api/apk`,
