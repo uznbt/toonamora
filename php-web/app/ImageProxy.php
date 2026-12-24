@@ -51,7 +51,6 @@ final class ImageProxy
             $effectiveUrl = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
             $errno = curl_errno($ch);
             $error = curl_error($ch);
-            curl_close($ch);
 
             if ($errno !== 0 || !is_string($body)) {
                 $lastError = $error !== '' ? $error : 'Upstream tidak merespons';
@@ -197,7 +196,6 @@ final class ImageProxy
         $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         $effectiveUrl = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
         $errno = curl_errno($ch);
-        curl_close($ch);
         if ($errno !== 0 || !is_string($body) || $status < 200 || $status >= 300) {
             return ['status' => 'failed'];
         }
@@ -309,14 +307,13 @@ final class ImageProxy
                     }
                 }
                 curl_multi_remove_handle($multi, $ch);
-                curl_close($ch);
+                unset($ch);
                 $addNext();
             }
             if ($running > 0) {
                 curl_multi_select($multi, 0.2);
             }
         } while ($running > 0 || $active > 0);
-        curl_multi_close($multi);
         ksort($results, SORT_NUMERIC);
         return array_values($results);
     }

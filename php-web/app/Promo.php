@@ -90,12 +90,10 @@ final class Promo
         $width = imagesx($source);
         $height = imagesy($source);
         if ($width <= 0 || $height <= 0) {
-            imagedestroy($source);
             return null;
         }
         $canvas = imagecreatetruecolor(self::CANVAS_WIDTH, self::CANVAS_HEIGHT);
         if ($canvas === false) {
-            imagedestroy($source);
             return null;
         }
         imagealphablending($canvas, false);
@@ -113,7 +111,7 @@ final class Promo
             $width,
             $height
         );
-        imagedestroy($source);
+        unset($source);
 
         $signature = str_repeat("\0", self::SIGNATURE_LENGTH);
         $offset = 0;
@@ -137,7 +135,6 @@ final class Promo
                 $signature[$offset++] = chr(($sumB + 128) >> 8);
             }
         }
-        imagedestroy($canvas);
         return $signature;
     }
 

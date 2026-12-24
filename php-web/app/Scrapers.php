@@ -76,7 +76,6 @@ final class Scrapers
         $effective = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
         $errno = curl_errno($ch);
         $error = curl_error($ch);
-        curl_close($ch);
         return [
             'status' => $status,
             'body' => is_string($body) ? $body : '',

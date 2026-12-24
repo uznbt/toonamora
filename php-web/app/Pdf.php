@@ -42,7 +42,6 @@ final class Pdf
                         return null;
                     }
                     imagecopyresampled($canvas, $image, 0, 0, 0, 0, $newWidth, $newHeight, $width, $height);
-                    imagedestroy($image);
                     $image = $canvas;
                     $width = $newWidth;
                     $height = $newHeight;
@@ -52,13 +51,13 @@ final class Pdf
                 ob_start();
                 $ok = imagejpeg($image, null, 82);
                 $jpeg = ob_get_clean();
-                imagedestroy($image);
+                unset($image);
                 if (!$ok || !is_string($jpeg) || $jpeg === '') {
                     return null;
                 }
                 return ['jpeg' => $jpeg, 'width' => $width, 'height' => $height];
             } catch (Throwable) {
-                @imagedestroy($image);
+                unset($image);
                 if (ob_get_level() > 0) {
                     @ob_end_clean();
                 }
