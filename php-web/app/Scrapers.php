@@ -437,6 +437,14 @@ final class Scrapers
             throw new RuntimeException($res['error'] !== '' ? $res['error'] : 'Gagal mengambil halaman chapter');
         }
         if ($res['status'] < 200 || $res['status'] >= 300) {
+            $fallback = self::komikuChapterPagesFallback($url);
+            if ($fallback !== null) {
+                try {
+                    Catalog::writeChapterPages($url, $fallback[0], $fallback[1]);
+                } catch (Throwable) {
+                }
+                return $fallback;
+            }
             throw new RuntimeException('Upstream returned HTTP ' . $res['status']);
         }
         $html = $res['body'];
@@ -468,6 +476,13 @@ final class Scrapers
             }
         }
         $pages = array_slice($pages, 0, 300);
+        if ($pages === []) {
+            $fallback = self::komikuChapterPagesFallback($url);
+            if ($fallback !== null) {
+                [$title, $pages] = $fallback;
+                $pages = array_slice($pages, 0, 300);
+            }
+        }
         if ($pages !== []) {
             try {
                 Catalog::writeChapterPages($url, $title, $pages);
@@ -475,6 +490,316 @@ final class Scrapers
             }
         }
         return [$title, $pages];
+    }
+
+    private static function isKomikuChapterHost(string $host): bool
+    {
+        $host = strtolower($host);
+        return in_array($host, [
+            'komiku.org', 'www.komiku.org',
+            'komiku.co.id', 'www.komiku.co.id',
+            'komiku.id', 'www.komiku.id',
+        ], true);
+    }
+
+    private static function headHandle(string $url, int $timeout)
+    {
+        $ch = curl_init($url);
+        if ($ch === false) {
+            return null;
+        }
+        curl_setopt_array($ch, [
+            CURLOPT_NOBODY => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS => 3,
+            CURLOPT_TIMEOUT => $timeout,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_USERAGENT => self::KOMIKU_UA,
+            CURLOPT_REFERER => 'https://komiku.org/',
+            CURLOPT_HTTPHEADER => ['Accept: image/avif,image/webp,image/apng,image/*,*/*;q=0.8'],
+            CURLOPT_ENCODING => '',
+        ]);
+        return $ch;
+    }
+
+    /** @param array<int,string> $urls @return array<string,bool> */
+    private static function headOkMap(array $urls, int $concurrency = 16, int $timeout = 8): array
+    {
+        $batch = array_values(array_unique(array_filter($urls, static function ($url): bool {
+            return is_string($url) && $url !== '';
+        })));
+        $results = [];
+        if ($batch === []) {
+            return $results;
+        }
+        if (!function_exists('curl_multi_init')) {
+            foreach ($batch as $url) {
+                $ch = self::headHandle($url, $timeout);
+                if ($ch === null) {
+                    $results[$url] = false;
+                    continue;
+                }
+                curl_exec($ch);
+                $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+                $results[$url] = curl_errno($ch) === 0 && $status >= 200 && $status < 300;
+            }
+            return $results;
+        }
+
+        $retry = [];
+        for ($pass = 0; $pass < 2; $pass++) {
+            $current = $pass === 0 ? $batch : $retry;
+            $retry = [];
+            if ($current === []) {
+                break;
+            }
+            $mh = curl_multi_init();
+            $active = [];
+            $next = 0;
+            $total = count($current);
+            $addMore = static function () use (
+                &$next,
+                &$active,
+                &$retry,
+                &$results,
+                $current,
+                $total,
+                $mh,
+                $concurrency,
+                $timeout,
+                $pass
+            ): void {
+                while ($next < $total && count($active) < $concurrency) {
+                    $url = $current[$next++];
+                    $ch = self::headHandle($url, $timeout);
+                    if ($ch === null) {
+                        $results[$url] = false;
+                        continue;
+                    }
+                    curl_multi_add_handle($mh, $ch);
+                    $active[spl_object_id($ch)] = ['handle' => $ch, 'url' => $url];
+                }
+            };
+            $addMore();
+            do {
+                do {
+                    $mrc = curl_multi_exec($mh, $running);
+                } while ($mrc === CURLM_CALL_MULTI_PERFORM);
+                if ($running > 0) {
+                    $selected = curl_multi_select($mh, 0.5);
+                    if ($selected === -1) {
+                        usleep(2000);
+                    }
+                }
+                while (($info = curl_multi_info_read($mh)) !== false) {
+                    $ch = $info['handle'];
+                    $id = spl_object_id($ch);
+                    $url = $active[$id]['url'] ?? '';
+                    $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+                    $errno = curl_errno($ch);
+                    if ($url !== '') {
+                        $ok = $errno === 0 && $status >= 200 && $status < 300;
+                        $retryable = $errno !== 0 || $status === 429 || $status >= 500;
+                        if (!$ok && $retryable && $pass === 0) {
+                            unset($results[$url]);
+                            $retry[] = $url;
+                        } else {
+                            $results[$url] = $ok;
+                        }
+                    }
+                    curl_multi_remove_handle($mh, $ch);
+                    unset($active[$id]);
+                }
+                $addMore();
+            } while ($running > 0 || $active !== []);
+            curl_multi_close($mh);
+        }
+        foreach ($batch as $url) {
+            if (!isset($results[$url])) {
+                $results[$url] = false;
+            }
+        }
+        return $results;
+    }
+
+    /**
+     * Halaman chapter yang sudah dialihkan/dihapus dari situs tetap bisa
+     * dibaca dari berkas gambar CDN-nya dengan metadata tanggal dari WP API.
+     *
+     * @return array{0:string,1:array<int,string>}|null
+     */
+    private static function komikuChapterPagesFallback(string $url): ?array
+    {
+        $parts = @parse_url($url);
+        if (!is_array($parts)) {
+            return null;
+        }
+        $host = strtolower((string)($parts['host'] ?? ''));
+        if (!self::isKomikuChapterHost($host)) {
+            return null;
+        }
+        $path = trim((string)($parts['path'] ?? ''), '/');
+        if ($path === '') {
+            return null;
+        }
+        $segments = explode('/', $path);
+        $chapterSlug = rawurldecode((string)end($segments));
+        if (!preg_match('/^(.+)-chapter-([0-9]+(?:[.-][0-9]+)*)$/', $chapterSlug, $matches)) {
+            return null;
+        }
+        $mangaFolder = rtrim(substr($matches[1], 0, 35), '-');
+        $chapterFolder = str_replace('-', '.', $matches[2]);
+        if ($mangaFolder === '' || $chapterFolder === '') {
+            return null;
+        }
+
+        $apiUrl = 'https://komiku.org/wp-json/wp/v2/posts?slug=' . rawurlencode($chapterSlug)
+            . '&_fields=id,slug,date,date_gmt,title';
+        $res = self::httpRequest('GET', $apiUrl, [
+            'user_agent' => self::KOMIKU_UA,
+            'timeout' => 15,
+            'accept' => 'application/json,text/plain,*/*',
+            'referer' => 'https://komiku.org/',
+        ]);
+        if ($res['errno'] !== 0 || $res['status'] !== 200 || $res['body'] === '') {
+            return null;
+        }
+        $posts = json_decode($res['body'], true);
+        if (!is_array($posts) || $posts === []) {
+            return null;
+        }
+        $post = null;
+        foreach ($posts as $candidate) {
+            if (is_array($candidate) && (string)($candidate['slug'] ?? '') === $chapterSlug) {
+                $post = $candidate;
+                break;
+            }
+        }
+        if ($post === null && is_array($posts[0] ?? null)) {
+            $post = $posts[0];
+        }
+        if ($post === null) {
+            return null;
+        }
+
+        $title = 'Chapter';
+        $renderedTitle = $post['title']['rendered'] ?? '';
+        if (is_string($renderedTitle) && $renderedTitle !== '') {
+            $decoded = html_entity_decode(strip_tags($renderedTitle), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $decoded = trim(preg_replace('/\s+/u', ' ', $decoded) ?? $decoded);
+            if ($decoded !== '') {
+                $title = $decoded;
+            }
+        }
+
+        $dates = [];
+        foreach (['date_gmt', 'date'] as $key) {
+            $date = substr((string)($post[$key] ?? ''), 0, 10);
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) && !in_array($date, $dates, true)) {
+                $dates[] = $date;
+            }
+        }
+        if ($dates === []) {
+            return null;
+        }
+
+        $pathPrefix = 'https://img.mangaku.top/upload5/' . rawurlencode($mangaFolder) . '/' . rawurlencode($chapterFolder) . '/';
+        $probe = [];
+        foreach ($dates as $date) {
+            $base = $pathPrefix . $date . '/';
+            foreach (['webp', 'jpg'] as $ext) {
+                $probe[] = $base . '1.' . $ext;
+                $probe[] = $base . '1_part1.' . $ext;
+            }
+        }
+        $probeHits = self::headOkMap($probe, 16, 10);
+        $base = null;
+        $ext = null;
+        foreach ($dates as $date) {
+            $candidateBase = $pathPrefix . $date . '/';
+            foreach (['webp', 'jpg'] as $candidateExt) {
+                if (($probeHits[$candidateBase . '1.' . $candidateExt] ?? false)
+                    || ($probeHits[$candidateBase . '1_part1.' . $candidateExt] ?? false)) {
+                    $base = $candidateBase;
+                    $ext = $candidateExt;
+                    break 2;
+                }
+            }
+        }
+        if ($base === null || $ext === null) {
+            return null;
+        }
+
+        $low = 1;
+        $high = 300;
+        while ($low < $high) {
+            $mid = intdiv($low + $high + 1, 2);
+            $single = $base . $mid . '.' . $ext;
+            $part1 = $base . $mid . '_part1.' . $ext;
+            $check = self::headOkMap([$single, $part1], 16, 8);
+            if (($check[$single] ?? false) || ($check[$part1] ?? false)) {
+                $low = $mid;
+            } else {
+                $high = $mid - 1;
+            }
+        }
+        $lastPage = $low;
+
+        $fileUrls = [];
+        for ($page = 1; $page <= $lastPage; $page++) {
+            $fileUrls[] = $base . $page . '.' . $ext;
+            $fileUrls[] = $base . $page . '_part1.' . $ext;
+        }
+        $fileHits = self::headOkMap($fileUrls, 16, 8);
+        $pageFiles = [];
+        $pendingParts = [];
+        for ($page = 1; $page <= $lastPage; $page++) {
+            $single = $base . $page . '.' . $ext;
+            $part1 = $base . $page . '_part1.' . $ext;
+            if ($fileHits[$single] ?? false) {
+                $pageFiles[$page] = [$single];
+            } elseif ($fileHits[$part1] ?? false) {
+                $pageFiles[$page] = [$part1];
+                $pendingParts[$page] = 2;
+            } else {
+                break;
+            }
+        }
+        if ($pageFiles === []) {
+            return null;
+        }
+
+        $round = 0;
+        while ($pendingParts !== [] && $round < 20) {
+            $round++;
+            $roundUrls = [];
+            foreach ($pendingParts as $page => $partNumber) {
+                $roundUrls[] = $base . $page . '_part' . $partNumber . '.' . $ext;
+            }
+            $roundHits = self::headOkMap($roundUrls, 16, 8);
+            $nextParts = [];
+            foreach ($pendingParts as $page => $partNumber) {
+                $partUrl = $base . $page . '_part' . $partNumber . '.' . $ext;
+                if ($roundHits[$partUrl] ?? false) {
+                    $pageFiles[$page][] = $partUrl;
+                    $nextParts[$page] = $partNumber + 1;
+                }
+            }
+            $pendingParts = $nextParts;
+        }
+
+        ksort($pageFiles);
+        $pages = [];
+        foreach ($pageFiles as $files) {
+            foreach ($files as $file) {
+                $pages[] = $file;
+            }
+            if (count($pages) >= 300) {
+                break;
+            }
+        }
+        return [$title, array_slice($pages, 0, 300)];
     }
 
     public static function extractKomikuMangaSlug(string $chapterUrl): string
