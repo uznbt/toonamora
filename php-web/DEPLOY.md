@@ -1,0 +1,194 @@
+# Panduan Deploy PHP Web Reader (cPanel / LiteSpeed)
+
+Panduan ini untuk memasang web reader ToonAmora versi PHP + MySQL di shared
+hosting cPanel/LiteSpeed tanpa SSH/root. Frontend statis sudah ikut di folder
+`frontend/`.
+
+## 1. Prasyarat hosting
+
+- PHP **8.1+** (8.2/8.3/8.4 juga didukung).
+- Ekstensi PHP: `pdo_mysql`, `curl`, `gd`, `mbstring`, `openssl`, `zip`, `zlib`.
+  Cek lewat `tool.php` aksi `status` (bagian `php`, `zip`, `zlib`, `gd`, `curl`,
+  `pdo_mysql`).
+- MySQL/MariaDB dengan database dan user yang punya hak akses penuh ke database
+  tersebut (InnoDB).
+- `memory_limit` disarankan **minimal 256M** (512M lebih aman untuk unduh PDF
+  chapter panjang) dan `max_execution_time` tidak terlalu kecil. Proses PDF
+  sudah memanggil `set_time_limit(0)`, tetapi bila hosting membatasi waktu
+  eksekusi secara keras, gunakan batas yang memadai di MultiPHP INI Editor.
+
+## 2. Upload berkas
+
+Upload **isi** folder `php-web/` ke document root situs (misalnya
+`public_html/`), bukan foldernya. Pastikan file tersembunyi ikut ter-upload:
+
+- `.htaccess`
+- `app/.htaccess`, `cron/.htaccess`, `storage/.htaccess`, `tools/.htaccess`
+- `frontend/.well-known/assetlinks.json`
+
+Jangan hapus `.htaccess` karena mengatur rewrite API, SPA, service worker, dan
+memblokir akses langsung ke `storage/`, `app/`, `tools/`, `cron/`.
+
+Folder `storage/` harus dapat ditulis proses PHP (umumnya `755` atau `775`,
+jangan `777`). Subfolder `storage/cache`, `storage/tmp`, `storage/logs`, dan
+`storage/catalog` dibuat otomatis oleh aplikasi/importer bila belum ada.
+
+## 3. Konfigurasi
+
+Salin `config.example.php` menjadi `storage/config.php`, lalu sesuaikan:
+
+- `db`: `host`, `port`, `name`, `user`, `pass`, `charset`, dan opsional `socket`
+  (kredensial dari cPanel MySQL Databases).
+- `site_url`: URL publik tanpa slash akhir, misalnya
+  `https://toonamora.my.id`.
+- `storage_dir`: biarkan kosong agar memakai `./storage`.
+- `image_cache_mb` dan `image_cache_days`: batas cache gambar.
+- `push_public_key`: public key admin push (32 byte base64). Default sudah
+  berisi key produksi ToonAmora; samakan dengan key di GitHub Actions pengirim
+  notifikasi.
+- `tool_token`: isi dengan rahasia acak panjang **hanya saat ingin memakai
+  `tool.php`**. Bila kosong, `tool.php` mengembalikan 404.
+
+Jangan pernah commit `storage/config.php` atau membagikan token/password.
+
+## 4. Impor katalog
+
+Katalog yang siap diimpor berbentuk `catalog.zip` (berisi `catalog/manifest.json`
+dan file `*.jsonl.gz`). Importer otomatis membuat/menyelaraskan tabel dari
+`schema.sql`; jadi tidak wajib impor SQL manual lewat phpMyAdmin.
+
+### Opsi A — CLI / cPanel Terminal (jika tersedia)
+
+Dari document root situs:
+
+```bash
+php tools/import_catalog.php --zip=storage/catalog.zip --fresh
+```
+
+Atau letakkan `catalog.zip` di `storage/catalog.zip` lalu:
+
+```bash
+php tools/import_catalog.php --fresh
+```
+
+Opsi tambahan:
+
+- `--max-seconds=20`: berhenti sementara setelah 20 detik; jalankan perintah
+  yang sama lagi untuk melanjutkan (resume otomatis).
+- `--quiet`: keluaran JSON.
+- `--dir=storage/catalog`: folder hasil ekstrak katalog.
+
+### Opsi B — Tanpa SSH lewat `tool.php`
+
+1. Isi `tool_token` di `storage/config.php`.
+2. Upload `catalog.zip` ke `storage/catalog.zip` melalui File Manager.
+3. Buka atau panggil:
+
+   ```text
+   https://domain-anda/tool.php?action=status&token=TOKEN
+   https://domain-anda/tool.php?action=import&token=TOKEN
+   ```
+
+   Panggil `action=import` berulang sampai respons berisi `"done":true`.
+   Default satu panggilan bekerja maksimal 20 detik (bisa `&max_seconds=90`).
+   Jika waktu habis, panggilan berikutnya melanjutkan otomatis dari posisi
+   terakhir.
+
+Untuk memperbarui katalog: ganti `storage/catalog.zip` dengan ZIP baru lalu
+panggil `action=import` lagi. Importer mendeteksi manifest/ZIP yang lebih baru,
+mengosongkan tabel katalog, dan mengimpor ulang. Bila sebelumnya Anda mengekstrak
+manual folder `storage/catalog`, pastikan file di folder itu tidak lebih baru
+dari ZIP; atau panggil CLI dengan `--zip=storage/catalog.zip`.
+
+Setelah selesai, Anda bisa mengosongkan lagi `tool_token` agar `tool.php`
+nonaktif (404).
+
+### Verifikasi impor
+
+- `GET /api/catalog/status` → `ready: true`, `phase: "ready"`, `percent: 100`.
+- `GET /api/home`, `/api/genres`, `/api/search?q=naruto`,
+  `/api/pustaka?tipe=manhwa` mengembalikan data.
+- Bila katalog belum siap, endpoint publik selain `/api/catalog/*`,
+  `/api/ui/status`, `/api/push/*` akan mengembalikan HTTP 503
+  `{"error":"Katalog belum siap diunduh.","code":"catalog_required"}`.
+
+## 5. Cron perawatan
+
+Tambahkan di cPanel → Cron Jobs (sesuaikan path absolut dan binary PHP sesuai
+akun, misalnya `/usr/local/bin/ea-php82`):
+
+```cron
+0 */6 * * * /usr/local/bin/php /home/USER/public_html/cron/maintenance.php >/dev/null 2>&1
+30 */6 * * * /usr/local/bin/php /home/USER/public_html/cron/refresh_home.php >/dev/null 2>&1
+```
+
+- `maintenance.php`: membersihkan nonce push kedaluwarsa, cache gambar
+  kedaluwarsa, dan file sementara lama di `storage/tmp`.
+- `refresh_home.php`: memperbarui cache beranda dari database.
+
+Bisa juga dijalankan manual via `tool.php`:
+
+```text
+https://domain-anda/tool.php?action=maintenance&token=TOKEN
+https://domain-anda/tool.php?action=refresh_home&token=TOKEN
+```
+
+## 6. Web push (FCM)
+
+- Frontend sudah memuat VAPID public key Firebase project `toonamora`.
+- Service worker tersedia di `/firebase-messaging-sw.js` (diarahkan oleh
+  `.htaccess` ke `frontend/firebase-messaging-sw.js` dengan header `no-cache`).
+- Endpoint pendaftaran: `POST /api/push/register` dan
+  `POST /api/push/unregister`.
+- Pengiriman notifikasi tetap dilakukan oleh GitHub Actions (v1.0.97+) yang
+  membaca `GET /api/push/subscriptions` dan memanggil `POST /api/push/prune`
+  dengan tanda tangan admin Ed25519. Pastikan `push_public_key` di
+  `storage/config.php` sama dengan public key yang dipakai Actions.
+- Bila memakai domain selain `toonamora.my.id`, sesuaikan `site_url` dan
+  tambahkan domain tersebut ke Authorized Domains di Firebase Console.
+
+## 7. Proxy gambar dan unduh PDF
+
+- `GET /api/proxy_image?url=...`: mengambil gambar dari host yang diizinkan,
+  memblokir promo/SSRF, dan mencache di `storage/cache/images`.
+- `GET /api/download_chapter?url=...`:
+  - Chapter Komiku diambil dari cache `web_chapter_pages` (buka chapter di
+    reader terlebih dahulu agar tersimpan di cache).
+  - Chapter Wurmz/CGBUM diambil langsung dari sumbernya.
+  - Maksimal 300 halaman, gambar dikecilkan maksimal lebar 1600 px, output PDF
+    1.4. Hanya satu proses PDF dalam satu waktu (proses lain mendapat HTTP 429).
+  - Memerlukan ekstensi `gd` dan `curl`; `storage/tmp` harus writable.
+
+## 8. Cek pasca-deploy
+
+1. Buka `/` → halaman SPA tampil dan aset termuat.
+2. `/api/catalog/status` → siap.
+3. `/api/home`, `/api/search?q=naruto`, `/api/manga?slug=...` berjalan.
+4. `/robots.txt` dan `/sitemap.xml` merespons dengan benar.
+5. `/storage/config.php`, `/tools/import_catalog.php`, `/cron/maintenance.php`
+   harus **403/404** (tidak bisa diakses publik).
+6. `/tool.php` tanpa token → 404 bila token kosong, atau 401 JSON bila token
+   diisi tetapi salah.
+7. Coba daftar web push di browser dan cek `POST /api/push/register`
+   berhasil, lalu buka chapter dan uji unduh PDF.
+
+## 9. Update katalog (developer)
+
+Ekspor ulang dari database SQLite katalog:
+
+```bash
+python3 tools/export_catalog.py \
+  --db /path/ke/catalog.sqlite \
+  --out /tmp/catalog-export \
+  --zip storage/catalog.zip
+```
+
+Upload `catalog.zip` baru ke `storage/catalog.zip`, lalu jalankan impor ulang
+(CLI atau `tool.php`) seperti pada bagian 4.
+
+## Catatan batasan
+
+Endpoint khusus aplikasi native/desktop (`/api/update*`, `/api/apk`,
+`/api/storage`, `/api/image_cache`, `/api/downloads*`, `/api/offline_image`)
+hanya berupa stub 403/404; web reader online tetap berjalan penuh. Cache gambar
+dibersihkan oleh cron `maintenance.php`.

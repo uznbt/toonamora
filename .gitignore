@@ -76,3 +76,13 @@ komiku-reader/src-tauri/gen/android/app/google-services.json
 
 # Snapshot bot notifikasi pustaka (disimpan di Actions cache)
 .state/
+
+# ============================================
+# Deploy PHP web reader: konfigurasi & data runtime
+# ============================================
+php-web/storage/config.php
+php-web/storage/catalog/
+php-web/storage/catalog.zip
+php-web/storage/cache/
+php-web/storage/tmp/
+php-web/storage/logs/

@@ -1,0 +1,982 @@
+<?php
+declare(strict_types=1);
+
+final class Api
+{
+    private const CATALOG_PENDING = [
+        'ready' => false,
+        'phase' => 'pending',
+        'downloaded' => 0,
+        'total' => 0,
+        'percent' => 0,
+        'error' => null,
+    ];
+
+    private const CATALOG_READY = [
+        'ready' => true,
+        'phase' => 'ready',
+        'downloaded' => 0,
+        'total' => 0,
+        'percent' => 100,
+        'error' => null,
+    ];
+
+    /** @var resource|null */
+    private static $pdfLock = null;
+
+    public static function dispatch(): void
+    {
+        $path = Http::rawPath();
+        $method = Http::method();
+
+        if (!str_starts_with($path, '/api/')) {
+            Http::json(404, [
+                'error' => 'Not Found',
+                'message' => 'API endpoint does not exist.',
+            ]);
+        }
+
+        $gateAllowed = in_array($path, [
+            '/api/catalog/status',
+            '/api/catalog/download',
+            '/api/ui/status',
+        ], true) || str_starts_with($path, '/api/push/');
+
+        if (!$gateAllowed && $method !== 'OPTIONS' && !self::catalogReady()) {
+            Http::json(503, [
+                'error' => 'Katalog belum siap diunduh.',
+                'code' => 'catalog_required',
+            ]);
+        }
+
+        switch ($path) {
+            case '/api/home':
+                self::requireGet($method);
+                self::apiHome();
+                return;
+            case '/api/genres':
+                self::requireGet($method);
+                self::apiGenres();
+                return;
+            case '/api/pustaka':
+                self::requireGet($method);
+                self::apiPustaka();
+                return;
+            case '/api/search':
+                self::requireGet($method);
+                self::apiSearch();
+                return;
+            case '/api/manga':
+                self::requireGet($method);
+                self::apiManga();
+                return;
+            case '/api/chapter':
+                self::requireGet($method);
+                self::apiChapter();
+                return;
+            case '/api/download_chapter':
+                self::requireGet($method);
+                self::apiDownloadChapter();
+                return;
+            case '/api/proxy_image':
+                self::requireGet($method);
+                ImageProxy::serve();
+                return;
+            case '/api/share_image':
+                self::requireGet($method);
+                self::apiShareImage();
+                return;
+            case '/api/catalog/status':
+                self::requireGet($method);
+                self::apiCatalogStatus();
+                return;
+            case '/api/catalog/download':
+                self::requireMethod($method, 'POST');
+                self::apiCatalogStatus();
+                return;
+            case '/api/ui/status':
+                self::requireGet($method);
+                Http::ok([
+                    'active' => false,
+                    'version' => 0,
+                    'phase' => 'idle',
+                    'downloaded' => 0,
+                    'total' => 0,
+                    'percent' => 0,
+                    'error' => null,
+                ]);
+                return;
+            case '/api/push/register':
+                self::requireMethod($method, 'POST');
+                self::apiPushRegister();
+                return;
+            case '/api/push/unregister':
+                self::requireMethod($method, 'POST');
+                self::apiPushUnregister();
+                return;
+            case '/api/push/subscriptions':
+                self::requireGet($method);
+                self::apiPushSubscriptions();
+                return;
+            case '/api/push/prune':
+                self::requireMethod($method, 'POST');
+                self::apiPushPrune();
+                return;
+            case '/api/storage':
+            case '/api/image_cache':
+            case '/api/downloads':
+            case '/api/downloads/progress':
+            case '/api/offline_image':
+                Http::error(403, 'Hanya tersedia di perangkat ini.');
+                return;
+            case '/api/update':
+            case '/api/update/apk':
+            case '/api/update/status':
+                self::requireGet($method);
+                Http::error(404, 'pembaruan hanya tersedia dari perangkat ini');
+                return;
+            case '/api/update/prepare':
+                self::requireMethod($method, 'POST');
+                Http::error(404, 'pembaruan hanya tersedia dari perangkat ini');
+                return;
+            case '/api/apk':
+                self::requireGet($method);
+                Http::error(404, 'APK hanya tersedia dari perangkat ini');
+                return;
+        }
+
+        Http::json(404, [
+            'error' => 'Not Found',
+            'message' => 'API endpoint does not exist.',
+        ]);
+    }
+
+    private static function catalogReady(): bool
+    {
+        return Db::catalogReady();
+    }
+
+    private static function isGet(string $method): bool
+    {
+        return $method === 'GET' || $method === 'HEAD';
+    }
+
+    private static function requireGet(string $method): void
+    {
+        if (!self::isGet($method)) {
+            Http::json(405, ['error' => 'Method Not Allowed']);
+        }
+    }
+
+    private static function requireMethod(string $method, string $expected): void
+    {
+        if ($method !== $expected) {
+            Http::json(405, ['error' => 'Method Not Allowed']);
+        }
+    }
+
+    /** @return array<string,string> */
+    private static function queryMap(): array
+    {
+        return Http::queryMap();
+    }
+
+    /** @return array{age:int,blocked:array<int,string>} */
+    private static function filters(): array
+    {
+        return Util::userFilters(self::queryMap(), $_SERVER);
+    }
+
+    /** @return array{counts:array<string,int>,db_genres:array<int,string>} */
+    private static function genreSources(): array
+    {
+        $counts = Catalog::catalogGenreCounts();
+        if ($counts === []) {
+            $saved = Catalog::readGenreCounts();
+            if ($saved !== []) {
+                $counts = $saved;
+            }
+        }
+        return [
+            'counts' => $counts,
+            'db_genres' => Catalog::allDbGenres(),
+        ];
+    }
+
+    private static function apiCatalogStatus(): void
+    {
+        Http::ok(self::catalogReady() ? self::CATALOG_READY : self::CATALOG_PENDING);
+    }
+
+    // ---------------------------------------------------------------- home
+
+    private static function apiHome(): void
+    {
+        $filters = self::filters();
+        $sources = self::genreSources();
+
+        $cached = Catalog::readHome();
+        if ($cached !== null) {
+            $sections = is_array($cached[0] ?? null) ? $cached[0] : [];
+            $filtered = Filters::filterHomeSections($sections, $filters, $sources, false);
+            Util::translateCovers($filtered);
+            Http::ok(['sections' => $filtered]);
+            return;
+        }
+
+        $genreItems = Filters::genreIndexItems([], $sources, false);
+        $fallback = Catalog::fallbackHome($genreItems);
+        $filtered = Filters::filterHomeSections($fallback, $filters, $sources, true);
+        Util::translateCovers($filtered);
+        Http::ok([
+            'sections' => $filtered,
+            'is_fallback' => true,
+        ]);
+    }
+
+    // ---------------------------------------------------------------- genres
+
+    private static function apiGenres(): void
+    {
+        $sources = self::genreSources();
+        $items = Filters::genreIndexItems([], $sources, false);
+
+        $genreSlugs = [];
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $slug = Util::normalizeGenreKey((string)($item['slug'] ?? ''));
+            if ($slug !== '') {
+                $genreSlugs[] = $slug;
+            }
+        }
+        $covers = Catalog::genreCovers($genreSlugs);
+
+        $genres = [];
+        $seen = [];
+        $seenNames = [];
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $slug = Util::normalizeGenreKey((string)($item['slug'] ?? ''));
+            $itemName = trim((string)($item['name'] ?? ''));
+            $name = $slug === 'end' ? $itemName : Filters::displayName($slug);
+            if ($slug === '' || $name === '') {
+                continue;
+            }
+            if (in_array($slug, Util::IGNORED_GENRE_SLUGS, true)) {
+                continue;
+            }
+            if (isset($seen[$slug])) {
+                continue;
+            }
+            $nameKey = strtolower($name);
+            if (isset($seenNames[$nameKey])) {
+                continue;
+            }
+            $seen[$slug] = true;
+            $seenNames[$nameKey] = true;
+
+            $cover = $covers[$slug] ?? null;
+            if ($cover === null) {
+                $cover = (string)($item['cover'] ?? '');
+            }
+            $cover = trim((string)$cover);
+            $cover = $cover !== '' ? Util::toProxyImageUrl($cover) : '';
+
+            $genres[] = [
+                'name' => $name,
+                'slug' => $slug,
+                'sensitive' => Util::isSensitiveGenre($slug),
+                'cover' => $cover,
+            ];
+        }
+
+        foreach (Util::SENSITIVE_GENRE_SLUGS as $sensitive) {
+            if (!isset($seen[$sensitive])) {
+                $seen[$sensitive] = true;
+                $genres[] = [
+                    'name' => Filters::displayName($sensitive),
+                    'slug' => $sensitive,
+                    'sensitive' => true,
+                    'cover' => '',
+                ];
+            }
+        }
+
+        usort($genres, static fn(array $a, array $b): int => strcmp(
+            (string)($a['name'] ?? ''),
+            (string)($b['name'] ?? '')
+        ));
+
+        Http::ok(['genres' => $genres]);
+    }
+
+    // ---------------------------------------------------------------- catalog lists
+
+    /**
+     * @param array<string,mixed> $row
+     * @return array<string,mixed>
+     */
+    private static function pustakaValue(array $row, string $tipe): array
+    {
+        $metadata = is_array($row['metadata'] ?? null) ? $row['metadata'] : [];
+        $genres = is_array($row['genres'] ?? null) ? $row['genres'] : [];
+        $chapters = is_array($row['chapters'] ?? null) ? $row['chapters'] : [];
+
+        $type = strtolower((string)($metadata['Tipe:'] ?? $metadata['Tipe'] ?? ''));
+        if ($type === '') {
+            $type = $tipe === '' ? 'manga' : strtolower($tipe);
+        }
+
+        $desc = (string)($metadata['Pembaca:'] ?? $metadata['Pembaca'] ?? '');
+        if ($desc === '') {
+            $desc = (string)($row['desc'] ?? '');
+        }
+
+        $chapter = (string)($metadata['_latest_chapter'] ?? '');
+        if ($chapter === '' && isset($chapters[0]) && is_array($chapters[0])) {
+            $chapter = (string)($chapters[0]['label'] ?? '');
+        }
+
+        $slug = (string)($row['slug'] ?? '');
+        return [
+            'url' => 'https://komiku.org/manga/' . $slug . '/',
+            'title' => trim(str_replace('Baca Komik ', '', (string)($row['title'] ?? ''))),
+            'cover' => (string)($row['cover'] ?? ''),
+            'slug' => $slug,
+            'type' => $type,
+            'desc' => $desc,
+            'chapter' => $chapter,
+            'db_genres' => array_values(array_map('strval', $genres)),
+            'rating' => (string)($metadata['Rating:'] ?? ''),
+        ];
+    }
+
+    /**
+     * @param array{age:int,blocked:array<int,string>} $filters
+     * @param callable(int,int):array<int,array<string,mixed>> $fetch
+     * @return array{0:array<int,array<string,mixed>>,1:bool}
+     */
+    private static function collectAllowed(
+        string $tipe,
+        array $filters,
+        int $limit,
+        int $offset,
+        callable $fetch
+    ): array {
+        $chunk = 200;
+        $collected = [];
+        $skipped = 0;
+        $dbOffset = 0;
+        while (true) {
+            $batch = $fetch($chunk, $dbOffset);
+            if (!is_array($batch) || $batch === []) {
+                break;
+            }
+            $batchLen = count($batch);
+            foreach ($batch as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                $value = self::pustakaValue($row, $tipe);
+                if (!Filters::mangaAllowed($value, $filters)) {
+                    continue;
+                }
+                if ($skipped < $offset) {
+                    $skipped++;
+                    continue;
+                }
+                $collected[] = $value;
+                if (count($collected) > $limit) {
+                    array_pop($collected);
+                    return [$collected, true];
+                }
+            }
+            $dbOffset += $batchLen;
+            if ($batchLen < $chunk) {
+                break;
+            }
+        }
+        return [$collected, false];
+    }
+
+    private static function apiPustaka(): void
+    {
+        $tipe = Http::query('tipe');
+        $genre = Http::query('genre');
+        $hasGenre = false;
+        foreach (explode(',', $genre) as $part) {
+            if (trim(trim($part), '/') !== '') {
+                $hasGenre = true;
+                break;
+            }
+        }
+        if ($tipe === '' && !$hasGenre) {
+            Http::error(400, 'Missing query param: tipe or genre');
+        }
+
+        $filters = self::filters();
+        $limit = 24;
+        $page = Http::page();
+        $offset = ($page - 1) * $limit;
+        try {
+            [$results, $hasMore] = self::collectAllowed(
+                $tipe,
+                $filters,
+                $limit,
+                $offset,
+                static fn(int $l, int $o): array => Catalog::queryPustaka($tipe, $genre, $l, $o)
+            );
+        } catch (Throwable $e) {
+            Http::error(500, $e->getMessage());
+            return;
+        }
+        Util::translateCovers($results);
+        Http::ok([
+            'results' => $results,
+            'has_more' => $hasMore,
+        ]);
+    }
+
+    private static function apiSearch(): void
+    {
+        $query = Http::query('q');
+        if ($query === '') {
+            Http::error(400, 'Missing query param: q');
+        }
+        $filters = self::filters();
+        $limit = 30;
+        $page = Http::page();
+        $offset = ($page - 1) * $limit;
+        try {
+            [$results, $hasMore] = self::collectAllowed(
+                '',
+                $filters,
+                $limit,
+                $offset,
+                static fn(int $l, int $o): array => Catalog::search($query, $l, $o)
+            );
+        } catch (Throwable $e) {
+            Http::error(500, $e->getMessage());
+            return;
+        }
+        Util::translateCovers($results);
+        Http::ok([
+            'results' => $results,
+            'has_more' => $hasMore,
+        ]);
+    }
+
+    // ---------------------------------------------------------------- manga detail
+
+    /**
+     * Sends the cached detail response when available and allowed.
+     *
+     * @param array{age:int,blocked:array<int,string>} $filters
+     */
+    private static function sendCachedDetail(string $slug, array $filters, bool $requireChapters): bool
+    {
+        $detail = Catalog::readDetail($slug);
+        if ($detail === null) {
+            return false;
+        }
+        $chapters = is_array($detail['chapters'] ?? null) ? $detail['chapters'] : [];
+        if ($requireChapters && $chapters === []) {
+            return false;
+        }
+        $genres = is_array($detail['genres'] ?? null) ? $detail['genres'] : [];
+        $metadata = is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [];
+        $reason = Util::isMangaBlocked($genres, $metadata, $filters);
+        if ($reason !== null) {
+            Http::error(403, 'Content blocked: ' . $reason);
+        }
+        $value = Models::detailToValue($detail);
+        Util::translateCovers($value);
+        Http::ok($value);
+        return true;
+    }
+
+    private static function apiManga(): void
+    {
+        $slug = Http::query('slug');
+        if ($slug === '') {
+            Http::error(400, 'Missing query param: slug');
+        }
+        $filters = self::filters();
+        $hasDbRow = Catalog::readDetail($slug) !== null;
+
+        if (str_starts_with($slug, 'wurmz~')) {
+            self::apiExternalManga($slug, 'wurmz', $filters, $hasDbRow);
+            return;
+        }
+        if (str_starts_with($slug, 'cgbum~')) {
+            self::apiExternalManga($slug, 'cgbum', $filters, $hasDbRow);
+            return;
+        }
+
+        try {
+            $detail = Scrapers::komikuDetail($slug, $filters, $hasDbRow ? 5 : 20);
+        } catch (ScraperException $e) {
+            self::sendScraperError($e);
+            return;
+        } catch (Throwable $e) {
+            $message = $e->getMessage();
+            Http::error(500, $message !== '' ? $message : 'Gagal mengambil detail dari Komiku');
+            return;
+        }
+        $value = Models::detailToValue($detail);
+        Util::translateCovers($value);
+        Http::ok($value);
+    }
+
+    /**
+     * @param array{age:int,blocked:array<int,string>} $filters
+     */
+    private static function apiExternalManga(
+        string $slug,
+        string $source,
+        array $filters,
+        bool $hasDbRow
+    ): void {
+        $label = $source === 'wurmz' ? 'Wurmz' : 'CGBUM';
+        $timeout = $hasDbRow ? 5 : 15;
+
+        try {
+            $detail = $source === 'wurmz'
+                ? Scrapers::wurmzDetail($slug, $timeout)
+                : Scrapers::cgbumDetail($slug, $timeout);
+        } catch (ScraperException $e) {
+            if ($hasDbRow && $e->status === 504) {
+                if (self::sendCachedDetail($slug, $filters, false)) {
+                    return;
+                }
+                Http::error(504, 'Waktu habis mengambil detail dari ' . $label);
+                return;
+            }
+            if (self::sendCachedDetail($slug, $filters, false)) {
+                return;
+            }
+            Http::error(502, 'Gagal mengambil detail dari ' . $label);
+            return;
+        } catch (Throwable $e) {
+            if (self::sendCachedDetail($slug, $filters, false)) {
+                return;
+            }
+            Http::error(502, 'Gagal mengambil detail dari ' . $label);
+            return;
+        }
+
+        self::persistExternalDetail($slug, $detail, $source);
+
+        $chapters = is_array($detail['chapters'] ?? null) ? $detail['chapters'] : [];
+        if ($chapters === []) {
+            if (self::sendCachedDetail($slug, $filters, true)) {
+                return;
+            }
+        }
+
+        if ($source === 'cgbum') {
+            $genres = is_array($detail['genres'] ?? null)
+                ? array_values(array_map('strval', $detail['genres']))
+                : [];
+            $metadata = is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [];
+            $adult = (bool)($detail['is_adult'] ?? false);
+            $adultBlocked = $adult
+                && ($filters['age'] < 18 || in_array('adult', $filters['blocked'], true));
+            if ($adultBlocked) {
+                Http::error(403, 'Content blocked: Konten 18+ diblokir');
+                return;
+            }
+            $blocked = Util::isMangaBlocked($genres, $metadata, $filters);
+            if ($blocked !== null) {
+                Http::error(403, 'Content blocked: ' . $blocked);
+                return;
+            }
+        }
+
+        $value = Models::detailToValue($detail);
+        Util::translateCovers($value);
+        Http::ok($value);
+    }
+
+    /** @param array<string,mixed> $detail */
+    private static function persistExternalDetail(string $slug, array $detail, string $source): void
+    {
+        $chapters = is_array($detail['chapters'] ?? null) ? $detail['chapters'] : [];
+        $metadata = is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [];
+        if ($chapters === [] || !array_key_exists('_chapter_count', $metadata)) {
+            return;
+        }
+        if (trim((string)($detail['source'] ?? '')) === '') {
+            $detail['source'] = $source;
+        }
+        if (trim((string)($detail['source_label'] ?? '')) === '') {
+            $detail['source_label'] = $source === 'wurmz' ? 'Wurmz' : 'CGBUM';
+        }
+        Freshness::stampFetched($detail, Freshness::now());
+        try {
+            Catalog::writeExternalDetail($slug, $detail);
+        } catch (Throwable) {
+        }
+    }
+
+    /** @param array<int,string> $pages @return array<int,string> */
+    private static function proxifyPages(array $pages): array
+    {
+        $out = [];
+        foreach ($pages as $page) {
+            if (!is_string($page) || Promo::isPromoUrl($page)) {
+                continue;
+            }
+            $proxied = Util::toProxyImageUrl($page);
+            if ($proxied !== '') {
+                $out[] = $proxied;
+            }
+        }
+        return $out;
+    }
+
+    private static function decodeChapterUrl(string $url): string
+    {
+        if (stripos($url, '%3A%2F%2F') !== false) {
+            $decoded = rawurldecode($url);
+            if ($decoded !== '') {
+                return $decoded;
+            }
+        }
+        return $url;
+    }
+
+    private static function sendScraperError(ScraperException $e): void
+    {
+        $payload = $e->payload;
+        if (is_array($payload)) {
+            Http::json($e->status, $payload);
+            return;
+        }
+        if (is_string($payload) && $payload !== '') {
+            Http::error($e->status, $payload);
+            return;
+        }
+        Http::json($e->status, ['error' => $e->getMessage()]);
+    }
+
+    // ---------------------------------------------------------------- chapter
+
+    private static function apiChapter(): void
+    {
+        $url = Http::query('url');
+        if ($url === '') {
+            Http::error(400, 'Missing query param: url');
+        }
+        $url = self::decodeChapterUrl($url);
+        if (!Util::isAllowedChapterUrl($url)) {
+            Http::error(403, 'URL chapter tidak diizinkan');
+        }
+        $parsed = @parse_url($url);
+        if (!is_array($parsed) || empty($parsed['host'])) {
+            Http::error(400, 'Invalid URL');
+        }
+        $host = strtolower((string)($parsed['host'] ?? ''));
+
+        if (in_array($host, ['wurmz.net', 'www.wurmz.net'], true)) {
+            try {
+                $data = Scrapers::wurmzChapter($url);
+            } catch (Throwable) {
+                Http::error(502, 'Gagal mengambil chapter dari Wurmz');
+                return;
+            }
+            $pages = self::proxifyPages(is_array($data['pages'] ?? null) ? $data['pages'] : []);
+            if ($pages === []) {
+                Http::error(502, 'Chapter Wurmz tidak punya halaman yang bisa ditampilkan');
+                return;
+            }
+            Http::ok([
+                'title' => (string)($data['title'] ?? 'Chapter'),
+                'pages' => $pages,
+            ], true);
+            return;
+        }
+
+        if (in_array($host, ['cgbum.com', 'www.cgbum.com'], true)) {
+            try {
+                $data = Scrapers::cgbumChapter($url);
+            } catch (Throwable) {
+                Http::json(502, [
+                    'error' => 'Gagal mengambil chapter dari CGBUM',
+                    'readerExternal' => true,
+                    'externalUrl' => $url,
+                ]);
+                return;
+            }
+            $rawPages = is_array($data['pages'] ?? null) ? $data['pages'] : [];
+            Http::ok([
+                'title' => (string)($data['title'] ?? 'Chapter'),
+                'pages' => self::proxifyPages($rawPages),
+            ], true);
+            return;
+        }
+
+        $filters = self::filters();
+        $mangaSlug = Scrapers::extractKomikuMangaSlug($url);
+        if ($mangaSlug !== '') {
+            $detail = Catalog::readDetail($mangaSlug);
+            if ($detail !== null) {
+                $reason = Util::isMangaBlocked(
+                    is_array($detail['genres'] ?? null) ? $detail['genres'] : [],
+                    is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [],
+                    $filters
+                );
+                if ($reason !== null) {
+                    Http::error(403, 'Content blocked: ' . $reason);
+                    return;
+                }
+            }
+        }
+
+        try {
+            [$title, $pages] = Scrapers::komikuChapterPages($url);
+        } catch (Throwable $e) {
+            $message = $e->getMessage();
+            Http::error(500, $message !== '' ? $message : 'Gagal mengambil chapter dari Komiku');
+            return;
+        }
+        Http::ok([
+            'title' => (string)$title,
+            'pages' => self::proxifyPages(is_array($pages) ? $pages : []),
+        ], true);
+    }
+
+    // ---------------------------------------------------------------- chapter PDF
+
+    private static function acquirePdfSlot(): void
+    {
+        $dir = Config::storageDir('tmp');
+        Config::ensureDir($dir);
+        $path = $dir . '/pdf.lock';
+        $handle = @fopen($path, 'c');
+        if ($handle === false) {
+            Http::error(429, 'Server sedang membuat PDF lain. Coba lagi sebentar.');
+        }
+        if (!@flock($handle, LOCK_EX | LOCK_NB)) {
+            @fclose($handle);
+            Http::error(429, 'Server sedang membuat PDF lain. Coba lagi sebentar.');
+        }
+        self::$pdfLock = $handle;
+        register_shutdown_function(static function () use ($handle): void {
+            @flock($handle, LOCK_UN);
+            @fclose($handle);
+        });
+    }
+
+    private static function apiDownloadChapter(): void
+    {
+        @set_time_limit(0);
+        ignore_user_abort(true);
+        self::acquirePdfSlot();
+
+        $url = Http::query('url');
+        if ($url === '') {
+            Http::error(400, 'Missing query param: url');
+        }
+        $url = self::decodeChapterUrl($url);
+        if (!Util::isAllowedChapterUrl($url)) {
+            Http::error(403, 'URL chapter tidak diizinkan');
+        }
+        $parsed = @parse_url($url);
+        if (!is_array($parsed) || empty($parsed['host'])) {
+            Http::error(400, 'Invalid URL');
+        }
+        $host = strtolower((string)($parsed['host'] ?? ''));
+
+        $isWurmz = in_array($host, ['wurmz.net', 'www.wurmz.net'], true);
+        $isCgbum = in_array($host, ['cgbum.com', 'www.cgbum.com'], true);
+
+        if ($isWurmz) {
+            try {
+                $chapter = Scrapers::wurmzChapter($url);
+            } catch (Throwable) {
+                Http::error(502, 'Gagal mengambil chapter dari Wurmz');
+                return;
+            }
+        } elseif ($isCgbum) {
+            try {
+                $chapter = Scrapers::cgbumChapter($url);
+            } catch (Throwable) {
+                Http::error(502, 'Gagal mengambil chapter dari CGBUM');
+                return;
+            }
+        } else {
+            $cached = Catalog::readChapterPages($url);
+            if ($cached === null) {
+                Http::error(404, 'Chapter not found in cache. Please open it in the reader first.');
+                return;
+            }
+            $chapter = ['title' => $cached[0], 'pages' => $cached[1]];
+        }
+
+        $title = (string)($chapter['title'] ?? 'chapter');
+        $rawPages = is_array($chapter['pages'] ?? null) ? $chapter['pages'] : [];
+        $pages = [];
+        foreach ($rawPages as $page) {
+            if (!is_string($page) || Promo::isPromoUrl($page)) {
+                continue;
+            }
+            $pages[] = $page;
+            if (count($pages) >= 300) {
+                break;
+            }
+        }
+        if ($pages === []) {
+            Http::error(404, 'No pages to download');
+        }
+
+        $images = ImageProxy::downloadPageImages($pages);
+        if ($images === []) {
+            Http::error(500, 'No valid images could be downloaded');
+        }
+
+        try {
+            $pdf = Pdf::buildFromImages($images);
+        } catch (Throwable $e) {
+            $message = $e->getMessage();
+            Http::error(500, $message !== '' ? $message : 'No valid images could be downloaded');
+            return;
+        }
+
+        $safeTitle = preg_replace('/[^A-Za-z0-9_\- ]/', '', $title) ?? '';
+        $safeTitle = trim($safeTitle);
+        $safeTitle = str_replace(' ', '_', $safeTitle);
+        $filename = $safeTitle === '' ? 'chapter' : $safeTitle;
+
+        Http::raw(200, $pdf, 'application/pdf', [
+            'Content-Disposition' => 'attachment; filename="' . $filename . '.pdf"',
+        ]);
+    }
+
+    // ---------------------------------------------------------------- share image
+
+    private static function apiShareImage(): void
+    {
+        $path = TOONAMORA_ROOT . '/frontend/toonamora-share-v5.jpg';
+        if (!is_file($path)) {
+            Http::error(404, 'Share image not found');
+            return;
+        }
+        $bytes = @file_get_contents($path);
+        if (!is_string($bytes) || $bytes === '') {
+            Http::error(404, 'Share image not found');
+            return;
+        }
+        Http::raw(200, $bytes, 'image/jpeg', [
+            'Cache-Control' => 'public, max-age=' . ImageCache::ttlSeconds(),
+        ]);
+    }
+
+    // ---------------------------------------------------------------- web push
+
+    /** @return array{0:bool,1:mixed} */
+    private static function jsonPayload(): array
+    {
+        return Http::jsonBody();
+    }
+
+    private static function apiPushRegister(): void
+    {
+        [$ok, $body] = self::jsonPayload();
+        if (!$ok) {
+            Http::error(400, 'JSON tidak valid');
+        }
+        $rawFid = is_array($body) ? ($body['fid'] ?? null) : null;
+        $fid = WebPush::normalizeFid($rawFid);
+        if ($fid === null) {
+            Http::error(400, 'fid tidak valid');
+        }
+        $rawTopics = is_array($body) && is_array($body['topics'] ?? null) ? $body['topics'] : [];
+        $topics = WebPush::normalizeTopics($rawTopics);
+        try {
+            WebPush::storeSubscription($fid, $topics);
+        } catch (Throwable $e) {
+            Http::error(500, $e->getMessage());
+            return;
+        }
+        Http::ok(['ok' => true, 'topics' => $topics]);
+    }
+
+    private static function apiPushUnregister(): void
+    {
+        [$ok, $body] = self::jsonPayload();
+        if (!$ok) {
+            Http::error(400, 'JSON tidak valid');
+        }
+        $rawFid = is_array($body) ? ($body['fid'] ?? null) : null;
+        $fid = WebPush::normalizeFid($rawFid);
+        if ($fid === null) {
+            Http::error(400, 'fid tidak valid');
+        }
+        try {
+            $removed = WebPush::removeSubscription($fid);
+        } catch (Throwable $e) {
+            Http::error(500, $e->getMessage());
+            return;
+        }
+        Http::ok(['ok' => true, 'removed' => $removed > 0]);
+    }
+
+    private static function apiPushSubscriptions(): void
+    {
+        try {
+            WebPush::authorizeAdmin(
+                WebPush::requestHeaders(),
+                Http::method(),
+                '/api/push/subscriptions'
+            );
+        } catch (Throwable $e) {
+            Http::error(401, $e->getMessage());
+            return;
+        }
+        try {
+            $subscriptions = WebPush::listSubscriptions();
+        } catch (Throwable $e) {
+            Http::error(500, $e->getMessage());
+            return;
+        }
+        Http::ok(['subscriptions' => $subscriptions]);
+    }
+
+    private static function apiPushPrune(): void
+    {
+        try {
+            WebPush::authorizeAdmin(
+                WebPush::requestHeaders(),
+                'POST',
+                '/api/push/prune'
+            );
+        } catch (Throwable $e) {
+            Http::error(401, $e->getMessage());
+            return;
+        }
+        [$ok, $body] = self::jsonPayload();
+        if (!$ok) {
+            Http::error(400, 'JSON tidak valid');
+        }
+        $fids = [];
+        $rawFids = is_array($body) && is_array($body['fids'] ?? null) ? $body['fids'] : [];
+        foreach ($rawFids as $raw) {
+            $fid = WebPush::normalizeFid($raw);
+            if ($fid !== null) {
+                $fids[] = $fid;
+            }
+        }
+        try {
+            $removed = WebPush::removeSubscriptions($fids);
+        } catch (Throwable $e) {
+            Http::error(500, $e->getMessage());
+            return;
+        }
+        Http::ok(['ok' => true, 'removed' => $removed]);
+    }
+}
