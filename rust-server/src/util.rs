@@ -740,6 +740,20 @@ mod tests {
     }
 
     #[test]
+    fn sensitive_genre_taxonomy_has_84_unique_slugs() {
+        let mut all: Vec<&str> = SENSITIVE_GENRE_SLUGS
+            .iter()
+            .chain(EXPLICIT_GENRE_SLUGS.iter())
+            .copied()
+            .collect();
+        assert_eq!(all.len(), 84);
+        all.sort_unstable();
+        all.dedup();
+        assert_eq!(all.len(), 84);
+        assert!(all.iter().all(|slug| is_sensitive_genre(slug)));
+    }
+
+    #[test]
     fn explicit_tags_are_sensitive() {
         assert!(is_sensitive_genre("Ahegao"));
         assert!(is_sensitive_genre("Yaoi BL"));

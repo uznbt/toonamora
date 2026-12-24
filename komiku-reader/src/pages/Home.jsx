@@ -248,7 +248,7 @@ export default function Home() {
       return undefined;
     }
 
-    const { isAllowed, isTextHidden } = createCatalogFilter();
+    const { isAllowed, isGenreHidden } = createCatalogFilter();
 
     const visits = JSON.parse(localStorage.getItem('komiku_visits') || '[]');
     const profileSignature = buildProfileSignature(history, bookmarks, visits);
@@ -383,7 +383,7 @@ export default function Home() {
 
         // Fetch from ALL genres, batched 3 at a time agar tidak overload
         // Remove blocked genres from the fetch list entirely
-        const safeGenres = allGenres.filter(g => !isTextHidden(g));
+        const safeGenres = allGenres.filter(g => !isGenreHidden(g, g));
 
         for (let i = 0; i < safeGenres.length; i += 3) {
           const batch = safeGenres.slice(i, i + 3);
@@ -475,16 +475,19 @@ export default function Home() {
       try {
         const data = await fetchHome({ force: homeRetry > 0 });
         if (data.sections) {
-          const { isAllowed, isTextHidden } = createCatalogFilter();
+          const { isAllowed, isGenreHidden, isTextHidden } = createCatalogFilter();
 
           const filteredSections = data.sections
-            .filter(sec => !sec.title || !isTextHidden(sec.title))
+            .filter(sec => {
+              const sectionGenre = genreSectionName(sec);
+              if (sectionGenre && isGenreHidden(sectionGenre, sectionGenre)) return false;
+              return !sec.title || !isTextHidden(sec.title);
+            })
             .map(sec => {
               if (sec.isGenre) {
-                const activeItems = sec.items.filter(item => {
-                  const slugPart = (item.slug || '').split('/').pop();
-                  return !isTextHidden(slugPart, false);
-                });
+                const activeItems = sec.items.filter(item => (
+                  !isGenreHidden(item.slug, item.name)
+                ));
                 return { ...sec, items: activeItems };
               }
               if (sec.isRanking) {
@@ -560,11 +563,11 @@ export default function Home() {
       }
       if (!hasMore) return;
 
-      const { isAllowed, isTextHidden } = createCatalogFilter();
+      const { isAllowed, isGenreHidden } = createCatalogFilter();
 
       if (genre) {
         const slugPart = (genre || '').split('/').pop();
-        if (isTextHidden(slugPart, false)) {
+        if (isGenreHidden(slugPart, slugPart)) {
           setHasMore(false);
           setLoading(false);
           return;

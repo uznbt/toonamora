@@ -1,4 +1,6 @@
-export const DEFAULT_HIDDEN_GENRES = [
+// Keep this list aligned with rust-server/src/util.rs SENSITIVE_GENRE_SLUGS
+// and EXPLICIT_GENRE_SLUGS. The API returns the same 84 slugs as sensitive.
+export const SENSITIVE_GENRE_SLUGS = [
   'harem',
   'ecchi',
   'adult',
@@ -13,6 +15,82 @@ export const DEFAULT_HIDDEN_GENRES = [
   'shoujo-ai',
   'violence',
 ];
+
+export const EXPLICIT_GENRE_SLUGS = [
+  '18',
+  'adult-mature',
+  'ahegao',
+  'anal',
+  'aunt',
+  'bdsm',
+  'big-ass',
+  'big-breast',
+  'big-breasts',
+  'big-penis',
+  'bikini',
+  'blindfold',
+  'bloody',
+  'blowjob',
+  'bondage',
+  'boys',
+  'collar',
+  'condom',
+  'cunnilingus',
+  'defloration',
+  'dilf',
+  'double-penetration',
+  'exhibitionism',
+  'femdom',
+  'fetish',
+  'ffm-threesome',
+  'fingering',
+  'foot',
+  'footjob',
+  'futanari',
+  'garter-belt',
+  'group',
+  'hairy',
+  'handjob',
+  'huge-breast',
+  'incest',
+  'inflation',
+  'inverted-nipples',
+  'lactation',
+  'lingerie',
+  'lolicon',
+  'masturbation',
+  'milf',
+  'mind-break',
+  'mind-control',
+  'mmf-threesome',
+  'mother',
+  'nakadashi',
+  'ntr',
+  'omegaverse',
+  'oyakodon',
+  'paizuri',
+  'pantyhose',
+  'pregnant',
+  'rape',
+  'sex-toys',
+  'shotacon',
+  'sleeping',
+  'small-breast',
+  'sole-female',
+  'sole-male',
+  'stocking',
+  'sumata',
+  'sweating',
+  'swimsuit',
+  'tanlines',
+  'tentacles',
+  'uncensored',
+  'unusual-pupils',
+  'virginity',
+  'x-ray',
+];
+
+export const DEFAULT_HIDDEN_GENRES = [...SENSITIVE_GENRE_SLUGS, ...EXPLICIT_GENRE_SLUGS];
 
 export const STRICT_HIDDEN_GENRES = [...DEFAULT_HIDDEN_GENRES, 'seinen'];
 
@@ -143,10 +221,15 @@ export function createGenreMatcher(hiddenGenres) {
   const hiddenKeys = new Set();
   const rawTerms = new Set();
   const textTerms = new Set();
+  const explicitKeys = new Set(EXPLICIT_GENRE_SLUGS);
 
   for (const value of source) {
     const key = normalizeGenreKey(value);
     if (key) hiddenKeys.add(key);
+    // Explicit tag names such as "anal", "ntr", or "18" are too short or
+    // common to substring-match titles and descriptions; match them by genre
+    // key only.
+    if (!key || explicitKeys.has(key)) continue;
 
     const term = normalizeFilterText(value).trim();
     if (!term) continue;
@@ -220,10 +303,11 @@ export function createCatalogFilter() {
         if (userAge < reqAge) return false;
       }
     }
-    const dbGenres = Array.isArray(item.db_genres)
-      ? item.db_genres.join(' ')
-      : item.db_genres;
-    if (dbGenres && matcher.isTextHidden(dbGenres, false)) return false;
+    const itemGenres = [
+      ...(Array.isArray(item.db_genres) ? item.db_genres : []),
+      ...(Array.isArray(item.genres) ? item.genres : []),
+    ];
+    if (itemGenres.some((genre) => matcher.isGenreHidden(genre, genre))) return false;
     const text = `${item.title || item.name || ''} ${item.slug || ''} ${item.desc || ''}`;
     return !matcher.isTextHidden(text);
   };
