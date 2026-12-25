@@ -507,12 +507,12 @@ final class Scrapers
         return $detail;
     }
 
-    /** @return array{0:string,1:array<int,string>} */
+    /** @return array{0:string,1:array<int,string>,2:string} */
     public static function komikuChapterPages(string $url): array
     {
         $cached = Catalog::readChapterPages($url);
         if ($cached !== null) {
-            return $cached;
+            return [$cached[0], $cached[1], ''];
         }
         $res = self::httpRequest('GET', $url, [
             'user_agent' => self::KOMIKU_UA,
@@ -529,11 +529,12 @@ final class Scrapers
                     Catalog::writeChapterPages($url, $fallback[0], $fallback[1]);
                 } catch (Throwable) {
                 }
-                return $fallback;
+                return [$fallback[0], $fallback[1], ''];
             }
             throw new RuntimeException('Upstream returned HTTP ' . $res['status']);
         }
         $html = $res['body'];
+        $mangaSlug = self::komikuChapterMangaSlugFromHtml($html);
         $title = 'Chapter';
         if (preg_match('/<title>([^<]+)<\/title>/', $html, $m)) {
             $candidate = trim(str_replace(' - Komiku', '', $m[1]));
@@ -575,7 +576,33 @@ final class Scrapers
             } catch (Throwable) {
             }
         }
-        return [$title, $pages];
+        return [$title, $pages, $mangaSlug];
+    }
+
+    private static function komikuChapterMangaSlugFromHtml(string $html): string
+    {
+        if (preg_match('#https?://komiku\.(?:org|co\.id|id|to)/manga/([A-Za-z0-9._~%-]+)/?#i', $html, $m) === 1) {
+            $slug = rawurldecode($m[1]);
+            return preg_match('/^[A-Za-z0-9._~%-]+$/', $slug) === 1 ? $slug : '';
+        }
+        if (preg_match('#["\'](?:https?://[^"\']+)?/manga/([A-Za-z0-9._~%-]+)/?["\']#i', $html, $m) === 1) {
+            $slug = rawurldecode($m[1]);
+            return preg_match('/^[A-Za-z0-9._~%-]+$/', $slug) === 1 ? $slug : '';
+        }
+        return '';
+    }
+
+    public static function komikuChapterMangaSlug(string $url, int $timeout = 8): string
+    {
+        $res = self::httpRequest('GET', $url, [
+            'user_agent' => self::KOMIKU_UA,
+            'timeout' => $timeout,
+            'accept' => 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        ]);
+        if ($res['errno'] !== 0 || $res['status'] < 200 || $res['status'] >= 300 || $res['body'] === '') {
+            return '';
+        }
+        return self::komikuChapterMangaSlugFromHtml($res['body']);
     }
 
     private static function isKomikuChapterHost(string $host): bool

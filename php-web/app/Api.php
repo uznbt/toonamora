@@ -864,8 +864,12 @@ final class Api
      *
      * @param array{age:int,blocked:array<int,string>} $filters
      */
-    private static function enforceChapterFilters(string $url, array $filters, bool $fetchMissing = false): void
-    {
+    private static function enforceChapterFilters(
+        string $url,
+        array $filters,
+        bool $fetchMissing = false,
+        string $komikuSlug = ''
+    ): void {
         $parsed = @parse_url($url);
         $host = is_array($parsed) ? strtolower((string)($parsed['host'] ?? '')) : '';
         $path = is_array($parsed) ? (string)($parsed['path'] ?? '') : '';
@@ -883,22 +887,34 @@ final class Api
                 $source = 'cgbum';
             }
         } else {
-            $mangaSlug = Scrapers::extractKomikuMangaSlug($url);
+            $mangaSlug = $komikuSlug !== '' ? $komikuSlug : Scrapers::extractKomikuMangaSlug($url);
             if ($mangaSlug === '') {
                 return;
             }
             $detail = Catalog::readDetail($mangaSlug);
             if ($detail === null && $fetchMissing) {
-                self::enforceUpstreamLimit('chapter_fetch', 120);
-                try {
-                    $detail = Scrapers::komikuDetail($mangaSlug, $filters, 8);
-                } catch (ScraperException $e) {
-                    if ($e->status === 403) {
-                        self::sendScraperError($e);
+                // Slug chapter Komiku kadang berbeda dari slug manga
+                // (mis. one-piece-chapter-1202 vs komik-one-piece-indo).
+                if ($komikuSlug === '') {
+                    self::enforceUpstreamLimit('chapter_fetch', 120);
+                    $actualSlug = Scrapers::komikuChapterMangaSlug($url, 8);
+                    if ($actualSlug !== '' && $actualSlug !== $mangaSlug) {
+                        $mangaSlug = $actualSlug;
+                        $detail = Catalog::readDetail($mangaSlug);
                     }
-                    $detail = null;
-                } catch (Throwable) {
-                    $detail = null;
+                }
+                if ($detail === null) {
+                    self::enforceUpstreamLimit('chapter_fetch', 120);
+                    try {
+                        $detail = Scrapers::komikuDetail($mangaSlug, $filters, 8);
+                    } catch (ScraperException $e) {
+                        if ($e->status === 403) {
+                            self::sendScraperError($e);
+                        }
+                        $detail = null;
+                    } catch (Throwable) {
+                        $detail = null;
+                    }
                 }
             }
             if ($detail === null) {
@@ -907,9 +923,13 @@ final class Api
                 }
                 return;
             }
+            $metadata = is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [];
+            if (is_bool($detail['is_adult'] ?? null)) {
+                $metadata['_is_adult'] = $detail['is_adult'] ? '1' : '0';
+            }
             $reason = Util::isMangaBlocked(
                 is_array($detail['genres'] ?? null) ? $detail['genres'] : [],
-                is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [],
+                $metadata,
                 $filters
             );
             if ($reason !== null) {
@@ -970,15 +990,13 @@ final class Api
         $url = Util::canonicalChapterUrl($url);
         $host = strtolower((string)(@parse_url($url, PHP_URL_HOST) ?? ''));
         $filters = self::filters();
-        // Chapter yang sudah ada di cache tidak dihitung, tetapi pengambilan
-        // detail upstream di dalam filter tetap dibatasi oleh enforceChapterFilters.
         $cached = Catalog::readChapterPages($url);
-        self::enforceChapterFilters($url, $filters, true);
-        if ($cached === null) {
-            self::enforceUpstreamLimit('chapter_fetch', 120);
-        }
 
         if (in_array($host, ['wurmz.net', 'www.wurmz.net'], true)) {
+            self::enforceChapterFilters($url, $filters, true);
+            if ($cached === null) {
+                self::enforceUpstreamLimit('chapter_fetch', 120);
+            }
             if ($cached !== null) {
                 $title = $cached[0];
                 $rawPages = $cached[1];
@@ -1011,6 +1029,10 @@ final class Api
         }
 
         if (in_array($host, ['cgbum.com', 'www.cgbum.com'], true)) {
+            self::enforceChapterFilters($url, $filters, true);
+            if ($cached === null) {
+                self::enforceUpstreamLimit('chapter_fetch', 120);
+            }
             if ($cached !== null) {
                 $title = $cached[0];
                 $rawPages = $cached[1];
@@ -1041,14 +1063,34 @@ final class Api
             return;
         }
 
+        // Komiku: cek detail dari slug turunan dulu tanpa upstream supaya
+        // chapter terblokir tidak sempat diambil. Bila detail belum ada, ambil
+        // halaman chapter lalu pakai slug manga yang ada di HTML-nya.
+        $derivedSlug = Scrapers::extractKomikuMangaSlug($url);
+        $detailKnown = $derivedSlug !== '' ? Catalog::readDetail($derivedSlug) : null;
+        if ($detailKnown !== null) {
+            self::enforceChapterFilters($url, $filters, false, $derivedSlug);
+        }
+
         if ($cached !== null) {
             [$title, $pages] = $cached;
+            if ($detailKnown === null) {
+                self::enforceChapterFilters($url, $filters, true);
+            }
         } else {
+            self::enforceUpstreamLimit('chapter_fetch', 120);
+            $htmlSlug = '';
             try {
-                [$title, $pages] = Scrapers::komikuChapterPages($url);
+                $chapter = Scrapers::komikuChapterPages($url);
+                $title = (string)($chapter[0] ?? 'Chapter');
+                $pages = is_array($chapter[1] ?? null) ? $chapter[1] : [];
+                $htmlSlug = (string)($chapter[2] ?? '');
             } catch (Throwable $e) {
                 self::fail(500, 'Gagal mengambil chapter dari sumber.', $e);
                 return;
+            }
+            if ($detailKnown === null) {
+                self::enforceChapterFilters($url, $filters, true, $htmlSlug);
             }
         }
         Http::ok([
