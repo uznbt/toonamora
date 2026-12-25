@@ -150,7 +150,7 @@ final class ImageProxy
                     CURLOPT_RETURNTRANSFER => true,
                     CURLOPT_FOLLOWLOCATION => false,
                     CURLOPT_TIMEOUT => $timeout,
-                    CURLOPT_CONNECTTIMEOUT => 15,
+                    CURLOPT_CONNECTTIMEOUT => min(10, $timeout),
                     CURLOPT_RESOLVE => [Util::curlResolveEntry($target)],
                     CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
                     CURLOPT_HTTPHEADER => [
@@ -264,7 +264,7 @@ final class ImageProxy
             Http::error(429, 'Terlalu banyak permintaan.', ['Retry-After' => '600']);
         }
 
-        $remote = self::fetchRemoteImage($imgUrl, $host);
+        $remote = self::fetchRemoteImage($imgUrl, $host, 8, 1);
         if ($remote['status'] === self::RESULT_OK) {
             $bytes = (string)$remote['bytes'];
             $contentType = ImageCache::cacheableMime((string)$remote['content_type'], $bytes);
