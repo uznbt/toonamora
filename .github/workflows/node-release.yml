@@ -302,6 +302,12 @@ jobs:
             gh release create "$TAG" "${ASSETS[@]}" --repo "$REPO" \
               --title "Data node ToonAmora" --notes-file .node-data/NOTES.md --latest=false
           fi
+          # Bersihkan aset lama yang pernah ikut terunggah; rilis ini tidak
+          # boleh membawa berkas rahasia seperti vault.json.
+          if gh release view "$TAG" --repo "$REPO" --json assets \
+            --jq '.assets[].name' | grep -qx 'vault.json'; then
+            gh release delete-asset "$TAG" vault.json --repo "$REPO" --yes
+          fi
           # `gh release upload` can return success while an asset is still
           # missing. Verify every name and, when GitHub exposes it, the digest.
           for asset in "${ASSETS[@]}"; do

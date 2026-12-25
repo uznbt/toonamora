@@ -113,7 +113,7 @@ final class ImageProxy
     }
 
     /** @return array{status:string,bytes?:string,content_type?:string,url?:string,error?:string} */
-    public static function fetchRemoteImage(string $url, string $host, int $timeout = 60, int $attempts = 3): array
+    public static function fetchRemoteImage(string $url, string $host, int $timeout = 15, int $attempts = 2): array
     {
         $timeout = max(1, $timeout);
         $attempts = max(1, $attempts);
