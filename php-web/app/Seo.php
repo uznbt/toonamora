@@ -230,13 +230,41 @@ final class Seo
         if ($title === '') {
             $title = $canonicalSlug;
         }
+        $alternateTitles = [];
+        $titleLower = mb_strtolower($title, 'UTF-8');
+        foreach (($selection['members'] ?? []) as $member) {
+            $memberTitle = trim((string)($member['title'] ?? ''));
+            if ($memberTitle === '' || mb_strtolower($memberTitle, 'UTF-8') === $titleLower) {
+                continue;
+            }
+            $alternateTitles[$memberTitle] = true;
+        }
+        $alternateTitles = array_keys($alternateTitles);
+        usort($alternateTitles, static fn(string $a, string $b): int => mb_strlen($a, 'UTF-8') <=> mb_strlen($b, 'UTF-8'));
         $synopsis = ShareCard::decodeText((string)($row['desc'] ?? ''));
         $description = ShareCard::truncateText($synopsis, 165);
         if ($description === '') {
             $description = 'Baca ' . $title . ' bahasa Indonesia gratis di ToonAmora.';
         }
+        if ($alternateTitles !== []) {
+            $altList = implode(', ', array_slice($alternateTitles, 0, 3));
+            $suffix = ' Judul alternatif: ' . $altList . '.';
+            if (
+                mb_stripos($description, $alternateTitles[0], 0, 'UTF-8') === false
+                && mb_strlen($description . $suffix, 'UTF-8') <= 240
+            ) {
+                $description .= $suffix;
+            }
+        }
         $typeLabel = Aliases::typeLabel(Aliases::typeFromRow($row));
-        $pageTitle = $title . ' — Baca ' . $typeLabel . ' di ToonAmora';
+        $displayTitle = $title;
+        if ($alternateTitles !== []) {
+            $candidate = $title . ' (' . $alternateTitles[0] . ')';
+            if (mb_strlen($candidate, 'UTF-8') <= 75) {
+                $displayTitle = $candidate;
+            }
+        }
+        $pageTitle = $displayTitle . ' — Baca ' . $typeLabel . ' di ToonAmora';
         $shareImage = $base . '/api/share_image?slug=' . rawurlencode($canonicalSlug) . '&v=2';
         $sourceQuery = Aliases::sourceQuery(
             (string)($selection['source'] ?? ''),
@@ -265,6 +293,11 @@ final class Seo
             'inLanguage' => 'id-ID',
             'isPartOf' => ['@id' => $base . '/#website'],
         ];
+        if ($alternateTitles !== []) {
+            $comic['alternateName'] = count($alternateTitles) === 1
+                ? $alternateTitles[0]
+                : $alternateTitles;
+        }
         if ($genres !== []) {
             $comic['genre'] = $genres;
         }

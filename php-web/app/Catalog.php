@@ -713,7 +713,7 @@ final class Catalog
 
     private static function searchCachePath(): string
     {
-        return Config::storageDir('cache/search-index-v3.ser.gz');
+        return Config::storageDir('cache/search-index-v4.ser.gz');
     }
 
     private static function invalidateSearchCache(): void
@@ -752,6 +752,34 @@ final class Catalog
             'SELECT m.slug, m.title, m.alt_title, m.latest_date FROM web_manga_detail m
              WHERE ' . Aliases::canonicalCondition('m')
         );
+        // Judul dari sumber lain (Wurmz/CGBUM) sering berbeda dari kanonik.
+        // Masukkan semuanya ke dokumen pencarian kanonik agar pencarian judul
+        // alternatif tetap menemukan manga yang sama.
+        $memberAlt = [];
+        if (Aliases::tableExists()) {
+            try {
+                $aliasRows = Db::all(
+                    'SELECT a.canonical_slug, m.title, m.alt_title
+                     FROM web_manga_alias a
+                     JOIN web_manga_detail m ON m.slug = a.alias_slug
+                     WHERE a.alias_slug <> a.canonical_slug'
+                );
+                foreach ($aliasRows as $aliasRow) {
+                    $canonicalSlug = trim((string)($aliasRow['canonical_slug'] ?? ''));
+                    if ($canonicalSlug === '') {
+                        continue;
+                    }
+                    foreach (['title', 'alt_title'] as $column) {
+                        $value = trim((string)($aliasRow[$column] ?? ''));
+                        if ($value !== '') {
+                            $memberAlt[$canonicalSlug][$value] = true;
+                        }
+                    }
+                }
+            } catch (Throwable) {
+                $memberAlt = [];
+            }
+        }
         $docs = [];
         foreach ($rows as $row) {
             $title = (string)($row['title'] ?? '');
@@ -760,6 +788,10 @@ final class Catalog
             }
             $slug = (string)($row['slug'] ?? '');
             $alt = (string)($row['alt_title'] ?? '');
+            if (isset($memberAlt[$slug])) {
+                $extra = array_keys($memberAlt[$slug]);
+                $alt = trim(implode(' | ', array_merge([$alt], $extra)), ' |');
+            }
             $titleNorm = self::normalizeSearchText($title);
             $altNorm = self::normalizeSearchText($alt);
             $titleCompact = self::compactSearchText($titleNorm);

@@ -368,6 +368,7 @@ function toonamora_build_aliases(array $options = []): array
         'author_title' => 0,
         'manual_union' => 0,
         'exact_ambiguous' => 0,
+        'title_slug' => 0,
     ];
 
     // 1. Nama persis (judul/alternatif). Judul identik boleh digabung walau
@@ -653,6 +654,63 @@ function toonamora_build_aliases(array $options = []): array
             ];
         }
         $groupStats[] = count($memberIndexes);
+    }
+
+    // 5b. Alias dari slug judul anggota grup (mis. judul Wurmz "Job Switch
+    // Log" -> slug "job-switch-log") agar URL judul alternatif diarahkan ke
+    // kanonik, bukan dianggap judul baru lalu memicu scrape eksternal.
+    $titleSlugOwners = [];
+    foreach ($groups as $memberIndexes) {
+        if ($memberIndexes === []) {
+            continue;
+        }
+        $firstSlug = (string)($items[$memberIndexes[0]]['slug'] ?? '');
+        $canonicalSlug = (string)($canonicalBySlug[$firstSlug] ?? '');
+        if ($canonicalSlug === '') {
+            continue;
+        }
+        foreach ($memberIndexes as $memberIndex) {
+            $item = $items[$memberIndex];
+            $norm = (string)($item['title_norm'] ?? '');
+            if ($norm === '') {
+                continue;
+            }
+            $candidate = str_replace(' ', '-', $norm);
+            if (strlen($candidate) < 4 || strlen($candidate) > 120) {
+                continue;
+            }
+            if (isset($indexBySlug[$candidate])) {
+                $existingCanonical = (string)($canonicalBySlug[$candidate] ?? '');
+                if ($existingCanonical !== $canonicalSlug) {
+                    $titleSlugOwners[$candidate] = null;
+                }
+                continue;
+            }
+            if (!array_key_exists($candidate, $titleSlugOwners)) {
+                $titleSlugOwners[$candidate] = [
+                    'canonical' => $canonicalSlug,
+                    'source' => (string)($item['source'] ?? ''),
+                ];
+            } elseif (
+                is_array($titleSlugOwners[$candidate])
+                && $titleSlugOwners[$candidate]['canonical'] !== $canonicalSlug
+            ) {
+                $titleSlugOwners[$candidate] = null;
+            }
+        }
+    }
+    foreach ($titleSlugOwners as $candidate => $owner) {
+        if (!is_array($owner) || isset($rowMap[$candidate])) {
+            continue;
+        }
+        $rowMap[$candidate] = [
+            'alias_slug' => $candidate,
+            'canonical_slug' => $owner['canonical'],
+            'source' => $owner['source'],
+            'match_type' => 'title_slug',
+            'updated_at' => $now,
+        ];
+        $stats['title_slug']++;
     }
 
     // 6. Overlay manual (termasuk alias yang belum ada di katalog) agar bertahan.
