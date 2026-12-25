@@ -3308,9 +3308,9 @@ const PROXY_MARKERS: [&str; 3] = ["cf-ray", "cf-connecting-ip", "x-forwarded-for
 /// passes it to its WebView once; browsers on the same device never see it.
 static APP_TOKEN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// APK Android tidak membawa salinan frontend sama sekali. Saat mode ini aktif,
-/// core hanya menyajikan UI dari folder unduhan `ui_sync` dan menolak fallback
-/// ke `dist_dir` lokal maupun aset ter-embed.
+/// APK Android dan build rilis desktop tidak membawa salinan frontend sama
+/// sekali. Saat mode ini aktif, core hanya menyajikan UI dari folder unduhan
+/// `ui_sync` dan menolak fallback ke `dist_dir` lokal maupun aset ter-embed.
 static UI_ONLY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn ui_only() -> bool {
@@ -4028,8 +4028,8 @@ async fn serve_catchall(uri: axum::http::Uri) -> Response {
                 return static_asset_response(&path, bytes);
             }
         }
-        // Bundled desktop builds keep `dist` inside the app binary, so a
-        // filesystem miss is expected there.
+        // Shell kustom bisa mengisi `CoreConfig::assets`; desktop dan Android
+        // tidak lagi menanam frontend di binary.
         if let Some(bytes) = util::embedded_asset(&path) {
             return static_asset_response(&path, bytes);
         }
@@ -4148,7 +4148,7 @@ pub struct CoreConfig {
     pub base_dir: Option<PathBuf>,
     pub db_path: Option<PathBuf>,
     pub dist_dir: Option<PathBuf>,
-    /// Frontend files embedded in a desktop shell binary.
+    /// Frontend files embedded in a custom shell binary.
     pub assets: Option<util::AssetProvider>,
     /// Version of the shell app that embeds the core. The update check compares
     /// releases against this value instead of the core crate's own version.
@@ -4157,7 +4157,8 @@ pub struct CoreConfig {
     /// browsers on the same machine (and LAN clients) cannot open the reader.
     pub app_only: bool,
     /// Jangan pernah menyajikan `dist_dir` lokal atau aset ter-embed. Dipakai
-    /// APK Android yang hanya memuat UI hasil unduhan `ui_sync`.
+    /// APK Android dan build rilis desktop yang hanya memuat UI hasil unduhan
+    /// `ui_sync`.
     pub ui_only: bool,
 }
 

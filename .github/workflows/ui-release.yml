@@ -53,7 +53,7 @@ jobs:
       - name: Build frontend
         working-directory: komiku-reader
         env:
-          # UI yang diunduh aplikasi menggantikan dist bawaan, jadi kredensial
+          # UI hasil unduhan dipakai APK dan rilis desktop, jadi kredensial
           # publik Supabase harus ikut ditanam di sini juga.
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}

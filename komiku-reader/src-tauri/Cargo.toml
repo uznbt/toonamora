@@ -29,10 +29,9 @@ sha2 = "0.10"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 [features]
-# Production desktop builds embed `frontendDist` into the binary so the
-# loopback server can serve the UI without a `dist` folder on disk. Android
-# enables this feature too, but `tauri.android.conf.json` points `frontendDist`
-# at a URL so `generate_context!` embeds no frontend assets into the APK.
+# Tauri CLI menyalakan `custom-protocol` untuk build rilis. Fitur ini membuat
+# `generate_context!` berjalan dalam mode produksi; karena `frontendDist`
+# menunjuk ke URL loopback, tidak ada aset frontend yang di-embed ke binary.
 custom-protocol = ["tauri/custom-protocol"]
 
 # Android debug builds balloon past the free disk when every dependency

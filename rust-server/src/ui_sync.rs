@@ -1,11 +1,11 @@
-//! Sinkronisasi bundel UI terpisah dari APK.
+//! Sinkronisasi bundel UI terpisah dari APK dan desktop.
 //!
 //! Frontend bisa dirilis lewat rilis GitHub `ui-data` tanpa membangun ulang
 //! APK atau binary desktop. Modul ini mengambil `ui-manifest.json`, memeriksa
 //! kompatibilitas versi aplikasi, mengunduh `ui.zip`, memverifikasi ukuran dan
 //! SHA-256, mengekstraknya ke folder versi di `<base_dir>/ui`, lalu
 //! mengaktifkan versi itu secara atomik. Handler statis core menyajikan folder
-//! aktif lebih dulu sebelum `dist` di disk dan aset ter-embed.
+//! aktif lebih dulu sebelum `dist` di disk (khusus standalone/debug).
 
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -445,7 +445,7 @@ fn auto_update_enabled() -> bool {
             return true;
         }
     }
-    // APK Android tidak membawa UI ter-embed, termasuk build debug.
+    // APK Android dan build rilis desktop tidak membawa UI ter-embed.
     if cfg!(target_os = "android") {
         return true;
     }
@@ -845,8 +845,8 @@ fn activate_version(version: u64, target: PathBuf, min_app_version: &str) -> Res
 
 /// Muat UI yang pernah diunduh selama masih kompatibel dengan versi aplikasi
 /// ini dan bersihkan sisa unduhan lama. UI aktif sengaja tidak diikat ke versi
-/// aplikasi yang mengunduhnya agar pembaruan APK tidak memicu unduh ulang dan
-/// muat ulang halaman. Dipanggil dari [`crate::init`].
+/// aplikasi yang mengunduhnya agar pembaruan aplikasi tidak memicu unduh ulang
+/// dan muat ulang halaman. Dipanggil dari [`crate::init`].
 pub fn init() {
     let ui_root = ui_dir();
     let _ = std::fs::create_dir_all(&ui_root);
@@ -972,8 +972,9 @@ fn retry_without_ui_delay(attempt: u32) -> Duration {
 }
 
 /// Jalankan pemeriksaan UI di latar belakang: sekali saat startup lalu berkala.
-/// Selama belum ada UI aktif (misalnya APK baru tanpa UI ter-embed), kegagalan
-/// dicoba ulang dengan jeda pendek supaya splash logo tidak macet sampai 6 jam.
+/// Selama belum ada UI aktif (misalnya APK/desktop baru tanpa UI ter-embed),
+/// kegagalan dicoba ulang dengan jeda pendek supaya jendela/splash tidak macet
+/// sampai 6 jam.
 pub fn start_background_updates() {
     if !auto_update_enabled() {
         return;

@@ -1,9 +1,6 @@
 #[cfg(not(target_os = "android"))]
-use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::mpsc;
-#[cfg(not(target_os = "android"))]
-use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -111,8 +108,9 @@ async fn bind_loopback(port: u16) -> std::io::Result<tokio::net::TcpListener> {
     }
 }
 
-/// The built frontend lives next to `src-tauri` during development and in
-/// `$RESOURCE/dist` after bundling. Keep both paths working.
+/// Build debug desktop masih bisa membaca folder `dist` lokal di samping
+/// `src-tauri` untuk pengembangan frontend. Build rilis tidak membawa UI sama
+/// sekali dan hanya menyajikan UI hasil unduhan `ui_sync`.
 #[cfg(not(target_os = "android"))]
 fn resolve_dist_dir(app: &tauri::AppHandle) -> PathBuf {
     if let Ok(resource) = app
@@ -138,33 +136,6 @@ fn resolve_dist_dir(app: &tauri::AppHandle) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("dist"))
 }
 
-/// Bundled desktop builds keep the frontend inside the app binary, unreachable
-/// through `tokio::fs`. Expose the embedded files lazily through the Tauri asset
-/// resolver so startup only decompresses the files the loopback server and
-/// WebView actually request. Android deliberately has no embedded UI.
-#[cfg(not(target_os = "android"))]
-fn embedded_assets(app: &tauri::AppHandle) -> toonamora::util::AssetProvider {
-    let resolver = app.asset_resolver();
-    // Hanya kumpulkan nama berkas (tanpa dekompresi) supaya lookup tetap
-    // exact. `AssetResolver::get` punya fallback ke `index.html` untuk path
-    // yang tidak ada, padahal server harus bisa membedakan aset hilang dari
-    // rute SPA.
-    let paths: HashSet<String> = resolver
-        .iter()
-        .map(|(path, _)| path.trim_start_matches('/').to_string())
-        .collect();
-    let app = app.clone();
-    Arc::new(move |path: &str| {
-        let path = path.trim_start_matches('/');
-        if !paths.contains(path) {
-            return None;
-        }
-        app.asset_resolver()
-            .get(path.to_string())
-            .map(|asset| asset.bytes)
-    })
-}
-
 #[cfg(not(target_os = "android"))]
 fn seed_only_requested() -> bool {
     std::env::var_os("TOONAMORA_SEED_ONLY").is_some()
@@ -176,16 +147,17 @@ fn start_core(app: &tauri::App) -> Result<u16, String> {
         .path()
         .app_data_dir()
         .map_err(|err| format!("gagal menentukan folder data: {err}"))?;
+    // Build debug desktop boleh memakai `dist` lokal untuk pengembangan.
+    // Build rilis desktop dan APK Android tidak membawa UI: core hanya
+    // menyajikan UI hasil unduhan `ui_sync`.
     #[cfg(not(target_os = "android"))]
-    let dist_dir = Some(resolve_dist_dir(app.handle()));
-    #[cfg(not(target_os = "android"))]
-    let assets = Some(embedded_assets(app.handle()));
-    // APK Android tidak membawa UI sama sekali; core hanya menyajikan UI yang
-    // sudah diunduh ke folder data oleh `ui_sync`.
+    let dist_dir = if cfg!(debug_assertions) {
+        Some(resolve_dist_dir(app.handle()))
+    } else {
+        None
+    };
     #[cfg(target_os = "android")]
     let dist_dir: Option<PathBuf> = None;
-    #[cfg(target_os = "android")]
-    let assets = None;
     // Android recreates the activity after the task is swiped. The new
     // activity cannot rebuild the Tauri window, so Kotlin reads this file and
     // attaches a plain WebView to the still-running core instead.
@@ -197,10 +169,9 @@ fn start_core(app: &tauri::App) -> Result<u16, String> {
     let config = CoreConfig {
         base_dir: Some(data_dir),
         dist_dir,
-        assets,
         app_version: Some(app.package_info().version.to_string()),
         app_only: true,
-        ui_only: cfg!(target_os = "android"),
+        ui_only: cfg!(target_os = "android") || !cfg!(debug_assertions),
         ..Default::default()
     };
     toonamora::init(config)?;
@@ -416,29 +387,49 @@ pub fn run() {
             }
             #[cfg(not(target_os = "android"))]
             {
-                window.navigate(url.parse()?)?;
-                window.show()?;
+                if cfg!(debug_assertions) || toonamora::ui_sync::active_version().is_some() {
+                    window.navigate(url.parse()?)?;
+                    window.show()?;
 
-                // The window config already points at the preferred loopback
-                // origin, but the core can fall back to a random port. Keep
-                // nudging the WebView until it is on the port the core bound.
-                // Compare origins only: the bootstrap URL redirects to `/`.
-                let retry_window = window.clone();
-                let target = url.clone();
-                let origin_check = origin;
-                std::thread::spawn(move || {
-                    for _ in 0..6 {
-                        std::thread::sleep(Duration::from_millis(400));
-                        let current = retry_window
-                            .url()
-                            .map(|value| value.to_string())
-                            .unwrap_or_default();
-                        if current.starts_with(&origin_check) {
-                            return;
+                    // The window config already points at the preferred loopback
+                    // origin, but the core can fall back to a random port. Keep
+                    // nudging the WebView until it is on the port the core bound.
+                    // Compare origins only: the bootstrap URL redirects to `/`.
+                    let retry_window = window.clone();
+                    let target = url;
+                    let origin_check = origin;
+                    std::thread::spawn(move || {
+                        for _ in 0..6 {
+                            std::thread::sleep(Duration::from_millis(400));
+                            let current = retry_window
+                                .url()
+                                .map(|value| value.to_string())
+                                .unwrap_or_default();
+                            if current.starts_with(&origin_check) {
+                                return;
+                            }
+                            let _ = retry_window.navigate(target.parse().unwrap());
                         }
-                        let _ = retry_window.navigate(target.parse().unwrap());
-                    }
-                });
+                    });
+                } else {
+                    // Build rilis desktop tidak membawa UI ter-embed. Tunggu
+                    // ui_sync memasang UI aktif dulu supaya jendela tidak
+                    // sempat memuat respons 503 dari core.
+                    let ready_window = window.clone();
+                    let ready_url = url;
+                    std::thread::spawn(move || {
+                        let target: tauri::Url = ready_url.parse().unwrap();
+                        loop {
+                            if toonamora::ui_sync::active_version().is_some()
+                                && ready_window.navigate(target.clone()).is_ok()
+                            {
+                                let _ = ready_window.show();
+                                return;
+                            }
+                            std::thread::sleep(Duration::from_millis(250));
+                        }
+                    });
+                }
             }
             Ok(())
         })

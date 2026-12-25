@@ -5,12 +5,12 @@ use regex::Regex;
 use serde_json::Value;
 use url::Url;
 
-/// Reads a built frontend file from an embedding shell.
+/// Reads a built frontend file from a shell that embeds it.
 ///
-/// Desktop and Android bundles keep `dist` inside the app binary/resources,
-/// where `tokio::fs` cannot reach it. The Tauri shell installs a resolver
-/// backed by [`tauri::AssetResolver`]; the standalone server leaves it unset
-/// and keeps serving from disk.
+/// Shell kustom dapat menanam `dist` di binary lewat `CoreConfig::assets`;
+/// standalone server dan shell debug desktop membaca `dist` dari disk. Shell
+/// rilis desktop dan Android tidak mengisi provider ini karena UI diunduh
+/// terpisah lewat `ui_sync`.
 pub type AssetProvider = Arc<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>;
 
 static ASSET_PROVIDER: OnceLock<AssetProvider> = OnceLock::new();

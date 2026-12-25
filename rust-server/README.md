@@ -54,7 +54,7 @@ Semua path data bisa diatur lewat `CoreConfig` atau environment:
 | File SQLite | `db_path` | `TOONAMORA_DB` |
 | Folder frontend | `dist_dir` | `TOONAMORA_DIST` |
 | Frontend ter-embed | `assets` | — |
-| UI hanya dari unduhan (APK) | `ui_only` | — |
+| UI hanya dari unduhan (APK & rilis desktop) | `ui_only` | — |
 | URL manifest katalog | — | `TOONAMORA_CATALOG_MANIFEST_URL` (khusus pengujian) |
 | Berkas katalog seed-only | — | `TOONAMORA_CATALOG_FILE` (dipakai `TOONAMORA_SEED_ONLY`) |
 | URL manifest UI | — | `TOONAMORA_UI_MANIFEST_URL` (khusus pengujian) |
@@ -107,8 +107,8 @@ Environment yang didukung:
   produksi mengarah ke rilis GitHub `ui-data`.
 - `TOONAMORA_UI_AUTO_UPDATE=0` — matikan pemeriksaan UI otomatis (misalnya saat
   pengembangan frontend lokal). Build debug desktop juga tidak memeriksa UI
-  otomatis kecuali `TOONAMORA_UI_MANIFEST_URL` diisi; Android selalu memeriksa
-  karena APK tidak membawa UI ter-embed.
+  otomatis kecuali `TOONAMORA_UI_MANIFEST_URL` diisi; Android dan build rilis
+  desktop selalu memeriksa karena binary tidak membawa UI ter-embed.
 
 Untuk desktop, shell memakai `127.0.0.1` dan port tetap `47821` supaya origin
 WebView (localStorage bookmark, riwayat, tema) bertahan antar peluncuran. Port
@@ -123,40 +123,33 @@ Rilis GitHub `ui-data` berisi `ui.zip` dan `ui-manifest.json` (skema 1):
 yang tidak kompatibel dengan versi aplikasi, mengunduh zip dengan retry/resume,
 memeriksa ukuran + SHA-256, mengekstraknya dengan aman ke
 `<base_dir>/ui/<version>/`, lalu menulis `active.json` secara atomik. Di
-desktop, versi aktif disajikan lebih dulu; bila belum ada atau rusak, core
-kembali ke `dist_dir` lalu aset ter-embed. Di Android (`ui_only`), core hanya
-menyajikan UI aktif dari folder unduhan dan mencoba ulang unduhan dengan jeda
-pendek selama belum ada UI. UI tetap berasal dari origin loopback yang sama
-sehingga token app-only, localStorage, API same-origin, mode offline, dan
+Android dan build rilis desktop (`ui_only`), core hanya menyajikan UI aktif
+dari folder unduhan dan mencoba ulang unduhan dengan jeda pendek selama belum
+ada UI. Standalone server dan build debug desktop masih memakai `dist_dir`
+lokal bila UI belum/tidak diunduh. UI tetap berasal dari origin loopback yang
+sama sehingga token app-only, localStorage, API same-origin, mode offline, dan
 jembatan native tidak berubah.
 
 `/api/ui/status` melaporkan versi aktif dan progres pemeriksaan. Halaman
 `index.html` yang disajikan menyisipkan meta `toonamora-ui-version`; frontend
 memakainya untuk memuat ulang sekali setelah pembaruan selesai terpasang.
 
-## Frontend ter-embed
+## Frontend ter-embed (shell kustom)
 
-Di build desktop terpaket, `dist` berada di dalam binary aplikasi dan tidak
-bisa dibaca lewat `tokio::fs`. Shell Tauri mengisi `CoreConfig::assets` dengan
-resolver dari `tauri::AssetResolver`; handler statis mencoba UI aktif di folder
-data, lalu disk `dist_dir`, lalu resolver. APK Android tidak mengisi `assets`
-maupun `dist_dir` dan menyalakan `ui_only`, sehingga tidak pernah menyajikan
-UI ter-embed. Standalone server tidak mengisi field `assets` dan tetap membaca
-`dist_dir`.
+Binary APK dan rilis desktop **tidak membawa frontend ter-embed**. Keduanya
+mengosongkan `beforeBuildCommand`, mengarahkan `frontendDist` ke URL loopback,
+dan menyalakan `CoreConfig::ui_only`, sehingga handler statis hanya menyajikan
+UI dari folder unduhan `ui_sync`. Build debug desktop masih mengisi `dist_dir`
+lokal (tanpa `assets`) untuk pengembangan frontend; standalone server juga
+tetap membaca `dist_dir`. `CoreConfig::assets` masih tersedia untuk shell
+kustom yang memang ingin menanam aset, tetapi shell desktop/Android tidak
+mengisinya.
 
-Build desktop wajib mengaktifkan fitur `custom-protocol` supaya `dist` ikut
-ter-embed:
-
-```sh
-cd komiku-reader
-npm run build
-cd src-tauri
-cargo build --release --features custom-protocol
-```
-
-`cargo build --release` tanpa fitur itu hanya cocok bila folder `dist` selalu
-ada di samping executable. Android tidak perlu langkah manual: `tauri android
-build` menambahkan fitur tersebut sendiri.
+Karena `frontendDist` menunjuk ke URL, build rilis tidak perlu menjalankan
+`npm run build`; `tauri build` cukup memakai CLI dari `node_modules`. Frontend
+dibangun dan dipublikasikan terpisah lewat workflow `Build UI` ke rilis
+`ui-data`. Pada peluncuran pertama tanpa UI tersimpan, desktop menunggu
+`ui_sync` selesai sebelum menampilkan jendela, sama seperti splash Android.
 
 ## Test
 
