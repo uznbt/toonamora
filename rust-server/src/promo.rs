@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use base64::Engine as _;
+use sha2::{Digest, Sha256};
 use url::Url;
 
 const GRID_WIDTH: usize = 9;
@@ -40,6 +41,20 @@ fn signatures() -> &'static Vec<[u8; SIGNATURE_LENGTH]> {
             out.push(bytes);
         }
         out
+    })
+}
+
+/// Berubah setiap kali tabel signature atau ambangnya berubah. Vonis promo yang
+/// disimpan di disk memakai nilai ini supaya diperiksa ulang saat tabel baru.
+pub fn table_fingerprint() -> &'static str {
+    static FINGERPRINT: OnceLock<String> = OnceLock::new();
+    FINGERPRINT.get_or_init(|| {
+        let mut hasher = Sha256::new();
+        hasher.update(MAX_TOTAL_DIFFERENCE.to_le_bytes());
+        for signature in signatures() {
+            hasher.update(signature);
+        }
+        hex::encode(hasher.finalize())
     })
 }
 
