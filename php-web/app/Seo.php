@@ -51,7 +51,7 @@ final class Seo
         }
         if (str_starts_with($rawPath, '/manga/')) {
             $slug = rawurldecode(substr($rawPath, 7));
-            if ($slug !== '' && !str_contains($slug, '/')) {
+            if ($slug !== '') {
                 return self::mangaMeta($base, $slug);
             }
             return self::notFoundMeta();
