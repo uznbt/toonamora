@@ -4,6 +4,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use futures::stream::{self, StreamExt};
+use toonamora::aliases::{self, BuildAliasOptions};
 use toonamora::catalog_sync::{self, SyncRow};
 use toonamora::db;
 use toonamora::external::{self, CGBUM_BASE, WURMZ_BASE, WURMZ_UA};
@@ -950,6 +951,17 @@ async fn run() -> Result<i32, String> {
         }
     }
 
+    match aliases::build_aliases(&mut conn, &BuildAliasOptions::default()) {
+        Ok(result) => {
+            let rows = result.get("rows").and_then(|value| value.as_u64()).unwrap_or(0);
+            let merged = result
+                .get("merged_rows")
+                .and_then(|value| value.as_u64())
+                .unwrap_or(0);
+            println!("Alias  : {rows} baris ({merged} digabung)");
+        }
+        Err(err) => eprintln!("[toonamora-sync] gagal membangun alias: {err}"),
+    }
     print_summary(&conn)?;
     std::fs::create_dir_all(&cache_dir)
         .map_err(|err| format!("gagal membuat folder cache {}: {err}", cache_dir.display()))?;

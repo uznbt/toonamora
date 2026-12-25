@@ -1,6 +1,7 @@
 pub mod catalog;
 pub mod catalog_sync;
 pub mod db;
+pub mod aliases;
 pub mod db_vfs;
 pub mod dns;
 pub mod external;
@@ -86,7 +87,11 @@ fn param(params: &HashMap<String, String>, key: &str) -> String {
 }
 
 fn parse_page(params: &HashMap<String, String>) -> i64 {
-    param(params, "page").parse::<i64>().unwrap_or(1).max(1)
+    // Batas atas mencegah overflow di (page - 1) * limit.
+    param(params, "page")
+        .parse::<i64>()
+        .unwrap_or(1)
+        .clamp(1, 10_000)
 }
 
 fn translate_all(value: &mut Value) {
@@ -387,7 +392,15 @@ async fn api_pustaka(
 }
 
 async fn api_search(headers: HeaderMap, Query(params): Query<HashMap<String, String>>) -> Response {
-    let query = param(&params, "q");
+    // Fuzzy search berbiaya (kata x judul): batasi panjang dan jumlah kata.
+    let query = param(&params, "q")
+        .chars()
+        .take(100)
+        .collect::<String>()
+        .split_whitespace()
+        .take(8)
+        .collect::<Vec<_>>()
+        .join(" ");
     if query.is_empty() {
         return error(StatusCode::BAD_REQUEST, "Missing query param: q");
     }
@@ -410,6 +423,72 @@ async fn api_search(headers: HeaderMap, Query(params): Query<HashMap<String, Str
     ok(json!({ "results": value, "has_more": has_more }))
 }
 
+fn decorate_detail_value(value: &mut Value, selection: &aliases::Selection) {
+    let Some(map) = value.as_object_mut() else {
+        return;
+    };
+    let canonical = selection.canonical.trim();
+    let canonical_type = if aliases::is_valid_type(&selection.canonical_type) {
+        aliases::normalize_type(&selection.canonical_type)
+    } else {
+        "manga"
+    };
+    let selected_slug = if selection.slug.trim().is_empty() {
+        canonical
+    } else {
+        selection.slug.trim()
+    };
+    let selected_source = {
+        let source = aliases::normalize_source(&selection.source);
+        if source.is_empty() {
+            aliases::source_from_slug(selected_slug, "")
+        } else {
+            source
+        }
+    };
+    let primary_source = {
+        let source = aliases::normalize_source(&selection.primary_source);
+        if source.is_empty() {
+            selected_source
+        } else {
+            source
+        }
+    };
+    map.insert("slug".to_string(), json!(canonical));
+    map.insert("canonical_slug".to_string(), json!(canonical));
+    map.insert(
+        "canonical_path".to_string(),
+        if canonical.is_empty() {
+            json!("/")
+        } else {
+            json!(aliases::canonical_path_for_type(canonical, canonical_type))
+        },
+    );
+    map.insert("source_slug".to_string(), json!(selected_slug));
+    map.insert("selected_source".to_string(), json!(selected_source));
+    map.insert("primary_source".to_string(), json!(primary_source));
+    map.insert(
+        "sources".to_string(),
+        if canonical.is_empty() {
+            json!([])
+        } else {
+            json!(selection.source_options())
+        },
+    );
+    map.insert("source".to_string(), json!(selected_source));
+    map.insert(
+        "sourceLabel".to_string(),
+        json!(aliases::source_label(selected_source)),
+    );
+    let manga_type = aliases::normalize_type(canonical_type);
+    map.insert("type".to_string(), json!(manga_type));
+    map.insert("canonical_type".to_string(), json!(manga_type));
+    map.insert(
+        "typeLabel".to_string(),
+        json!(aliases::type_label(manga_type)),
+    );
+}
+
 /// Serve a manga detail from the catalog when the upstream source cannot be
 /// reached. External sources (Wurmz/CGBUM) have no per-request disk cache
 /// outside `web_manga_detail`, so without this fallback an offline reader
@@ -418,6 +497,7 @@ fn detail_response(
     detail: &MangaDetail,
     filters: &util::UserFilters,
     require_chapters: bool,
+    selection: Option<&aliases::Selection>,
 ) -> Option<Response> {
     if require_chapters && detail.chapters.is_empty() {
         return None;
@@ -429,6 +509,9 @@ fn detail_response(
         ));
     }
     let mut value = detail.to_value();
+    if let Some(selection) = selection {
+        decorate_detail_value(&mut value, selection);
+    }
     translate_all(&mut value);
     Some(ok(value))
 }
@@ -437,9 +520,10 @@ fn cached_manga_response(
     slug: &str,
     filters: &util::UserFilters,
     require_chapters: bool,
+    selection: Option<&aliases::Selection>,
 ) -> Option<Response> {
-    let detail = db::read_detail(slug)?;
-    detail_response(&detail, filters, require_chapters)
+    let detail = db::read_detail_exact(slug)?;
+    detail_response(&detail, filters, require_chapters, selection)
 }
 
 /// Setelah detail Wurmz/CGBUM berhasil diambil, simpan ke katalog lokal.
@@ -493,11 +577,7 @@ fn external_detail_from_value(slug: &str, value: &Value) -> Option<MangaDetail> 
         };
     }
     if detail.source_label.is_empty() {
-        detail.source_label = match detail.source.as_str() {
-            "wurmz" => "Wurmz".to_string(),
-            "cgbum" => "CGBUM".to_string(),
-            _ => String::new(),
-        };
+        detail.source_label = aliases::source_label(&detail.source).to_string();
     }
     if detail.external_url.is_empty() {
         if let Some(url) = detail.metadata.get("_external_url") {
@@ -522,9 +602,12 @@ const DETAIL_FALLBACK_TIMEOUT: Duration = Duration::from_secs(5);
 /// Jalankan pengambilan detail Wurmz/CGBUM di task sendiri. Kalau request
 /// menyerah setelah 5 detik, task tetap hidup dan menyimpan hasilnya ke DB
 /// supaya klik berikutnya tidak perlu menunggu sumber lagi.
-fn spawn_external_fetch(slug: String) -> tokio::task::JoinHandle<Result<Value, String>> {
+fn spawn_external_fetch(
+    slug: String,
+    source: String,
+) -> tokio::task::JoinHandle<Result<Value, String>> {
     tokio::spawn(async move {
-        let result = if slug.starts_with("cgbum~") {
+        let result = if source == "cgbum" {
             external::cgbum_detail(&slug).await
         } else {
             external::wurmz_detail(&slug).await
@@ -536,116 +619,58 @@ fn spawn_external_fetch(slug: String) -> tokio::task::JoinHandle<Result<Value, S
     })
 }
 
-async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, String>>) -> Response {
-    let slug = param(&params, "slug");
-    if slug.is_empty() {
-        return error(StatusCode::BAD_REQUEST, "Missing query param: slug");
-    }
-    let filters = util::user_filters(&headers, Some(&params));
-    let db_row = db::read_detail(&slug);
-    let now = freshness::now();
-
-    if let Some(detail) = &db_row {
-        // A completed series has a final chapter list. Keep serving that list
-        // from the local catalog instead of asking the source again, so offline
-        // readers do not wait for a network timeout on every detail page.
-        if komiku::is_manga_completed(&detail.metadata) {
-            if let Some(response) = detail_response(detail, &filters, true) {
-                return response;
-            }
-        } else if !freshness::refresh_due(detail, now) {
-            // Judul ini belum masuk ritme chapter berikutnya. DB sudah cukup.
-            if let Some(response) = detail_response(detail, &filters, true) {
-                return response;
-            }
-        }
-        // Baru gagal beberapa menit lalu: jangan ulangi timeout yang sama.
-        if state::detail_refresh_blocked(&slug) {
-            if let Some(response) = detail_response(detail, &filters, false) {
-                return response;
-            }
-        }
-    }
-    let has_db_row = db_row.is_some();
-
-    if slug.starts_with("wurmz~") {
-        let fetched = if has_db_row {
-            match tokio::time::timeout(DETAIL_FALLBACK_TIMEOUT, spawn_external_fetch(slug.clone()))
-                .await
-            {
-                Ok(Ok(result)) => result,
-                Ok(Err(err)) => Err(format!("task detail: {err}")),
-                Err(_) => {
-                    state::mark_detail_refresh_failed(&slug);
-                    eprintln!("[API MANGA] Wurmz timeout untuk {slug}");
-                    return cached_manga_response(&slug, &filters, false).unwrap_or_else(|| {
-                        error(
-                            StatusCode::GATEWAY_TIMEOUT,
-                            "Waktu habis mengambil detail dari Wurmz",
-                        )
-                    });
-                }
-            }
-        } else {
-            let result = external::wurmz_detail(&slug).await;
-            if let Ok(value) = &result {
-                persist_external_detail(&slug, value);
-            }
-            result
-        };
-        return match fetched {
-            Ok(mut value) => {
-                state::clear_detail_refresh_failure(&slug);
-                if !has_chapters(&value) {
-                    if let Some(response) = cached_manga_response(&slug, &filters, true) {
-                        return response;
-                    }
-                }
-                translate_all(&mut value);
-                ok(value)
-            }
-            Err(err) => {
+async fn api_external_manga(
+    slug: String,
+    source: &str,
+    filters: &util::UserFilters,
+    has_db_row: bool,
+    selection: &aliases::Selection,
+) -> Response {
+    let label = if source == "wurmz" { "Wurmz" } else { "CGBUM" };
+    let fetched = if has_db_row {
+        match tokio::time::timeout(
+            DETAIL_FALLBACK_TIMEOUT,
+            spawn_external_fetch(slug.clone(), source.to_string()),
+        )
+        .await
+        {
+            Ok(Ok(result)) => result,
+            Ok(Err(err)) => Err(format!("task detail: {err}")),
+            Err(_) => {
                 state::mark_detail_refresh_failed(&slug);
-                eprintln!("[API MANGA] Wurmz gagal: {err}");
-                cached_manga_response(&slug, &filters, false).unwrap_or_else(|| {
-                    error(StatusCode::BAD_GATEWAY, "Gagal mengambil detail dari Wurmz")
-                })
-            }
-        };
-    }
-    if slug.starts_with("cgbum~") {
-        let fetched = if has_db_row {
-            match tokio::time::timeout(DETAIL_FALLBACK_TIMEOUT, spawn_external_fetch(slug.clone()))
-                .await
-            {
-                Ok(Ok(result)) => result,
-                Ok(Err(err)) => Err(format!("task detail: {err}")),
-                Err(_) => {
-                    state::mark_detail_refresh_failed(&slug);
-                    eprintln!("[API MANGA] CGBUM timeout untuk {slug}");
-                    return cached_manga_response(&slug, &filters, false).unwrap_or_else(|| {
+                eprintln!("[API MANGA] {label} timeout untuk {slug}");
+                return cached_manga_response(&slug, filters, false, Some(selection))
+                    .unwrap_or_else(|| {
                         error(
                             StatusCode::GATEWAY_TIMEOUT,
-                            "Waktu habis mengambil detail dari CGBUM",
+                            format!("Waktu habis mengambil detail dari {label}"),
                         )
                     });
-                }
             }
+        }
+    } else {
+        let result = if source == "wurmz" {
+            external::wurmz_detail(&slug).await
         } else {
-            let result = external::cgbum_detail(&slug).await;
-            if let Ok(value) = &result {
-                persist_external_detail(&slug, value);
-            }
-            result
+            external::cgbum_detail(&slug).await
         };
-        return match fetched {
-            Ok(mut value) => {
-                state::clear_detail_refresh_failure(&slug);
-                if !has_chapters(&value) {
-                    if let Some(response) = cached_manga_response(&slug, &filters, true) {
-                        return response;
-                    }
+        if let Ok(value) = &result {
+            persist_external_detail(&slug, value);
+        }
+        result
+    };
+
+    match fetched {
+        Ok(mut value) => {
+            state::clear_detail_refresh_failure(&slug);
+            if !has_chapters(&value) {
+                if let Some(response) =
+                    cached_manga_response(&slug, filters, true, Some(selection))
+                {
+                    return response;
                 }
+            }
+            if source == "cgbum" {
                 let genres: Vec<String> = value
                     .get("genres")
                     .and_then(Value::as_array)
@@ -657,11 +682,10 @@ async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, Stri
                             .collect()
                     })
                     .unwrap_or_default();
-                let metadata: std::collections::BTreeMap<String, String> = value
+                let metadata: BTreeMap<String, String> = value
                     .get("metadata")
                     .and_then(|metadata| serde_json::from_value(metadata.clone()).ok())
                     .unwrap_or_default();
-                let blocked = util::is_manga_blocked(&genres, &metadata, &filters);
                 let adult_blocked = value
                     .get("is_adult")
                     .and_then(Value::as_bool)
@@ -673,20 +697,77 @@ async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, Stri
                         "Content blocked: Konten 18+ diblokir",
                     );
                 }
-                if let Some(reason) = blocked {
+                if let Some(reason) = util::is_manga_blocked(&genres, &metadata, filters) {
                     return error(StatusCode::FORBIDDEN, format!("Content blocked: {reason}"));
                 }
-                translate_all(&mut value);
-                ok(value)
             }
-            Err(err) => {
-                state::mark_detail_refresh_failed(&slug);
-                eprintln!("[API MANGA] CGBUM gagal: {err}");
-                cached_manga_response(&slug, &filters, false).unwrap_or_else(|| {
-                    error(StatusCode::BAD_GATEWAY, "Gagal mengambil detail dari CGBUM")
-                })
+            decorate_detail_value(&mut value, selection);
+            translate_all(&mut value);
+            ok(value)
+        }
+        Err(err) => {
+            state::mark_detail_refresh_failed(&slug);
+            eprintln!("[API MANGA] {label} gagal: {err}");
+            cached_manga_response(&slug, filters, false, Some(selection)).unwrap_or_else(|| {
+                error(
+                    StatusCode::BAD_GATEWAY,
+                    format!("Gagal mengambil detail dari {label}"),
+                )
+            })
+        }
+    }
+}
+
+async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, String>>) -> Response {
+    let raw_slug = param(&params, "slug").trim().to_string();
+    if raw_slug.is_empty() {
+        return error(StatusCode::BAD_REQUEST, "Missing query param: slug");
+    }
+    let selection = aliases::selection_for_request_open(&raw_slug, &param(&params, "sumber"));
+    let slug = selection.slug.trim().to_string();
+    if slug.is_empty() {
+        return error(StatusCode::NOT_FOUND, "Manga tidak ditemukan");
+    }
+    let source = {
+        let source = aliases::normalize_source(&selection.source);
+        if source.is_empty() {
+            aliases::source_from_slug(&slug, "")
+        } else {
+            source
+        }
+    };
+    let filters = util::user_filters(&headers, Some(&params));
+    let db_row = db::read_detail_exact(&slug);
+    let now = freshness::now();
+
+    if let Some(detail) = &db_row {
+        // A completed series has a final chapter list. Keep serving that list
+        // from the local catalog instead of asking the source again, so offline
+        // readers do not wait for a network timeout on every detail page.
+        if komiku::is_manga_completed(&detail.metadata) {
+            if let Some(response) = detail_response(detail, &filters, true, Some(&selection)) {
+                return response;
             }
-        };
+        } else if !freshness::refresh_due(detail, now) {
+            // Judul ini belum masuk ritme chapter berikutnya. DB sudah cukup.
+            if let Some(response) = detail_response(detail, &filters, true, Some(&selection)) {
+                return response;
+            }
+        }
+        // Baru gagal beberapa menit lalu: jangan ulangi timeout yang sama.
+        if state::detail_refresh_blocked(&slug) {
+            if let Some(response) = detail_response(detail, &filters, false, Some(&selection)) {
+                return response;
+            }
+        }
+    }
+    let has_db_row = db_row.is_some();
+
+    if source == "wurmz" {
+        return api_external_manga(slug, "wurmz", &filters, has_db_row, &selection).await;
+    }
+    if source == "cgbum" {
+        return api_external_manga(slug, "cgbum", &filters, has_db_row, &selection).await;
     }
 
     let result = if has_db_row {
@@ -704,12 +785,13 @@ async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, Stri
             Err(_) => {
                 state::mark_detail_refresh_failed(&slug);
                 eprintln!("[API MANGA] Komiku timeout untuk {slug}");
-                return cached_manga_response(&slug, &filters, false).unwrap_or_else(|| {
-                    error(
-                        StatusCode::GATEWAY_TIMEOUT,
-                        "Waktu habis mengambil detail dari Komiku",
-                    )
-                });
+                return cached_manga_response(&slug, &filters, false, Some(&selection))
+                    .unwrap_or_else(|| {
+                        error(
+                            StatusCode::GATEWAY_TIMEOUT,
+                            "Waktu habis mengambil detail dari Komiku",
+                        )
+                    });
             }
         }
     } else {
@@ -717,8 +799,9 @@ async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, Stri
     };
 
     match result {
-        Ok(value) => {
+        Ok(mut value) => {
             state::clear_detail_refresh_failure(&slug);
+            decorate_detail_value(&mut value, &selection);
             ok(value)
         }
         Err((status, value)) => {
@@ -1951,14 +2034,25 @@ async fn api_download_chapter(Query(params): Query<HashMap<String, String>>) -> 
 }
 
 fn image_response(bytes: Vec<u8>, content_type: &str) -> Response {
+    // Entri cache lama juga lewat sini, jadi tipenya divalidasi ulang.
+    let content_type = image_cache::cacheable_mime(content_type, &bytes)
+        .unwrap_or_else(|| "application/octet-stream".to_string());
     let length = bytes.len();
     let mut response = Response::new(Body::from(bytes));
     let headers = response.headers_mut();
     headers.insert(
         header::CONTENT_TYPE,
-        HeaderValue::from_str(content_type)
+        HeaderValue::from_str(&content_type)
             .unwrap_or_else(|_| HeaderValue::from_static("image/jpeg")),
     );
+    // SVG bisa berisi script. `attachment` tidak mengganggu <img>, tetapi
+    // mencegah script jalan saat URL proxy dibuka langsung.
+    if content_type == "image/svg+xml" {
+        headers.insert(
+            header::CONTENT_DISPOSITION,
+            HeaderValue::from_static("attachment; filename=\"image.svg\""),
+        );
+    }
     headers.insert(
         header::CACHE_CONTROL,
         HeaderValue::from_str(&format!("public, max-age={}", image_cache::ttl_secs()))
@@ -2369,20 +2463,9 @@ fn logo_layer(bytes: &[u8], target_width: u32) -> Option<image::RgbaImage> {
     ))
 }
 
+#[allow(dead_code)]
 fn manga_type_label(metadata: &BTreeMap<String, String>) -> &'static str {
-    let raw = metadata
-        .get("Tipe:")
-        .or_else(|| metadata.get("Tipe"))
-        .or_else(|| metadata.get("Type:"))
-        .map(|value| value.trim().to_lowercase())
-        .unwrap_or_default();
-    if raw.contains("manhwa") {
-        "Manhwa"
-    } else if raw.contains("manhua") {
-        "Manhua"
-    } else {
-        "Manga"
-    }
+    aliases::type_label(aliases::type_from_metadata(metadata))
 }
 
 fn render_share_card(
@@ -2563,25 +2646,56 @@ async fn fallback_share_image() -> Response {
 
 async fn api_share_image(Query(params): Query<HashMap<String, String>>) -> Response {
     let slug = param(&params, "slug");
-    if slug.is_empty() {
+    if slug.trim().is_empty() {
         return fallback_share_image().await;
     }
+    let selection = aliases::selection_for_request_open(slug.trim(), &param(&params, "sumber"));
+    let canonical_slug = if selection.canonical.trim().is_empty() {
+        slug.trim().to_string()
+    } else {
+        selection.canonical.trim().to_string()
+    };
+    let selected_slug = if selection.slug.trim().is_empty() {
+        canonical_slug.clone()
+    } else {
+        selection.slug.trim().to_string()
+    };
+    let selected_source = {
+        let source = aliases::normalize_source(&selection.source);
+        if source.is_empty() {
+            aliases::source_from_slug(&selected_slug, "").to_string()
+        } else {
+            source.to_string()
+        }
+    };
     let chapter = truncate_text(&decode_text(&param(&params, "chapter")), 48);
     let is_chapter = !chapter.trim().is_empty();
-    // v11 regenerates cards cached with the old hardcoded "BACA MANGA" kicker.
-    let cache_key = format!("share-card:v11:{slug}:{chapter}");
+    // v12 keeps share cards source-aware and stores the canonical title + source
+    // selection so switching mirrors never reuses another source's cover.
+    let cache_key = format!(
+        "share-card:v12:{canonical_slug}:{selected_source}:{chapter}"
+    );
     if let Some(cached) = image_cache::read(&cache_key).await {
         return image_response(cached.bytes, &cached.content_type);
     }
 
-    let detail = db::read_detail(&slug);
+    let mut detail = db::read_detail_exact(&selected_slug);
+    if detail.is_none() && selected_slug != canonical_slug {
+        detail = db::read_detail_exact(&canonical_slug);
+    }
     let title = detail
         .as_ref()
         .map(|detail| decode_text(&detail.title))
         .unwrap_or_default();
     let manga_type = detail
         .as_ref()
-        .map(|detail| manga_type_label(&detail.metadata))
+        .map(|detail| {
+            aliases::type_label(aliases::type_from_row(
+                &selected_slug,
+                "",
+                &detail.metadata,
+            ))
+        })
         .unwrap_or("Manga");
     let cover_url = detail
         .as_ref()
@@ -2771,7 +2885,7 @@ static DESCRIPTION_META_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r#"(?is)<meta\s+[^>]*name\s*=\s*["']description["'][^>]*>\s*"#).unwrap()
 });
 
-fn share_meta_for_path(raw_path: &str) -> Option<ShareMeta> {
+fn share_meta_for_path(raw_path: &str, raw_query: Option<&str>) -> Option<ShareMeta> {
     let segments: Vec<String> = raw_path
         .trim_matches('/')
         .split('/')
@@ -2785,32 +2899,83 @@ fn share_meta_for_path(raw_path: &str) -> Option<ShareMeta> {
         return None;
     }
     let section = segments[0].as_str();
-    if section != "manga" && section != "read" {
+    let is_manga = matches!(section, "manga" | "manhwa" | "manhua");
+    let is_reader = section == "read";
+    if !is_manga && !is_reader {
         return None;
     }
-    let slug = &segments[1];
-    let detail = db::read_detail(slug)?;
+    let requested_slug = segments[1].trim();
+    if requested_slug.is_empty() {
+        return None;
+    }
+    let query = aliases::parse_query_map(raw_query);
+    let sumber = aliases::query_value(&query, "sumber").unwrap_or("");
+    let selection = aliases::selection_for_request_open(requested_slug, sumber);
+    let canonical_slug = if selection.canonical.trim().is_empty() {
+        requested_slug.to_string()
+    } else {
+        selection.canonical.trim().to_string()
+    };
+    let selected_slug = if selection.slug.trim().is_empty() {
+        canonical_slug.clone()
+    } else {
+        selection.slug.trim().to_string()
+    };
+    let selected_source = {
+        let source = aliases::normalize_source(&selection.source);
+        if source.is_empty() {
+            aliases::source_from_slug(&selected_slug, "").to_string()
+        } else {
+            source.to_string()
+        }
+    };
+    let primary_source = {
+        let source = aliases::normalize_source(&selection.primary_source);
+        if source.is_empty() {
+            selected_source.clone()
+        } else {
+            source.to_string()
+        }
+    };
+    let source_query = aliases::source_query(&selected_source, &primary_source);
+    let detail = db::read_detail_exact(&selected_slug)
+        .or_else(|| (selected_slug != canonical_slug).then(|| db::read_detail_exact(&canonical_slug)).flatten())?;
     let manga_title = decode_text(&detail.title);
     if manga_title.is_empty() {
         return None;
     }
 
     let site = site_url();
-    let image_base = format!(
+    let mut image_base = format!(
         "{site}/api/share_image?slug={}&v=2",
-        urlencoding::encode(slug)
+        urlencoding::encode(&canonical_slug)
     );
-    let url = format!("{site}{}", raw_path.trim_end_matches('/'));
+    if let Some(source) = source_query {
+        image_base.push_str(&format!("&sumber={}", urlencoding::encode(source)));
+    }
     let image_alt = format!("Sampul {manga_title}");
-    let synopsis = truncate_text(&decode_text(&detail.desc), 165);
-    let type_label = manga_type_label(&detail.metadata);
 
-    if section == "manga" {
+    if is_manga {
+        let canonical_type = if aliases::is_valid_type(&selection.canonical_type) {
+            aliases::normalize_type(&selection.canonical_type)
+        } else {
+            "manga"
+        };
+        let url = format!(
+            "{site}/{canonical_type}/{}",
+            urlencoding::encode(&canonical_slug)
+        );
+        let synopsis = truncate_text(&decode_text(&detail.desc), 165);
         let description = if synopsis.is_empty() {
             format!("Baca {manga_title} bahasa Indonesia gratis di ToonAmora.")
         } else {
             synopsis
         };
+        let type_label = aliases::type_label(aliases::type_from_row(
+            &selected_slug,
+            "",
+            &detail.metadata,
+        ));
         return Some(ShareMeta {
             title: format!("{manga_title} — Baca {type_label} di ToonAmora"),
             description,
@@ -2820,10 +2985,18 @@ fn share_meta_for_path(raw_path: &str) -> Option<ShareMeta> {
         });
     }
 
-    if segments.len() < 3 {
+    if segments.len() < 3 || segments[2].trim().is_empty() {
         return None;
     }
-    let chapter_segment = &segments[2];
+    let chapter_segment = segments[2].as_str();
+    let mut url = format!(
+        "{site}/read/{}/{}",
+        urlencoding::encode(&canonical_slug),
+        urlencoding::encode(chapter_segment)
+    );
+    if let Some(source) = source_query {
+        url.push_str(&format!("?sumber={}", urlencoding::encode(source)));
+    }
     let label = detail
         .chapters
         .iter()
@@ -2850,6 +3023,100 @@ fn share_meta_for_path(raw_path: &str) -> Option<ShareMeta> {
         image,
         image_alt,
     })
+}
+
+/// Arahkan alias mirror dan prefix tipe yang salah ke satu URL kanonik sambil
+/// mempertahankan pilihan sumber. Mengembalikan target path+query untuk 301.
+fn canonical_redirect(uri: &axum::http::Uri) -> Option<String> {
+    let path = uri.path();
+    let route_path = if path != "/" {
+        let trimmed = path.trim_end_matches('/');
+        if trimmed.is_empty() { "/" } else { trimmed }
+    } else {
+        "/"
+    };
+    let query = aliases::parse_query_map(uri.query());
+    let current_sumber = aliases::query_value(&query, "sumber").map(|value| value.trim().to_string());
+    let trimmed = route_path.strip_prefix('/').unwrap_or(route_path);
+    let (section, rest) = trimmed.split_once('/')?;
+    if matches!(section, "manga" | "manhwa" | "manhua") {
+        let requested_slug = urlencoding::decode(rest)
+            .map(|value| value.into_owned())
+            .unwrap_or_else(|_| rest.to_string());
+        if requested_slug.is_empty() {
+            return None;
+        }
+        let sumber = aliases::query_value(&query, "sumber").unwrap_or("");
+        let selection = aliases::selection_for_request_open(&requested_slug, sumber);
+        let canonical = selection.canonical.trim();
+        if canonical.is_empty() {
+            return None;
+        }
+        let canonical_type = if aliases::is_valid_type(&selection.canonical_type) {
+            aliases::normalize_type(&selection.canonical_type)
+        } else {
+            "manga"
+        };
+        let source_query = aliases::source_query(&selection.source, &selection.primary_source);
+        let overrides: Vec<(&str, String)> = source_query
+            .map(|source| vec![("sumber", source.to_string())])
+            .unwrap_or_default();
+        let target_query = aliases::redirect_query(&query, &overrides, &["sumber"]);
+        let redirect_path = aliases::canonical_path_for_type(canonical, canonical_type);
+        let target = aliases::path_with_query(&redirect_path, &target_query);
+        let target_sumber = aliases::query_value(&target_query, "sumber");
+        let needs_redirect = requested_slug != canonical
+            || section != canonical_type
+            || (current_sumber.is_some()
+                && (target_sumber.is_none()
+                    || current_sumber
+                        .as_deref()
+                        .unwrap_or("")
+                        .to_ascii_lowercase()
+                        != target_sumber.unwrap_or("").to_ascii_lowercase()))
+            || path.contains("//");
+        return needs_redirect.then_some(target);
+    }
+    if section == "read" {
+        let (raw_slug, raw_chapter) = rest.split_once('/')?;
+        let requested_slug = urlencoding::decode(raw_slug)
+            .map(|value| value.into_owned())
+            .unwrap_or_else(|_| raw_slug.to_string());
+        let chapter_segment = urlencoding::decode(raw_chapter)
+            .map(|value| value.into_owned())
+            .unwrap_or_else(|_| raw_chapter.to_string());
+        if requested_slug.is_empty() || chapter_segment.is_empty() {
+            return None;
+        }
+        let sumber = aliases::query_value(&query, "sumber").unwrap_or("");
+        let selection = aliases::selection_for_request_open(&requested_slug, sumber);
+        let canonical = selection.canonical.trim();
+        if canonical.is_empty() {
+            return None;
+        }
+        let source_query = aliases::source_query(&selection.source, &selection.primary_source);
+        let overrides: Vec<(&str, String)> = source_query
+            .map(|source| vec![("sumber", source.to_string())])
+            .unwrap_or_default();
+        let target_query = aliases::redirect_query(&query, &overrides, &["sumber"]);
+        let redirect_path = format!(
+            "/read/{}/{}",
+            urlencoding::encode(canonical),
+            urlencoding::encode(&chapter_segment)
+        );
+        let target = aliases::path_with_query(&redirect_path, &target_query);
+        let target_sumber = aliases::query_value(&target_query, "sumber");
+        let needs_redirect = requested_slug != canonical
+            || (current_sumber.is_some()
+                && (target_sumber.is_none()
+                    || current_sumber
+                        .as_deref()
+                        .unwrap_or("")
+                        .to_ascii_lowercase()
+                        != target_sumber.unwrap_or("").to_ascii_lowercase()));
+        return needs_redirect.then_some(target);
+    }
+    None
 }
 
 fn inject_share_meta(html: &str, meta: &ShareMeta) -> String {
@@ -2968,17 +3235,29 @@ async fn sitemap_xml() -> Response {
 fn build_sitemap() -> Result<String, String> {
     let site = xml_escape(&site_url());
     let conn = db::open().map_err(|err| format!("buka database sitemap: {err}"))?;
+    let canonical_sql = aliases::canonical_condition(&conn, "m");
+    let type_expr = if db::column_exists(&conn, "web_manga_detail", "manga_type") {
+        "m.manga_type"
+    } else {
+        "''"
+    };
+    let sql = format!(
+        "SELECT m.slug, {type_expr}, m.metadata, substr(m.cached_at, 1, 10)
+         FROM web_manga_detail m
+         WHERE m.slug IS NOT NULL AND m.slug <> '' AND {canonical_sql}
+         ORDER BY m.slug"
+    );
     let mut stmt = conn
-        .prepare(
-            "SELECT slug, substr(cached_at, 1, 10)
-             FROM web_manga_detail
-             WHERE slug IS NOT NULL AND slug <> ''
-             ORDER BY slug",
-        )
+        .prepare(&sql)
         .map_err(|err| format!("siapkan query sitemap: {err}"))?;
     let rows = stmt
         .query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                row.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                row.get::<_, Option<String>>(3)?,
+            ))
         })
         .map_err(|err| format!("query sitemap: {err}"))?;
 
@@ -2999,12 +3278,15 @@ fn build_sitemap() -> Result<String, String> {
         out.push_str(&format!("<priority>{priority}</priority></url>\n"));
     }
     for row in rows {
-        let (slug, lastmod) = row.map_err(|err| format!("baca baris sitemap: {err}"))?;
+        let (slug, manga_type, metadata, lastmod) =
+            row.map_err(|err| format!("baca baris sitemap: {err}"))?;
         // Slugs may contain '/' and already-encoded UTF-8, so encode them the
         // same way the app's deep links do. React Router decodes the value
         // exactly once when it reads the route parameter.
+        let metadata = db::parse_metadata(&metadata);
+        let route_type = aliases::type_from_row(&slug, &manga_type, &metadata);
         let encoded = urlencoding::encode(&slug);
-        out.push_str(&format!("  <url><loc>{site}/manga/{encoded}</loc>"));
+        out.push_str(&format!("  <url><loc>{site}/{route_type}/{encoded}</loc>"));
         if let Some(date) = lastmod.filter(|value| {
             value.len() == 10
                 && value.as_bytes().get(4) == Some(&b'-')
@@ -3727,6 +4009,11 @@ async fn serve_catchall(uri: axum::http::Uri) -> Response {
             json!({"error": "Not Found", "message": "API endpoint does not exist."}),
         );
     }
+    if let Some(location) = canonical_redirect(&uri) {
+        if let Ok(value) = HeaderValue::from_str(&location) {
+            return (StatusCode::MOVED_PERMANENTLY, [(header::LOCATION, value)]).into_response();
+        }
+    }
     let Some(relative) = safe_dist_path(&path) else {
         return error(StatusCode::NOT_FOUND, "Not found");
     };
@@ -3754,11 +4041,14 @@ async fn serve_catchall(uri: axum::http::Uri) -> Response {
         .extension()
         .and_then(|extension| extension.to_str())
         .unwrap_or("");
-    let app_route = path.starts_with("manga/") || path.starts_with("read/");
+    let app_route = path.starts_with("manga/")
+        || path.starts_with("manhwa/")
+        || path.starts_with("manhua/")
+        || path.starts_with("read/");
     if !app_route && !extension.is_empty() && extension != "html" {
         return error(StatusCode::NOT_FOUND, "Not found");
     }
-    serve_index_with_meta(share_meta_for_path(uri.path())).await
+    serve_index_with_meta(share_meta_for_path(uri.path(), uri.query())).await
 }
 
 async fn security_headers(request: Request, next: Next) -> Response {
@@ -3994,9 +4284,24 @@ pub fn warm_catalog_tasks() {
         return;
     }
     // A cold start must not wait for the genre taxonomy; warm the SQLite-backed
-    // index and refresh the network copy quietly.
+    // indexes and refresh the network copy quietly. Alias dibangun sebelum
+    // indeks pencarian supaya judul duplikat langsung tersaring.
     tokio::task::spawn_blocking(filters::warm_db_genres);
-    tokio::task::spawn_blocking(db::warm_search_index);
+    tokio::task::spawn_blocking(|| {
+        match aliases::ensure_built() {
+            Ok(Some(result)) => {
+                let rows = result.get("rows").and_then(Value::as_u64).unwrap_or(0);
+                let merged = result
+                    .get("merged_rows")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                eprintln!("[alias] {rows} baris dibangun ({merged} digabung)");
+            }
+            Ok(None) => {}
+            Err(err) => eprintln!("[alias] gagal membangun alias: {err}"),
+        }
+        db::warm_search_index();
+    });
     tokio::task::spawn_blocking(|| {
         let mut seen = HashSet::new();
         let slugs: Vec<String> = db::all_db_genres()

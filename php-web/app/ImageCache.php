@@ -53,13 +53,22 @@ final class ImageCache
         return null;
     }
 
+    private const SAFE_MIMES = [
+        'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif',
+        'image/svg+xml', 'image/bmp', 'image/x-icon',
+    ];
+
+    /**
+     * Content-Type dari upstream tidak boleh diteruskan mentah: nilai seperti
+     * "image/png, text/html" dibaca browser sebagai HTML (XSS di origin ini).
+     */
     public static function cacheableMime(string $contentType, string $bytes): ?string
     {
         if ($bytes === '') {
             return null;
         }
         $mime = strtolower(trim(explode(';', $contentType)[0] ?? ''));
-        if (str_starts_with($mime, 'image/')) {
+        if (in_array($mime, self::SAFE_MIMES, true)) {
             return $mime;
         }
         return self::detectMime($bytes);
@@ -83,11 +92,10 @@ final class ImageCache
             return null;
         }
         $contentType = strtolower(substr($raw, 0, $headerEnd));
-        if (!str_starts_with($contentType, 'image/')) {
-            return null;
-        }
         $bytes = substr($raw, $headerEnd + 1);
-        if ($bytes === '') {
+        // Validasi ulang supaya entri cache lama yang teracuni ikut ditolak.
+        $contentType = self::cacheableMime($contentType, $bytes);
+        if ($contentType === null) {
             return null;
         }
         return ['bytes' => $bytes, 'content_type' => $contentType];

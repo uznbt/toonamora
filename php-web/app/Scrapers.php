@@ -58,6 +58,8 @@ final class Scrapers
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_MAXREDIRS => 10,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
             CURLOPT_TIMEOUT => (int)($opts['timeout'] ?? 20),
             CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_HTTPHEADER => $headers,
@@ -76,6 +78,12 @@ final class Scrapers
         $effective = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
         $errno = curl_errno($ch);
         $error = curl_error($ch);
+        // Upstream yang dibajak bisa redirect ke jaringan internal; jangan
+        // pernah pakai respons yang datang dari IP privat/loopback.
+        $ip = (string)curl_getinfo($ch, CURLINFO_PRIMARY_IP);
+        if ($ip !== '' && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+            return ['status' => 0, 'body' => '', 'url' => $url, 'errno' => -1, 'error' => 'blocked internal address'];
+        }
         return [
             'status' => $status,
             'body' => is_string($body) ? $body : '',

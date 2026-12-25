@@ -100,7 +100,8 @@ final class Http
             return 1;
         }
         $page = (int)$raw;
-        return $page < 1 ? 1 : $page;
+        // Batas atas mencegah overflow saat dikalikan ukuran halaman (error 500).
+        return max(1, min($page, 10000));
     }
 
     public static function isSecure(): bool

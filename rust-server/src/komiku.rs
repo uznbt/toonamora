@@ -875,7 +875,7 @@ pub(crate) fn parse_detail(html: &str, slug: &str) -> MangaDetail {
 }
 
 async fn fetch_and_merge(slug: &str) -> Option<MangaDetail> {
-    let existing = db::read_detail(slug);
+    let existing = db::read_detail_exact(slug);
     let url = format!("https://komiku.org/manga/{slug}/");
     let html = match fetch_html_status(&url).await {
         Ok(html) => html,
@@ -1066,7 +1066,7 @@ pub async fn detail(slug: &str, filters: &UserFilters) -> Result<Value, (u16, Va
         return Err((400, json!({"error": "Invalid slug"})));
     }
 
-    let db_row = db::read_detail(slug);
+    let db_row = db::read_detail_exact(slug);
     let request_count = state::count_request(slug);
     let completed = db_row
         .as_ref()

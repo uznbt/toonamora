@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use toonamora::aliases::{self, BuildAliasOptions};
 use toonamora::db_vfs::{self, PackOptions};
 use toonamora::models::{decode_chapters, encode_chapters};
 use rusqlite::{Connection, params};
@@ -15,6 +16,7 @@ fn main() -> ExitCode {
     let result = match command.as_str() {
         "pack" => pack(&rest),
         "compact" => compact(&rest),
+        "aliases" => build_aliases(&rest),
         "check" => check(&rest),
         "info" => info(&rest),
         "unpack" => unpack(&rest),
@@ -41,9 +43,63 @@ fn usage() {
   toonamora-dbpack pack <play.db> [play.db.omz] [--chunk-size N] [--level 1..19] [--no-verify] [--quiet]
   toonamora-dbpack info <play.db.omz>
   toonamora-dbpack check <play.db.omz>
+  toonamora-dbpack aliases <play.db> [--no-seed] [--canonical SLUG --alias SLUG]...
   toonamora-dbpack unpack <play.db.omz> <hasil.db>
   toonamora-dbpack sql <play.db.omz> \"<sql>\""
     );
+}
+
+fn build_aliases(args: &[String]) -> Result<(), String> {
+    let mut path: Option<PathBuf> = None;
+    let mut options = BuildAliasOptions::default();
+    let mut index = 0;
+    while index < args.len() {
+        let arg = &args[index];
+        if arg == "--no-seed" {
+            options.no_seed = true;
+        } else if arg == "--seed" {
+            options.seed = Some(true);
+        } else if let Some(value) = arg.strip_prefix("--canonical=") {
+            options.canonical = value.trim().to_string();
+        } else if arg == "--canonical" {
+            index += 1;
+            options.canonical = args
+                .get(index)
+                .ok_or_else(|| "--canonical butuh nilai".to_string())?
+                .trim()
+                .to_string();
+        } else if let Some(value) = arg.strip_prefix("--alias=") {
+            options.aliases.push(value.trim().to_string());
+        } else if arg == "--alias" {
+            index += 1;
+            options.aliases.push(
+                args.get(index)
+                    .ok_or_else(|| "--alias butuh nilai".to_string())?
+                    .trim()
+                    .to_string(),
+            );
+        } else if arg.starts_with("--") {
+            return Err(format!("opsi tidak dikenal: {arg}"));
+        } else if path.is_none() {
+            path = Some(PathBuf::from(arg));
+        } else {
+            return Err(format!("argumen tidak dikenal: {arg}"));
+        }
+        index += 1;
+    }
+    let path = path.ok_or_else(|| "database belum diberikan".to_string())?;
+    options.aliases.retain(|alias| !alias.is_empty());
+    if options.canonical.is_empty() != options.aliases.is_empty() {
+        return Err("--canonical dan --alias harus dipakai bersama".to_string());
+    }
+    let mut conn =
+        Connection::open(&path).map_err(|err| format!("buka {}: {err}", path.display()))?;
+    let result = aliases::build_aliases(&mut conn, &options)?;
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&result).unwrap_or_else(|_| result.to_string())
+    );
+    Ok(())
 }
 
 fn option_value(args: &[String], name: &str) -> Option<String> {

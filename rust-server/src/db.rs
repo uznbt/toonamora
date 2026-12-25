@@ -342,6 +342,7 @@ pub fn seed_compressed_store_from(embedded: &[u8]) -> Result<(), String> {
 
 const MERGE_TABLES: &[&str] = &[
     "web_manga_detail",
+    "web_manga_alias",
     "web_chapter_pages",
     "web_home_cache",
     "web_genre_counts",
@@ -570,7 +571,7 @@ fn migrate_offline_downloads(raw: &Path, container: &Path) -> Result<(), String>
     )?;
     write_offline_rows(&conn, &rows)
 }
-fn table_exists(conn: &Connection, name: &str) -> bool {
+pub(crate) fn table_exists(conn: &Connection, name: &str) -> bool {
     conn.query_row(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
         [name],
@@ -580,6 +581,19 @@ fn table_exists(conn: &Connection, name: &str) -> bool {
     .ok()
     .flatten()
     .is_some()
+}
+
+pub(crate) fn column_exists(conn: &Connection, table: &str, column: &str) -> bool {
+    if !table_exists(conn, table) {
+        return false;
+    }
+    let Ok(mut stmt) = conn.prepare(&format!("PRAGMA table_info({table})")) else {
+        return false;
+    };
+    let Ok(columns) = stmt.query_map([], |row| row.get::<_, String>(1)) else {
+        return false;
+    };
+    columns.flatten().any(|name| name == column)
 }
 
 fn genre_keys(genre: &str) -> [String; 3] {
@@ -714,7 +728,15 @@ fn ensure_catalog_schema(conn: &Connection) -> rusqlite::Result<()> {
             metadata TEXT,
             cached_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             source TEXT DEFAULT 'komiku',
-            external_url TEXT DEFAULT ''
+            external_url TEXT DEFAULT '',
+            manga_type TEXT DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS web_manga_alias (
+            alias_slug TEXT PRIMARY KEY,
+            canonical_slug TEXT NOT NULL,
+            source TEXT NOT NULL DEFAULT '',
+            match_type TEXT NOT NULL DEFAULT 'auto',
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
         CREATE TABLE IF NOT EXISTS web_chapter_pages (
             chapter_url TEXT PRIMARY KEY,
@@ -765,10 +787,20 @@ fn ensure_catalog_schema(conn: &Connection) -> rusqlite::Result<()> {
         "external_url",
         "ALTER TABLE web_manga_detail ADD COLUMN external_url TEXT DEFAULT ''",
     )?;
+    ensure_column(
+        conn,
+        "web_manga_detail",
+        "manga_type",
+        "ALTER TABLE web_manga_detail ADD COLUMN manga_type TEXT DEFAULT ''",
+    )?;
     conn.execute_batch(
         r#"
         CREATE INDEX IF NOT EXISTS idx_web_manga_detail_source
             ON web_manga_detail(source);
+        CREATE INDEX IF NOT EXISTS idx_web_manga_alias_canonical
+            ON web_manga_alias(canonical_slug, source);
+        CREATE INDEX IF NOT EXISTS idx_web_manga_alias_source
+            ON web_manga_alias(source);
         CREATE INDEX IF NOT EXISTS idx_catalog_sync_status
             ON catalog_sync_state(source, status);
         "#,
@@ -856,6 +888,16 @@ pub fn write_genre_counts(counts: &HashMap<String, i64>) -> Result<(), String> {
 
 pub fn read_detail(slug: &str) -> Option<MangaDetail> {
     let conn = open().ok()?;
+    let canonical = crate::aliases::resolve(&conn, slug);
+    read_detail_exact_with(&conn, &canonical)
+}
+
+pub fn read_detail_exact(slug: &str) -> Option<MangaDetail> {
+    let conn = open().ok()?;
+    read_detail_exact_with(&conn, slug)
+}
+
+fn read_detail_exact_with(conn: &Connection, slug: &str) -> Option<MangaDetail> {
     let row: Option<(
         String,
         String,
@@ -920,9 +962,32 @@ pub fn write_detail(slug: &str, detail: &MangaDetail) -> Result<(), String> {
     let chapters = encode_chapters(&detail.chapters);
     let metadata = serde_json::to_string(&metadata_to_json(&detail.metadata))
         .map_err(|err| err.to_string())?;
+    let manga_type = crate::aliases::type_from_row(slug, "", &detail.metadata);
     conn.execute(
-        "INSERT OR REPLACE INTO web_manga_detail (slug, title, cover, desc, genres, chapters, metadata) VALUES (?,?,?,?,?,?,?)",
-        params![slug, detail.title, detail.cover, detail.desc, genres, chapters, metadata],
+        r#"
+        INSERT INTO web_manga_detail
+            (slug, title, cover, desc, genres, chapters, metadata, cached_at, source, external_url, manga_type)
+        VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, 'komiku', '', ?)
+        ON CONFLICT(slug) DO UPDATE SET
+            title = excluded.title,
+            cover = excluded.cover,
+            desc = excluded.desc,
+            genres = excluded.genres,
+            chapters = excluded.chapters,
+            metadata = excluded.metadata,
+            cached_at = CURRENT_TIMESTAMP,
+            manga_type = excluded.manga_type
+        "#,
+        params![
+            slug,
+            detail.title,
+            detail.cover,
+            detail.desc,
+            genres,
+            chapters,
+            metadata,
+            manga_type
+        ],
     )
     .map_err(|err| err.to_string())?;
     Ok(())
@@ -950,12 +1015,13 @@ fn write_external_detail_with(
     let chapters = encode_chapters(&detail.chapters);
     let metadata = serde_json::to_string(&metadata_to_json(&detail.metadata))
         .map_err(|err| rusqlite::Error::ToSqlConversionFailure(Box::new(err)))?;
+    let manga_type = crate::aliases::type_from_row(slug, "", &detail.metadata);
     conn.execute(
         r#"
         INSERT INTO web_manga_detail
-            (slug, title, cover, desc, genres, chapters, metadata, cached_at, source, external_url)
+            (slug, title, cover, desc, genres, chapters, metadata, cached_at, source, external_url, manga_type)
         VALUES
-            (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?)
+            (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?, ?)
         ON CONFLICT(slug) DO UPDATE SET
             title = excluded.title,
             cover = excluded.cover,
@@ -965,7 +1031,8 @@ fn write_external_detail_with(
             metadata = excluded.metadata,
             cached_at = CURRENT_TIMESTAMP,
             source = excluded.source,
-            external_url = excluded.external_url
+            external_url = excluded.external_url,
+            manga_type = excluded.manga_type
         "#,
         params![
             slug,
@@ -976,7 +1043,8 @@ fn write_external_detail_with(
             chapters,
             metadata,
             source,
-            detail.external_url
+            detail.external_url,
+            manga_type
         ],
     )?;
     Ok(())
@@ -993,12 +1061,13 @@ pub fn upsert_sync_detail(
     let chapters = encode_chapters(&row.chapters);
     let metadata = serde_json::to_string(&metadata_to_json(&row.metadata))
         .map_err(|err| rusqlite::Error::ToSqlConversionFailure(Box::new(err)))?;
+    let manga_type = crate::aliases::type_from_row(&row.slug, "", &row.metadata);
     conn.execute(
         r#"
         INSERT INTO web_manga_detail
-            (slug, title, cover, desc, genres, chapters, metadata, cached_at, source, external_url)
+            (slug, title, cover, desc, genres, chapters, metadata, cached_at, source, external_url, manga_type)
         VALUES
-            (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?)
+            (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?, ?)
         ON CONFLICT(slug) DO UPDATE SET
             title = excluded.title,
             cover = excluded.cover,
@@ -1008,7 +1077,8 @@ pub fn upsert_sync_detail(
             metadata = excluded.metadata,
             cached_at = CURRENT_TIMESTAMP,
             source = excluded.source,
-            external_url = excluded.external_url
+            external_url = excluded.external_url,
+            manga_type = excluded.manga_type
         "#,
         params![
             row.slug,
@@ -1019,7 +1089,8 @@ pub fn upsert_sync_detail(
             chapters,
             metadata,
             row.source,
-            row.external_url
+            row.external_url,
+            manga_type
         ],
     )?;
     Ok(())
@@ -1354,6 +1425,7 @@ pub fn query_pustaka(
         })
         .collect();
     let indexed_genre = !regular_genres.is_empty() && table_exists(&conn, "web_manga_genres");
+    let canonical_sql = crate::aliases::canonical_condition(&conn, "m");
 
     let mut sql = String::new();
     let mut params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
@@ -1365,8 +1437,9 @@ pub fn query_pustaka(
         sql.push_str(
             "SELECT m.slug, m.title, m.cover, m.desc, m.genres, m.chapters, m.metadata \
              FROM web_manga_genres g JOIN web_manga_detail m ON m.slug = g.slug \
-             WHERE g.key IN (?, ?, ?)",
+             WHERE g.key IN (?, ?, ?) AND ",
         );
+        sql.push_str(&canonical_sql);
         for key in genre_keys(regular_genres[0]) {
             params.push(Box::new(key));
         }
@@ -1427,6 +1500,7 @@ pub fn query_pustaka(
             ));
             params.push(Box::new(tipe.to_ascii_lowercase()));
         }
+        clauses.push(canonical_sql);
         if !clauses.is_empty() {
             sql.push_str(" WHERE ");
             sql.push_str(&clauses.join(" AND "));
@@ -1564,12 +1638,14 @@ fn search_index_lock() -> &'static Mutex<Option<SearchIndex>> {
 }
 
 fn load_search_docs(conn: &Connection) -> rusqlite::Result<Vec<SearchDoc>> {
+    let canonical_sql = crate::aliases::canonical_condition(conn, "m");
     let sql = format!(
-        "SELECT COALESCE(slug, ''), COALESCE(title, ''), \
-                COALESCE(CAST(json_extract(metadata, '$.Judul Alternatif:') AS TEXT), \
-                         CAST(json_extract(metadata, '$.Judul Alternatif') AS TEXT), ''), \
-                {LATEST_DATE_EXPR} \
-         FROM web_manga_detail"
+        "SELECT COALESCE(m.slug, ''), COALESCE(m.title, ''), \
+                COALESCE(CAST(json_extract(m.metadata, '$.Judul Alternatif:') AS TEXT), \
+                         CAST(json_extract(m.metadata, '$.Judul Alternatif') AS TEXT), ''), \
+                {latest} \
+         FROM web_manga_detail m WHERE {canonical_sql}",
+        latest = LATEST_DATE_EXPR.replace("metadata", "m.metadata")
     );
     let mut stmt = conn.prepare(&sql)?;
     let rows = stmt.query_map([], |row| {
@@ -1596,6 +1672,13 @@ fn load_search_docs(conn: &Connection) -> rusqlite::Result<Vec<SearchDoc>> {
 /// couple of seconds on a cold start.
 pub fn warm_search_index() {
     let _ = search_docs();
+}
+
+/// Drop the in-memory search index after a catalog or alias rebuild.
+pub fn invalidate_search_cache() {
+    if let Ok(mut guard) = search_index_lock().lock() {
+        *guard = None;
+    }
 }
 
 fn search_docs() -> Result<Arc<Vec<SearchDoc>>, String> {
@@ -1929,10 +2012,14 @@ pub fn catalog_genre_counts() -> HashMap<String, i64> {
         return HashMap::new();
     };
     let mut counts: HashMap<String, i64> = HashMap::new();
+    let canonical_sql = crate::aliases::canonical_condition(&conn, "m");
     if table_exists(&conn, "web_manga_genres") {
-        if let Ok(mut stmt) = conn.prepare(
-            "SELECT key, COUNT(*) FROM web_manga_genres WHERE trim(key) <> '' GROUP BY key",
-        ) {
+        let sql = format!(
+            "SELECT g.key, COUNT(*) FROM web_manga_genres g \
+             JOIN web_manga_detail m ON m.slug = g.slug \
+             WHERE trim(g.key) <> '' AND {canonical_sql} GROUP BY g.key"
+        );
+        if let Ok(mut stmt) = conn.prepare(&sql) {
             if let Ok(rows) = stmt.query_map([], |row| {
                 Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
             }) {
@@ -1948,7 +2035,8 @@ pub fn catalog_genre_counts() -> HashMap<String, i64> {
     if !counts.is_empty() {
         return counts;
     }
-    let Ok(mut stmt) = conn.prepare("SELECT genres FROM web_manga_detail") else {
+    let sql = format!("SELECT m.genres FROM web_manga_detail m WHERE {canonical_sql}");
+    let Ok(mut stmt) = conn.prepare(&sql) else {
         return counts;
     };
     let Ok(rows) = stmt.query_map([], |row| row.get::<_, String>(0)) else {
@@ -1977,6 +2065,14 @@ pub fn genre_covers(slugs: &[String]) -> HashMap<String, String> {
     };
     let mut covers: HashMap<String, String> = HashMap::new();
     let mut used: HashSet<String> = HashSet::new();
+    let canonical_sql = crate::aliases::canonical_condition(&conn, "m");
+    let cover_sql = format!(
+        "SELECT m.cover FROM web_manga_genres g \
+         JOIN web_manga_detail m ON m.slug = g.slug \
+         WHERE g.key = ? AND {canonical_sql} \
+         ORDER BY g.latest_date DESC, g.slug DESC \
+         LIMIT 1 OFFSET ?"
+    );
     for slug in slugs {
         let key = util::normalize_genre_key(slug);
         if key.is_empty() {
@@ -2010,11 +2106,7 @@ pub fn genre_covers(slugs: &[String]) -> HashMap<String, String> {
             for &skip in &skips {
                 let cover: Option<String> = conn
                     .query_row(
-                        "SELECT m.cover FROM web_manga_genres g \
-                         JOIN web_manga_detail m ON m.slug = g.slug \
-                         WHERE g.key = ? \
-                         ORDER BY g.latest_date DESC, g.slug DESC \
-                         LIMIT 1 OFFSET ?",
+                        &cover_sql,
                         params![candidate, skip],
                         |row| row.get::<_, String>(0),
                     )
@@ -2076,14 +2168,14 @@ pub fn details_by_genre(genre_name: &str, limit: i64) -> Option<Vec<GenreRow>> {
         return None;
     }
     let keys = genre_keys(genre_name);
-    let mut stmt = conn
-        .prepare(
-            "SELECT m.slug, m.title, m.cover, m.genres, m.metadata \
-             FROM web_manga_genres g JOIN web_manga_detail m ON m.slug = g.slug \
-             WHERE g.key IN (?, ?, ?) \
-             ORDER BY g.latest_date DESC, g.slug DESC LIMIT ?",
-        )
-        .ok()?;
+    let canonical_sql = crate::aliases::canonical_condition(&conn, "m");
+    let sql = format!(
+        "SELECT m.slug, m.title, m.cover, m.genres, m.metadata \
+         FROM web_manga_genres g JOIN web_manga_detail m ON m.slug = g.slug \
+         WHERE g.key IN (?, ?, ?) AND {canonical_sql} \
+         ORDER BY g.latest_date DESC, g.slug DESC LIMIT ?"
+    );
+    let mut stmt = conn.prepare(&sql).ok()?;
     let rows = stmt
         .query_map(params![keys[0], keys[1], keys[2], limit], genre_row)
         .ok()?;
@@ -2094,10 +2186,14 @@ pub fn all_db_genres() -> Vec<String> {
     let Ok(conn) = open() else {
         return Vec::new();
     };
+    let canonical_sql = crate::aliases::canonical_condition(&conn, "m");
     if table_exists(&conn, "web_manga_genres") {
-        let Ok(mut stmt) =
-            conn.prepare("SELECT DISTINCT genre FROM web_manga_genres WHERE trim(genre) <> '' ORDER BY genre")
-        else {
+        let sql = format!(
+            "SELECT DISTINCT g.genre FROM web_manga_genres g \
+             JOIN web_manga_detail m ON m.slug = g.slug \
+             WHERE trim(g.genre) <> '' AND {canonical_sql} ORDER BY g.genre"
+        );
+        let Ok(mut stmt) = conn.prepare(&sql) else {
             return Vec::new();
         };
         let Ok(rows) = stmt.query_map([], |row| row.get::<_, String>(0)) else {
@@ -2105,7 +2201,8 @@ pub fn all_db_genres() -> Vec<String> {
         };
         return rows.flatten().collect();
     }
-    let Ok(mut stmt) = conn.prepare("SELECT genres FROM web_manga_detail") else {
+    let sql = format!("SELECT m.genres FROM web_manga_detail m WHERE {canonical_sql}");
+    let Ok(mut stmt) = conn.prepare(&sql) else {
         return Vec::new();
     };
     let Ok(rows) = stmt.query_map([], |row| row.get::<_, String>(0)) else {
@@ -2128,20 +2225,26 @@ pub fn count_genre_in_db(genre_name: &str) -> i64 {
     let Ok(conn) = open() else {
         return 0;
     };
+    let canonical_sql = crate::aliases::canonical_condition(&conn, "m");
     if table_exists(&conn, "web_manga_genres") {
         let keys = genre_keys(genre_name);
+        let sql = format!(
+            "SELECT COUNT(*) FROM web_manga_genres g \
+             JOIN web_manga_detail m ON m.slug = g.slug \
+             WHERE g.key IN (?, ?, ?) AND {canonical_sql}"
+        );
         return conn
-            .query_row(
-                "SELECT COUNT(*) FROM web_manga_genres WHERE key IN (?, ?, ?)",
-                params![keys[0], keys[1], keys[2]],
-                |row| row.get(0),
-            )
+            .query_row(&sql, params![keys[0], keys[1], keys[2]], |row| row.get(0))
             .unwrap_or(0);
     }
     let dashed = genre_name.replace(' ', "-");
     let spaced = genre_name.replace('-', " ");
+    let sql = format!(
+        "SELECT COUNT(*) FROM web_manga_detail m \
+         WHERE (m.genres LIKE ? OR m.genres LIKE ? OR m.genres LIKE ?) AND {canonical_sql}"
+    );
     conn.query_row(
-        "SELECT COUNT(*) FROM web_manga_detail WHERE (genres LIKE ? OR genres LIKE ? OR genres LIKE ?)",
+        &sql,
         params![
             format!("%\"{genre_name}\"%"),
             format!("%\"{spaced}\"%"),
@@ -2156,9 +2259,12 @@ pub fn all_details() -> Vec<PustakaRow> {
     let Ok(conn) = open() else {
         return Vec::new();
     };
-    let Ok(mut stmt) = conn.prepare(
-        "SELECT slug, title, cover, desc, genres, chapters, metadata FROM web_manga_detail",
-    ) else {
+    let canonical_sql = crate::aliases::canonical_condition(&conn, "m");
+    let sql = format!(
+        "SELECT m.slug, m.title, m.cover, m.desc, m.genres, m.chapters, m.metadata \
+         FROM web_manga_detail m WHERE {canonical_sql}"
+    );
+    let Ok(mut stmt) = conn.prepare(&sql) else {
         return Vec::new();
     };
     let Ok(rows) = stmt.query_map([], |row| {
@@ -2198,9 +2304,12 @@ pub fn fallback_home(genre_items: Vec<Value>) -> Value {
     let Ok(conn) = open() else {
         return Value::Array(sections);
     };
+    let canonical_sql = crate::aliases::canonical_condition(&conn, "m");
     let sql = format!(
-        "SELECT slug, title, cover, desc, genres, metadata FROM web_manga_detail \
-         ORDER BY {LATEST_DATE_EXPR} DESC, slug DESC LIMIT 20"
+        "SELECT m.slug, m.title, m.cover, m.desc, m.genres, m.metadata FROM web_manga_detail m \
+         WHERE {canonical_sql} \
+         ORDER BY {} DESC, m.slug DESC LIMIT 20",
+        LATEST_DATE_EXPR.replace("metadata", "m.metadata")
     );
     let Ok(mut stmt) = conn.prepare(&sql) else {
         return Value::Array(sections);

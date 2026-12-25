@@ -70,7 +70,20 @@ fn detect_mime(bytes: &[u8]) -> Option<&'static str> {
 /// Normalise a response into the MIME type stored in the cache. Non-image
 /// responses (for example an HTML challenge page) are rejected so they cannot
 /// poison the cache.
-fn cacheable_mime(content_type: &str, bytes: &[u8]) -> Option<String> {
+/// Allowlist: nilai upstream seperti "image/png, text/html" dibaca browser
+/// sebagai HTML, jadi tidak boleh diteruskan mentah.
+const SAFE_MIMES: [&str; 8] = [
+    "image/jpeg",
+    "image/png",
+    "image/gif",
+    "image/webp",
+    "image/avif",
+    "image/svg+xml",
+    "image/bmp",
+    "image/x-icon",
+];
+
+pub(crate) fn cacheable_mime(content_type: &str, bytes: &[u8]) -> Option<String> {
     if bytes.is_empty() {
         return None;
     }
@@ -80,7 +93,7 @@ fn cacheable_mime(content_type: &str, bytes: &[u8]) -> Option<String> {
         .unwrap_or("")
         .trim()
         .to_ascii_lowercase();
-    if mime.starts_with("image/") {
+    if SAFE_MIMES.contains(&mime.as_str()) {
         return Some(mime);
     }
     detect_mime(bytes).map(str::to_string)

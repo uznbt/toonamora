@@ -3,6 +3,7 @@
 
 use std::io::{self, Write};
 
+use toonamora::aliases::{self, BuildAliasOptions};
 use toonamora::util::UserFilters;
 use toonamora::{CoreConfig, db, init, komiku, models::MangaDetail, util};
 use serde_json::Value;
@@ -193,7 +194,7 @@ async fn warm_genre(name: &str, options: &Options) {
             }
             processed += 1;
 
-            if db::read_detail(&slug).is_some() {
+            if db::read_detail_exact(&slug).is_some() {
                 skipped += 1;
                 println!("  [=] {slug} — sudah ada di database");
                 continue;
@@ -309,7 +310,7 @@ async fn warm_slug_file(path: &str, options: &Options) {
         let done = done.clone();
         tasks.spawn(async move {
             let _permit = permit;
-            let result = if db::read_detail(&slug).is_some() {
+            let result = if db::read_detail_exact(&slug).is_some() {
                 Ok(false)
             } else {
                 komiku::detail(&slug, &filters()).await.map(|_| true)
@@ -346,12 +347,12 @@ async fn resolve_detail(raw: &str) -> Option<(String, MangaDetail)> {
         return None;
     }
 
-    if let Some(detail) = db::read_detail(&initial) {
+    if let Some(detail) = db::read_detail_exact(&initial) {
         return Some((initial, detail));
     }
     match komiku::detail(&initial, &filters()).await {
         Ok(_) => {
-            if let Some(detail) = db::read_detail(&initial) {
+            if let Some(detail) = db::read_detail_exact(&initial) {
                 return Some((initial, detail));
             }
         }
@@ -372,11 +373,11 @@ async fn resolve_detail(raw: &str) -> Option<(String, MangaDetail)> {
         if slug.is_empty() {
             continue;
         }
-        if db::read_detail(&slug).is_some() {
-            return Some((slug.clone(), db::read_detail(&slug).unwrap()));
+        if db::read_detail_exact(&slug).is_some() {
+            return Some((slug.clone(), db::read_detail_exact(&slug).unwrap()));
         }
         if komiku::detail(&slug, &filters()).await.is_ok() {
-            if let Some(detail) = db::read_detail(&slug) {
+            if let Some(detail) = db::read_detail_exact(&slug) {
                 println!("  [+] Memakai slug hasil pencarian: {slug}");
                 return Some((slug, detail));
             }
@@ -584,6 +585,19 @@ async fn main() {
             eprintln!("[-] Perintah tidak dikenal: {other}");
             usage();
             std::process::exit(1);
+        }
+    }
+    if command != "--help" && command != "-h" {
+        match aliases::rebuild_aliases(&BuildAliasOptions::default()) {
+            Ok(result) => {
+                let rows = result.get("rows").and_then(Value::as_u64).unwrap_or(0);
+                let merged = result
+                    .get("merged_rows")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                println!("[alias] {rows} baris ({merged} digabung)");
+            }
+            Err(err) => eprintln!("[alias] gagal membangun ulang alias: {err}"),
         }
     }
 }

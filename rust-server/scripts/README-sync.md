@@ -67,6 +67,27 @@ Program membuat tabel `catalog_sync_state` dan menambahkan dua kolom ke
 - Wurmz: `wurmz~<tipe>/<slug>`
 - CGBUM: `cgbum~<slug>`
 
+## Alias kanonik
+
+Tabel `web_manga_alias` memetakan slug mirror ke slug kanonik lintas sumber.
+`toonamora-sync` dan `toonamora-preload` membangun ulang tabel ini otomatis
+setelah selesai. Untuk membangun ulang manual di database mentah:
+
+```sh
+cd rust-server
+cargo run --release --bin toonamora-dbpack -- aliases ../play.db
+```
+
+Override manual mengikuti perilaku PHP:
+
+```sh
+./target/release/toonamora-dbpack aliases ../play.db \
+  --canonical job-change-log --alias "cgbum~job-change-logcgbum"
+```
+
+Server juga membangun tabel alias sekali saat startup bila katalog lama belum
+memilikinya.
+
 ## Komiku
 
 Komiku belum ditangani di sini karena Cloudflare memblokir akses dari banyak

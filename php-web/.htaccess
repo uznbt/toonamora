@@ -27,6 +27,11 @@ AddDefaultCharset UTF-8
     RewriteRule ^(?:app|storage|tools|cron)(?:/|$) - [F,L]
     RewriteRule ^(?:schema\.sql|config\.example\.php)$ - [F,L]
 
+    # Log, backup, dump, dokumentasi, dan dotfile tidak boleh diunduh.
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule (?:(?:^|/)error_log|\.(?:log|md|bak|old|orig|swp|sql|zip|sqlite|db|ini))$ - [F,L,NC]
+    RewriteRule (?:^|/)\.(?!well-known/) - [F,L]
+
     # API PHP.
     RewriteRule ^api(?:/.*)?$ api.php [QSA,L]
 

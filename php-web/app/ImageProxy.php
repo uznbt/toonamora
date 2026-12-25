@@ -211,8 +211,8 @@ final class ImageProxy
         $remote = self::fetchRemoteImage($imgUrl, $host);
         if ($remote['status'] === self::RESULT_OK) {
             $bytes = (string)$remote['bytes'];
-            $contentType = (string)$remote['content_type'];
-            if (!ImageCache::looksLikeImage($contentType, $bytes)) {
+            $contentType = ImageCache::cacheableMime((string)$remote['content_type'], $bytes);
+            if ($contentType === null) {
                 $stale = ImageCache::readStale($imgUrl);
                 if ($stale !== null) {
                     self::send($stale['bytes'], $stale['content_type']);
@@ -227,7 +227,8 @@ final class ImageProxy
         if ($stale !== null) {
             self::send($stale['bytes'], $stale['content_type']);
         }
-        Http::error(502, (string)($remote['error'] ?? 'Gagal mengambil gambar'));
+        error_log('[TOONAMORA] proxy_image: ' . (string)($remote['error'] ?? '?'));
+        Http::error(502, 'Gagal mengambil gambar');
     }
 
     /** @return array{status:string,bytes?:string} */

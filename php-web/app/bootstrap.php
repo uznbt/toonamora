@@ -5,6 +5,9 @@ if (!defined('TOONAMORA_ROOT')) {
     define('TOONAMORA_ROOT', dirname(__DIR__));
 }
 
+// index.php, sitemap.php, dan tool.php tidak boleh menampilkan error PHP.
+ini_set('display_errors', '0');
+
 require_once __DIR__ . '/Config.php';
 require_once __DIR__ . '/Db.php';
 require_once __DIR__ . '/RateLimit.php';

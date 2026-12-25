@@ -45,6 +45,13 @@ if ($input === [] && str_contains(strtolower(Http::header('content-type')), 'app
 // Token sengaja TIDAK diterima lewat $_GET: query string gampang nyangkut
 // di access log server dan riwayat browser. Kirim lewat body POST atau
 // header X-Toonamora-Tool-Token.
+// Rem brute force. Dihitung sebelum token dicek, jadi tebakan yang benar pun
+// tertahan setelah kuota habis. Cukup longgar untuk impor berulang.
+if (!RateLimit::allow('tool', Http::clientIp(), 60, 600)) {
+    header('Retry-After: 600');
+    toonamora_tool_respond(429, ['error' => 'Terlalu banyak permintaan']);
+}
+
 $provided = (string)($input['token'] ?? Http::header('x-toonamora-tool-token'));
 if ($provided === '' || !hash_equals(trim($token), $provided)) {
     toonamora_tool_respond(401, ['error' => 'Token tidak valid']);

@@ -530,7 +530,11 @@ final class Api
 
     private static function apiSearch(): void
     {
-        $query = Http::query('q');
+        // Batasi panjang dan jumlah kata: fuzzy search berbiaya
+        // (kata x judul), query 8 KB bisa memakan belasan detik CPU.
+        $query = mb_substr(Http::query('q'), 0, 100, 'UTF-8');
+        $words = preg_split('/\s+/u', $query, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $query = implode(' ', array_slice($words, 0, 8));
         if ($query === '') {
             Http::error(400, 'Missing query param: q');
         }
@@ -1148,6 +1152,12 @@ final class Api
         if ($cached !== null) {
             self::sendShareImage($cached['bytes'], $cached['content_type']);
             return;
+        }
+
+        // Hanya render baru (cache miss) yang dibatasi: tiap nilai `chapter`
+        // unik memicu GD + tulis disk.
+        if (!RateLimit::allow('share_render', Http::clientIp(), 60, 600)) {
+            Http::error(429, 'Terlalu banyak permintaan.', ['Retry-After' => '600']);
         }
 
         $detail = Catalog::readDetailExact($selectedSlug);
