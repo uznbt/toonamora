@@ -847,7 +847,7 @@ export default function MangaDetail() {
   };
 
   useEffect(() => {
-    if (activeTab === 'preview' && !manga?.readerExternal && manga?.chapters?.length > 0 && !previewData && !previewLoading) {
+    if (activeTab === 'preview' && !manga?.readerExternal && manga?.chapters?.length > 0 && !previewData && !previewError && !previewLoading) {
       const fetchPreview = async () => {
         setPreviewLoading(true);
         try {
@@ -864,10 +864,10 @@ export default function MangaDetail() {
       };
       fetchPreview();
     }
-  }, [activeTab, manga, previewData, previewLoading]);
+  }, [activeTab, manga, previewData, previewError, previewLoading]);
 
   useEffect(() => {
-    if (!(activeTab === 'similar' || isDesktop) || similarData || similarLoading) return;
+    if (!(activeTab === 'similar' || isDesktop) || similarData || similarError || similarLoading) return;
 
     const mangaGenres = [...new Set((manga?.genres || []).map(g => String(g).trim()).filter(Boolean))];
     if (mangaGenres.length === 0) return;
@@ -930,7 +930,7 @@ export default function MangaDetail() {
       }
     };
     fetchSimilar();
-  }, [activeTab, isDesktop, manga, similarData, similarLoading, canonicalSlug, canonicalType]);
+  }, [activeTab, isDesktop, manga, similarData, similarError, similarLoading, canonicalSlug, canonicalType]);
 
   useEffect(() => {
     if (!manga || !detailReady || error || blockedGenre) return;
