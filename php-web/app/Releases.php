@@ -5,6 +5,7 @@ final class Releases
 {
     private const REPO = 'uznbt/toonamora';
     private const API_URL = 'https://api.github.com/repos/' . self::REPO . '/releases/latest';
+    private const RELEASES_API_URL = 'https://api.github.com/repos/' . self::REPO . '/releases?per_page=100';
     private const REPO_URL = 'https://github.com/' . self::REPO;
     private const RELEASES_URL = self::REPO_URL . '/releases';
     private const CACHE_TTL = 600;
@@ -163,7 +164,34 @@ final class Releases
     /** @return array<string,mixed> */
     private static function fetchLatest(): array
     {
-        $ch = curl_init(self::API_URL);
+        $release = self::githubJson(self::API_URL);
+        $assets = self::normalizeAssets($release);
+        $platforms = self::buildPlatforms($assets);
+        self::applyFallbackPlatforms($release, $platforms);
+
+        $tag = (string)($release['tag_name'] ?? '');
+        $name = trim((string)($release['name'] ?? ''));
+        if ($name === '') {
+            $name = $tag;
+        }
+
+        return [
+            'version' => preg_replace('/^v/i', '', $tag) ?? $tag,
+            'tag' => $tag,
+            'name' => $name,
+            'publishedAt' => (string)($release['published_at'] ?? ''),
+            'releaseUrl' => self::releaseUrl($release),
+            'repoUrl' => self::REPO_URL,
+            'releasesUrl' => self::RELEASES_URL,
+            'checksums' => self::checksumUrls($assets),
+            'platforms' => $platforms,
+        ];
+    }
+
+    /** @return array<int|string,mixed> */
+    private static function githubJson(string $url): array
+    {
+        $ch = curl_init($url);
         if ($ch === false) {
             throw new RuntimeException('GitHub tidak bisa dihubungi dari server.');
         }
@@ -209,17 +237,19 @@ final class Releases
             throw new RuntimeException('GitHub mengembalikan status ' . $status . '.');
         }
 
-        $release = json_decode($raw, true);
-        if (!is_array($release)) {
+        $data = json_decode($raw, true);
+        if (!is_array($data)) {
             throw new RuntimeException('Format rilis GitHub tidak dikenali.');
         }
+        return $data;
+    }
 
-        $tag = (string)($release['tag_name'] ?? '');
-        $name = trim((string)($release['name'] ?? ''));
-        if ($name === '') {
-            $name = $tag;
-        }
-
+    /**
+     * @param array<string,mixed> $release
+     * @return array<int,array{name:string,size:int,url:string}>
+     */
+    private static function normalizeAssets(array $release): array
+    {
         $assets = [];
         foreach (($release['assets'] ?? []) as $asset) {
             if (!is_array($asset)) {
@@ -236,23 +266,88 @@ final class Releases
                 'url' => $url,
             ];
         }
+        return $assets;
+    }
 
-        $releaseUrl = trim((string)($release['html_url'] ?? ''));
-        if ($releaseUrl === '') {
-            $releaseUrl = self::RELEASES_URL;
+    /** @param array<string,mixed> $release */
+    private static function releaseUrl(array $release): string
+    {
+        $url = trim((string)($release['html_url'] ?? ''));
+        if ($url !== '') {
+            return $url;
+        }
+        $tag = trim((string)($release['tag_name'] ?? ''));
+        return $tag !== ''
+            ? self::RELEASES_URL . '/tag/' . rawurlencode($tag)
+            : self::RELEASES_URL;
+    }
+
+    /**
+     * Paket yang tidak ikut di-build di rilis terbaru diambil dari rilis
+     * stabil sebelumnya yang masih memilikinya.
+     *
+     * @param array<string,mixed> $latestRelease
+     * @param array<int,array<string,mixed>> $platforms
+     */
+    private static function applyFallbackPlatforms(array $latestRelease, array &$platforms): void
+    {
+        $missing = [];
+        foreach ($platforms as $index => $platform) {
+            $files = $platform['files'] ?? [];
+            if (!is_array($files) || $files === []) {
+                $missing[(string)($platform['id'] ?? '')] = $index;
+            }
+        }
+        if ($missing === []) {
+            return;
         }
 
-        return [
-            'version' => preg_replace('/^v/i', '', $tag) ?? $tag,
-            'tag' => $tag,
-            'name' => $name,
-            'publishedAt' => (string)($release['published_at'] ?? ''),
-            'releaseUrl' => $releaseUrl,
-            'repoUrl' => self::REPO_URL,
-            'releasesUrl' => self::RELEASES_URL,
-            'checksums' => self::checksumUrls($assets),
-            'platforms' => self::buildPlatforms($assets),
-        ];
+        try {
+            $releases = self::githubJson(self::RELEASES_API_URL);
+        } catch (Throwable $e) {
+            return;
+        }
+
+        $latestId = $latestRelease['id'] ?? null;
+        $latestTag = (string)($latestRelease['tag_name'] ?? '');
+
+        foreach ($releases as $release) {
+            if (!is_array($release) || !empty($release['draft']) || !empty($release['prerelease'])) {
+                continue;
+            }
+            $tag = (string)($release['tag_name'] ?? '');
+            if (($latestId !== null && ($release['id'] ?? null) === $latestId) || $tag === $latestTag) {
+                continue;
+            }
+
+            $assets = self::normalizeAssets($release);
+            if ($assets === []) {
+                continue;
+            }
+
+            $candidatePlatforms = self::buildPlatforms($assets);
+            foreach ($candidatePlatforms as $candidate) {
+                $id = (string)($candidate['id'] ?? '');
+                if (!isset($missing[$id]) || ($candidate['files'] ?? []) === []) {
+                    continue;
+                }
+
+                $index = $missing[$id];
+                $platforms[$index]['files'] = $candidate['files'];
+                $platforms[$index]['source'] = [
+                    'tag' => $tag,
+                    'version' => preg_replace('/^v/i', '', $tag) ?? $tag,
+                    'publishedAt' => (string)($release['published_at'] ?? ''),
+                    'releaseUrl' => self::releaseUrl($release),
+                    'checksums' => self::checksumUrls($assets),
+                ];
+                unset($missing[$id]);
+            }
+
+            if ($missing === []) {
+                break;
+            }
+        }
     }
 
     /** @param array<int,array{name:string,size:int,url:string}> $assets */

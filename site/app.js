@@ -111,6 +111,27 @@ function createPlatform(platform) {
   const note = createEl("p", "platform-note", platform.note);
   head.append(title, note);
 
+  if (platform.source) {
+    const source = createEl("p", "platform-note platform-source");
+    source.append(document.createTextNode("Paket dari rilis "));
+    const sourceLabel = platform.source.tag
+      || (platform.source.version ? `v${platform.source.version}` : "sebelumnya");
+    if (platform.source.releaseUrl) {
+      const releaseLink = createEl("a", null, sourceLabel);
+      releaseLink.href = platform.source.releaseUrl;
+      source.append(releaseLink);
+    } else {
+      source.append(document.createTextNode(sourceLabel));
+    }
+    if (platform.source.checksums?.all) {
+      source.append(document.createTextNode(" · "));
+      const checksumLink = createEl("a", null, "checksum");
+      checksumLink.href = platform.source.checksums.all;
+      source.append(checksumLink);
+    }
+    head.append(source);
+  }
+
   const files = createEl("div", "platform-files");
 
   if (platform.files.length === 0) {

@@ -544,6 +544,18 @@ html[data-theme="ink"] .brand-light {
   line-height: 1.55;
 }
 
+.platform-source a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+
+.platform-source a:hover {
+  color: var(--accent);
+  text-decoration-color: currentColor;
+}
+
 .platform-files {
   min-width: 0;
 }

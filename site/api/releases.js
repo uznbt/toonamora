@@ -1,7 +1,8 @@
 const REPO = 'uznbt/toonamora';
 const REPO_URL = `https://github.com/${REPO}`;
 const RELEASES_URL = `${REPO_URL}/releases`;
-const API_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
+const LATEST_API_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
+const RELEASES_API_URL = `https://api.github.com/repos/${REPO}/releases?per_page=100`;
 
 const PLATFORMS = [
   {
@@ -133,6 +134,22 @@ const PLATFORMS = [
   },
 ];
 
+function releaseAssets(release) {
+  return Array.isArray(release?.assets) ? release.assets : [];
+}
+
+function releaseVersion(release) {
+  const tag = String(release?.tag_name || '');
+  return tag.replace(/^v/i, '');
+}
+
+function releaseUrl(release) {
+  const url = String(release?.html_url || '');
+  if (url) return url;
+  const tag = String(release?.tag_name || '');
+  return tag ? `${RELEASES_URL}/tag/${encodeURIComponent(tag)}` : RELEASES_URL;
+}
+
 function buildPlatforms(assets) {
   const claimed = new Set();
 
@@ -177,7 +194,7 @@ function checksumUrls(assets) {
   };
 }
 
-async function fetchRelease() {
+async function fetchGithub(url) {
   const headers = {
     Accept: 'application/vnd.github+json',
     'User-Agent': 'toonamora-download-page',
@@ -188,7 +205,7 @@ async function fetchRelease() {
     headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   }
 
-  const response = await fetch(API_URL, {
+  const response = await fetch(url, {
     headers,
     signal: AbortSignal.timeout(8000),
   });
@@ -203,6 +220,54 @@ async function fetchRelease() {
   return response.json();
 }
 
+async function applyFallbackPlatforms(latestRelease, platforms) {
+  const missing = new Map(
+    platforms
+      .filter((platform) => platform.files.length === 0)
+      .map((platform) => [platform.id, platform])
+  );
+  if (missing.size === 0) return;
+
+  let releases;
+  try {
+    releases = await fetchGithub(RELEASES_API_URL);
+  } catch {
+    return;
+  }
+  if (!Array.isArray(releases)) return;
+
+  const latestId = latestRelease?.id;
+  const latestTag = String(latestRelease?.tag_name || '');
+
+  for (const release of releases) {
+    if (!release || release.draft || release.prerelease) continue;
+    if (release.id === latestId || String(release.tag_name || '') === latestTag) {
+      continue;
+    }
+
+    const assets = releaseAssets(release);
+    if (assets.length === 0) continue;
+
+    const candidatePlatforms = buildPlatforms(assets);
+    for (const candidate of candidatePlatforms) {
+      const target = missing.get(candidate.id);
+      if (!target || candidate.files.length === 0) continue;
+
+      target.files = candidate.files;
+      target.source = {
+        tag: String(release.tag_name || ''),
+        version: releaseVersion(release),
+        publishedAt: String(release.published_at || ''),
+        releaseUrl: releaseUrl(release),
+        checksums: checksumUrls(assets),
+      };
+      missing.delete(candidate.id);
+    }
+
+    if (missing.size === 0) break;
+  }
+}
+
 module.exports = async function handler(request, response) {
   if (request.method !== 'GET') {
     response.setHeader('Allow', 'GET');
@@ -211,20 +276,21 @@ module.exports = async function handler(request, response) {
   }
 
   try {
-    const release = await fetchRelease();
-    const assets = Array.isArray(release.assets) ? release.assets : [];
+    const release = await fetchGithub(LATEST_API_URL);
+    const assets = releaseAssets(release);
     const platforms = buildPlatforms(assets);
+    await applyFallbackPlatforms(release, platforms);
 
     response.setHeader(
       'Cache-Control',
       'public, max-age=0, s-maxage=600, stale-while-revalidate=86400'
     );
     response.status(200).json({
-      version: String(release.tag_name || '').replace(/^v/i, ''),
+      version: releaseVersion(release),
       tag: release.tag_name,
       name: release.name || release.tag_name,
       publishedAt: release.published_at,
-      releaseUrl: release.html_url || RELEASES_URL,
+      releaseUrl: releaseUrl(release),
       repoUrl: REPO_URL,
       releasesUrl: RELEASES_URL,
       checksums: checksumUrls(assets),

@@ -449,6 +449,34 @@ function DownloadPage() {
                       <div>
                         <h3 id={`platform-${platform.id}-title`}>{platform.name}</h3>
                         {platform.note && <p>{platform.note}</p>}
+                        {platform.source && (
+                          <p className="dl-platform-source">
+                            Paket dari rilis{' '}
+                            {platform.source.releaseUrl ? (
+                              <a
+                                href={platform.source.releaseUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                {platform.source.tag || (platform.source.version ? `v${platform.source.version}` : 'sebelumnya')}
+                              </a>
+                            ) : (
+                              platform.source.tag || (platform.source.version ? `v${platform.source.version}` : 'sebelumnya')
+                            )}
+                            {platform.source.checksums?.all && (
+                              <>
+                                {' · '}
+                                <a
+                                  href={platform.source.checksums.all}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                >
+                                  checksum
+                                </a>
+                              </>
+                            )}
+                          </p>
+                        )}
                       </div>
                       <span className="dl-platform-count">{platform.files.length} paket</span>
                     </header>

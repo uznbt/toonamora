@@ -569,6 +569,18 @@
   line-height: 1.5;
 }
 
+.dl-platform-head .dl-platform-source a {
+  color: var(--ui-text);
+  text-decoration: underline;
+  text-decoration-color: var(--ui-line);
+  text-underline-offset: 2px;
+}
+
+.dl-platform-head .dl-platform-source a:hover {
+  color: var(--ui-accent);
+  text-decoration-color: currentColor;
+}
+
 .dl-platform-count {
   flex-shrink: 0;
   color: var(--ui-muted);
