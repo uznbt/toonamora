@@ -1075,6 +1075,123 @@ final class Api
 
     private static function apiShareImage(): void
     {
+        $slug = trim(Http::query('slug'));
+        if ($slug === '') {
+            self::fallbackShareImage();
+            return;
+        }
+        $chapter = ShareCard::truncateText(ShareCard::decodeText(Http::query('chapter')), 48);
+        $isChapter = trim($chapter) !== '';
+        $cacheKey = 'share-card:v10:' . $slug . ':' . $chapter;
+        $cached = ImageCache::read($cacheKey);
+        if ($cached !== null) {
+            self::sendShareImage($cached['bytes'], $cached['content_type']);
+            return;
+        }
+
+        $detail = Catalog::readDetail($slug);
+        $title = $detail !== null ? ShareCard::decodeText((string)($detail['title'] ?? '')) : '';
+        $coverUrl = $detail !== null ? self::shareCoverUrl((string)($detail['cover'] ?? '')) : null;
+        $coverBytes = null;
+        if ($coverUrl !== null) {
+            $cachedCover = ImageCache::read($coverUrl);
+            if ($cachedCover !== null) {
+                $coverBytes = $cachedCover['bytes'];
+            } else {
+                $host = strtolower((string)(parse_url($coverUrl, PHP_URL_HOST) ?? ''));
+                $remote = ImageProxy::fetchRemoteImage($coverUrl, $host, 6, 1);
+                if (($remote['status'] ?? '') === ImageProxy::RESULT_OK && isset($remote['bytes'])) {
+                    $bytes = (string)$remote['bytes'];
+                    $contentType = (string)($remote['content_type'] ?? 'image/jpeg');
+                    if (ImageCache::looksLikeImage($contentType, $bytes)) {
+                        ImageCache::writeChecked($coverUrl, $bytes, $contentType);
+                        $coverBytes = $bytes;
+                    }
+                }
+            }
+        }
+        if ($coverBytes === null) {
+            self::fallbackShareImage();
+            return;
+        }
+
+        $genres = '';
+        if ($detail !== null && is_array($detail['genres'] ?? null)) {
+            $selected = [];
+            foreach ($detail['genres'] as $genre) {
+                $label = ShareCard::decodeText((string)$genre);
+                if ($label !== '') {
+                    $selected[] = $label;
+                    if (count($selected) >= 2) {
+                        break;
+                    }
+                }
+            }
+            $genres = implode(' • ', $selected);
+        }
+        $subtitle = null;
+        if ($isChapter) {
+            $subtitle = $genres === '' ? $chapter : $chapter . ' • ' . $genres;
+        } elseif ($genres !== '') {
+            $subtitle = $genres;
+        } elseif ($detail !== null && is_array($detail['metadata'] ?? null)) {
+            $count = $detail['metadata']['_chapter_count'] ?? null;
+            if (is_scalar($count) && trim((string)$count) !== '') {
+                $subtitle = trim((string)$count) . ' Chapter';
+            }
+        }
+
+        $logoPath = TOONAMORA_ROOT . '/frontend/toonamora-wordmark-nav.webp';
+        $logoBytes = is_file($logoPath) ? @file_get_contents($logoPath) : null;
+        if (!is_string($logoBytes) || $logoBytes === '') {
+            $logoBytes = null;
+        }
+        $rendered = ShareCard::render($coverBytes, $logoBytes, $title, $subtitle, $isChapter);
+        if ($rendered === null) {
+            self::fallbackShareImage();
+            return;
+        }
+        ImageCache::write($cacheKey, $rendered, 'image/jpeg');
+        self::sendShareImage($rendered, 'image/jpeg');
+    }
+
+    private static function shareCoverUrl(string $raw): ?string
+    {
+        $raw = trim($raw);
+        if ($raw === '') {
+            return null;
+        }
+        if (str_starts_with($raw, '/api/proxy_image')) {
+            $parts = parse_url($raw);
+            $query = [];
+            if (is_array($parts)) {
+                parse_str((string)($parts['query'] ?? ''), $query);
+            }
+            $raw = is_string($query['url'] ?? null) ? trim($query['url']) : '';
+        }
+        if ($raw === '' || !preg_match('~^https?://~i', $raw)) {
+            return null;
+        }
+        $parts = parse_url($raw);
+        $host = is_array($parts) ? strtolower((string)($parts['host'] ?? '')) : '';
+        if ($host === '' || !Util::isAllowedImageHost($host)) {
+            return null;
+        }
+        return Util::normalizeLegacyImageUrl($raw);
+    }
+
+    private static function sendShareImage(string $bytes, string $contentType = 'image/jpeg'): void
+    {
+        $ttl = ImageCache::ttlSeconds();
+        Http::raw(200, $bytes, $contentType, [
+            'Cache-Control' => 'public, max-age=' . $ttl . ', immutable',
+            'CDN-Cache-Control' => 'public, max-age=' . $ttl . ', immutable',
+            'Cloudflare-CDN-Cache-Control' => 'public, max-age=' . $ttl . ', immutable',
+        ]);
+    }
+
+    private static function fallbackShareImage(): void
+    {
         $path = TOONAMORA_ROOT . '/frontend/toonamora-share-v5.jpg';
         if (!is_file($path)) {
             Http::error(404, 'Share image not found');
@@ -1085,12 +1202,7 @@ final class Api
             Http::error(404, 'Share image not found');
             return;
         }
-        $ttl = ImageCache::ttlSeconds();
-        Http::raw(200, $bytes, 'image/jpeg', [
-            'Cache-Control' => 'public, max-age=' . $ttl . ', immutable',
-            'CDN-Cache-Control' => 'public, max-age=' . $ttl . ', immutable',
-            'Cloudflare-CDN-Cache-Control' => 'public, max-age=' . $ttl . ', immutable',
-        ]);
+        self::sendShareImage($bytes, 'image/jpeg');
     }
 
     // ---------------------------------------------------------------- web push
