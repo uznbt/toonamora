@@ -247,6 +247,16 @@ export default function MangaActionSheet({ manga, onClose }) {
       gesture = null;
     };
 
+    const completePendingTap = () => {
+      if (!gesture || gesture.mode !== 'pending' || gesture.pointerType === 'mouse') return false;
+      const url = gesture.startUrl;
+      cancelGesture();
+      suppressClick = true;
+      clearSuppressSoon();
+      toggleUrl(url);
+      return true;
+    };
+
     const onPointerDown = (event) => {
       if (event.pointerType === 'mouse' && event.button !== 0) return;
       if (event.pointerType !== 'mouse' && event.isPrimary === false) return;
@@ -323,6 +333,7 @@ export default function MangaActionSheet({ manga, onClose }) {
 
     const onPointerUp = (event) => {
       if (!gesture || event.pointerId !== gesture.pointerId) return;
+      if (completePendingTap()) return;
       clearLongPress();
       if (gesture.mode === 'drag' && suppressClick) clearSuppressSoon();
       cancelGesture();
@@ -359,6 +370,11 @@ export default function MangaActionSheet({ manga, onClose }) {
     const onTouchEnd = (event) => {
       if (!gesture || gesture.pointerType === 'mouse') return;
       if (event.touches && event.touches.length > 0) return;
+      if (event.type === 'touchcancel') {
+        cancelGesture();
+        return;
+      }
+      if (completePendingTap()) return;
       if (gesture.mode === 'drag') clearSuppressSoon();
       cancelGesture();
     };

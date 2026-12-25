@@ -20,6 +20,59 @@ export function activeMobileTab(pathname, search = '') {
   return '';
 }
 
+function mobileTabKeyFromTo(to) {
+  const raw = String(to || '/');
+  const withoutHash = raw.split('#')[0];
+  const queryIndex = withoutHash.indexOf('?');
+  const pathname = queryIndex >= 0 ? withoutHash.slice(0, queryIndex) : withoutHash;
+  const search = queryIndex >= 0 ? withoutHash.slice(queryIndex) : '';
+  return activeMobileTab(pathname || '/', search);
+}
+
+// Navigasi tab bawah menjaga riwayat tetap dangkal: Beranda -> tab lain
+// menambah satu entri, pindah antar-tab non-beranda mengganti entri itu, dan
+// kembali ke Beranda mem-pop entri tersebut sehingga back berikutnya keluar.
+export function navigateMobileTab(navigate, location, to, targetKey = '') {
+  const nextKey = targetKey || mobileTabKeyFromTo(to);
+  if (!nextKey) {
+    navigate(to);
+    return;
+  }
+  const currentKey = activeMobileTab(location?.pathname || '', location?.search || '');
+  if (currentKey === nextKey) return;
+  const currentState = location?.state && typeof location.state === 'object' ? location.state : null;
+  const fromHome = Boolean(currentState?.mobileTabFromHome);
+
+  if (nextKey === 'home') {
+    const historyIdx = window.history.state?.idx;
+    if (fromHome && typeof historyIdx === 'number' && historyIdx > 0) {
+      navigate(-1);
+      return;
+    }
+    if (currentKey) {
+      navigate(to, { replace: true });
+      return;
+    }
+    navigate(to);
+    return;
+  }
+
+  if (currentKey === 'home') {
+    navigate(to, { state: { ...(currentState || {}), mobileTabFromHome: true } });
+    return;
+  }
+
+  if (currentKey) {
+    navigate(to, {
+      replace: true,
+      state: fromHome ? { ...(currentState || {}), mobileTabFromHome: true } : undefined,
+    });
+    return;
+  }
+
+  navigate(to);
+}
+
 export function mobileTabsForDevice() {
   return MOBILE_TAB_ROUTES.filter(
     (item) => item.key !== 'unduhan' || supportsOfflineDownloads(),

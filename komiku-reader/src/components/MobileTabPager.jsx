@@ -1,6 +1,6 @@
 import { Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { UNSAFE_LocationContext, useLocation, useNavigate } from 'react-router-dom';
-import { activeMobileTab, mobileTabsForDevice } from '../lib/mobileTabs';
+import { activeMobileTab, mobileTabsForDevice, navigateMobileTab } from '../lib/mobileTabs';
 import useMediaQuery from '../lib/useMediaQuery';
 
 const PANE_CONFIG = {
@@ -461,7 +461,7 @@ export default function MobileTabPager({ pages, fallback, children }) {
       commitTimerRef.current = window.setTimeout(() => {
         commitTimerRef.current = 0;
         animatingRef.current = false;
-        navigate(nextTo);
+        navigateMobileTab(navigate, location, nextTo, state.nextKey);
       }, SLIDE_MS + 10);
       return;
     }

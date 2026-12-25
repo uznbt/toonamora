@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Bookmark, Download, House, LibraryBig, Search } from 'lucide-react';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
-import { activeMobileTab } from '../lib/mobileTabs';
+import { activeMobileTab, navigateMobileTab } from '../lib/mobileTabs';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Beranda', icon: House, match: 'home' },
@@ -14,6 +14,7 @@ const NAV_ITEMS = [
 
 export default function MobileNav() {
   const location = useLocation();
+  const navigate = useNavigate();
   // Umpan balik tekan instan lewat pointerdown; :active di WebView Android
   // kadang baru muncul setelah jari diangkat atau setelah navigasi selesai.
   const [pressed, setPressed] = useState('');
@@ -58,6 +59,18 @@ export default function MobileNav() {
             to={to}
             aria-current={active ? 'page' : undefined}
             aria-label={label}
+            onClick={(event) => {
+              if (
+                event.defaultPrevented
+                || event.button !== 0
+                || event.metaKey
+                || event.ctrlKey
+                || event.shiftKey
+                || event.altKey
+              ) return;
+              event.preventDefault();
+              navigateMobileTab(navigate, location, to, match);
+            }}
             onPointerDown={(event) => {
               if (event.pointerType === 'mouse' && event.button !== 0) return;
               window.clearTimeout(pressTimerRef.current);

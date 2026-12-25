@@ -2,6 +2,9 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
+let sheetHistorySequence = 0;
+const SHEET_HISTORY_KEY = '__toonamoraSheet';
+
 const prefersReducedMotion = () => (
   typeof window !== 'undefined'
   && typeof window.matchMedia === 'function'
@@ -64,6 +67,36 @@ const Sheet = forwardRef(function Sheet(
   }, []);
 
   useImperativeHandle(ref, () => ({ close: requestClose }), [requestClose]);
+
+  // Sisipkan satu entri riwayat selama sheet terbuka supaya gestur kembali
+  // Android/menekan tombol back menutup sheet lebih dulu, bukan halaman di
+  // belakangnya atau keluar aplikasi.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.history?.pushState !== 'function') {
+      return undefined;
+    }
+    sheetHistorySequence += 1;
+    const historyId = `${Date.now()}-${sheetHistorySequence}`;
+    const currentState = window.history.state && typeof window.history.state === 'object'
+      ? window.history.state
+      : {};
+    window.history.pushState(
+      { ...currentState, [SHEET_HISTORY_KEY]: historyId },
+      '',
+      window.location.href,
+    );
+    const handlePopState = (event) => {
+      if (event.state && event.state[SHEET_HISTORY_KEY] === historyId) return;
+      requestClose();
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      if (window.history.state && window.history.state[SHEET_HISTORY_KEY] === historyId) {
+        window.history.back();
+      }
+    };
+  }, [requestClose]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
