@@ -15,6 +15,7 @@ import { readRecommendationCache } from '../lib/recommendations';
 import { readHomeCache } from '../lib/homeCache';
 import { createCatalogFilter } from '../lib/genreFilters';
 import { fetchHome } from '../lib/catalogApi';
+import { mangaDetailHref, mangaReaderPath } from '../lib/format';
 import './Bookmark.css';
 
 export default function Bookmark() {
@@ -113,13 +114,12 @@ function BookmarkDesktop() {
   const canRemove = tab === 'histori' || tab === 'lanjut';
 
   const targetFor = (item) => {
-    const slugPart = encodeURIComponent(item.slug);
-    if (tab === 'bookmark') return `/manga/${slugPart}`;
-    if (item.chapterUrl) return `/read/${slugPart}/${encodeURIComponent(item.chapterUrl)}`;
+    if (tab === 'bookmark') return mangaDetailHref(item, { includeSource: true });
+    if (item.chapterUrl) return mangaReaderPath(item, item.chapterUrl);
     const historyItem = history.find(h => h.slug === item.slug);
-    if (historyItem?.chapterUrl) return `/read/${slugPart}/${encodeURIComponent(historyItem.chapterUrl)}`;
-    if (item.latestChapterUrl) return `/read/${slugPart}/${encodeURIComponent(item.latestChapterUrl)}`;
-    return `/manga/${slugPart}`;
+    if (historyItem?.chapterUrl) return mangaReaderPath(historyItem, historyItem.chapterUrl);
+    if (item.latestChapterUrl) return mangaReaderPath(item, item.latestChapterUrl);
+    return mangaDetailHref(item, { includeSource: true });
   };
 
   return (

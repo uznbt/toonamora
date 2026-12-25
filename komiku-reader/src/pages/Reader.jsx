@@ -1,7 +1,19 @@
 import { Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback, memo } from 'react';
 import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw, Lock, LockOpen, Sun, SunDim, Keyboard, List, ListChecks, ListPlus, ListX } from 'lucide-react';
-import { cleanChapterLabel, sourceFor } from '../lib/format';
+import {
+  cleanChapterLabel,
+  chapterSegmentFromUrl,
+  normalizeRouteSlug,
+  primarySourceFor,
+  selectedSourceFor,
+  sourceFor,
+  sourceLabelFor,
+  sourceSlugFromInfo,
+  sourceQueryValue,
+  mangaTypeFor,
+} from '../lib/format';
+import { loadMangaDetail, readCachedMangaDetail } from '../lib/mangaDetail';
 import { markChapterRead } from '../lib/readChapters';
 import {
   addToReadingQueue,
@@ -274,13 +286,69 @@ function ReaderPageBase({ src, index, size, tiles, eager = false, onSize }) {
 const ReaderPage = memo(ReaderPageBase, (a, b) => a.src === b.src && a.index === b.index
   && a.size === b.size && a.tiles === b.tiles && a.eager === b.eager);
 
+const safeDecode = (value) => {
+  try {
+    return decodeURIComponent(String(value || ''));
+  } catch {
+    return String(value || '');
+  }
+};
+
+const resolveReaderChapterUrl = (manga, chapterRef, routeSlug = '') => {
+  if (!manga) return '';
+  const decoded = safeDecode(chapterRef);
+  const wanted = chapterSegmentFromUrl(decoded).toLowerCase();
+  if (wanted && Array.isArray(manga.chapters)) {
+    const match = manga.chapters.find((chapter) => {
+      const url = String(chapter?.url || '');
+      return chapterSegmentFromUrl(url).toLowerCase() === wanted
+        || chapterSegmentFromUrl(safeDecode(url)).toLowerCase() === wanted;
+    });
+    if (match?.url) return String(match.url).trim();
+  }
+  if (/^https?:\/\//i.test(decoded.trim())) return decoded.trim();
+  const source = selectedSourceFor(manga) || sourceFor(manga);
+  const segment = wanted || chapterSegmentFromUrl(decoded) || decoded.trim();
+  if (source === 'wurmz') {
+    const sourceSlug = sourceSlugFromInfo(manga, routeSlug, 'wurmz');
+    if (sourceSlug) {
+      return `https://wurmz.net/detail/${sourceSlug}/chapter/${encodeURIComponent(segment)}`;
+    }
+  }
+  if (source === 'cgbum') {
+    const sourceSlug = sourceSlugFromInfo(manga, routeSlug, 'cgbum');
+    if (sourceSlug) {
+      return `https://cgbum.com/baca/${sourceSlug}/chapter/${encodeURIComponent(segment)}`;
+    }
+  }
+  const komikuPath = decoded.trim().replace(/^\/+|\/+$/g, '') || segment;
+  return `https://komiku.org/${komikuPath}/`;
+};
+
+const buildReaderPath = (slugValue, chapterRef, {
+  source = '',
+  primary = '',
+  antrean = false,
+} = {}) => {
+  const cleanSlug = normalizeRouteSlug(slugValue || '');
+  if (!cleanSlug) return '/';
+  const segment = chapterSegmentFromUrl(safeDecode(chapterRef));
+  const params = new URLSearchParams();
+  if (antrean) params.set('antrean', '1');
+  const sumber = sourceQueryValue(source, primary);
+  if (sumber) params.set('sumber', sumber);
+  const query = params.toString();
+  return `/read/${encodeURIComponent(cleanSlug)}/${encodeURIComponent(segment)}${query ? `?${query}` : ''}`;
+};
+
 export default function Reader() {
-  const { slug, chapterUrl } = useParams();
+  const { slug: routeSlugParam, chapterUrl } = useParams();
+  const routeSlug = normalizeRouteSlug(routeSlugParam || '');
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const queueMode = searchParams.get('antrean') === '1';
-  const goBackToDetail = useReaderBack(slug);
+  const requestedSource = (searchParams.get('sumber') || '').trim().toLowerCase();
   const offlineDownloads = supportsOfflineDownloads();
   const readingQueue = useReadingQueue();
   const [isOnline, setIsOnline] = useState(() => (
@@ -345,8 +413,30 @@ export default function Reader() {
   const mobileProgressRef = useRef(null);
   const readProgressRef = useRef(0);
 
-  const [mangaInfo, setMangaInfo] = useState(null);
+  const initialDetail = readCachedMangaDetail(routeSlug, requestedSource);
+  const [mangaInfo, setMangaInfo] = useState(initialDetail);
+  const [detailLoading, setDetailLoading] = useState(!initialDetail);
+  const [detailError, setDetailError] = useState(null);
   const [savedChapterItems, setSavedChapterItems] = useState([]);
+
+  const canonicalSlug = mangaInfo
+    ? normalizeRouteSlug(mangaInfo.canonical_slug || mangaInfo.slug || routeSlug)
+    : routeSlug;
+  const canonicalType = mangaInfo ? (mangaInfo.canonical_type || mangaTypeFor(mangaInfo)) : 'manga';
+  const selectedSource = mangaInfo
+    ? selectedSourceFor(mangaInfo)
+    : (requestedSource || '');
+  const primarySource = mangaInfo ? primarySourceFor(mangaInfo) : '';
+  const slug = canonicalSlug;
+  const goBackToDetail = useReaderBack(slug, {
+    type: canonicalType,
+    source: selectedSource,
+    primary: primarySource,
+    fromDetailPath: location.state?.fromDetailPath || '',
+  });
+  const resolvedChapterUrl = mangaInfo
+    ? resolveReaderChapterUrl(mangaInfo, chapterUrl, routeSlug)
+    : '';
 
   useEffect(() => {
     const syncOnline = () => setIsOnline(navigator.onLine !== false);
@@ -488,12 +578,15 @@ export default function Reader() {
   const handleNavigateChapter = useCallback((chapter) => {
     if (!chapter) return;
     setIsAutoScrolling(false);
-    const urlPart = chapter.url.split('/').filter(Boolean).pop();
-    const nextPath = `/read/${encodeURIComponent(slug)}/${urlPart}${queueMode ? '?antrean=1' : ''}`;
+    const nextPath = buildReaderPath(slug, chapter.url, {
+      source: selectedSource,
+      primary: primarySource,
+      antrean: queueMode,
+    });
     // Replace instead of push: pindah chapter bukan halaman baru. Kalau
     // di-push, tombol kembali HP akan berjalan mundur lewat chapter lama.
     navigate(nextPath, { replace: true, state: location.state });
-  }, [slug, navigate, location.state, queueMode]);
+  }, [slug, selectedSource, primarySource, navigate, location.state, queueMode]);
 
   const toggleAutoScroll = useCallback(() => {
     setIsAutoScrolling(prev => !prev);
@@ -1223,29 +1316,47 @@ export default function Reader() {
     isFullscreen,
   ]);
 
-  // 1. Fetch Manga Details to get the chapter list
+  // 1. Fetch detail judul (kanonik + sumber terpilih) untuk daftar chapter.
   useEffect(() => {
     let cancelled = false;
     setMangaChapters([]);
-    const fetchMangaInfo = async () => {
-      try {
-        const res = await fetch(`/api/manga?slug=${encodeURIComponent(slug)}`);
-        const data = await res.json();
-        if (cancelled) return;
-        setMangaInfo(data);
-        if (Array.isArray(data.chapters) && data.chapters.length > 0) {
-          const sorted = [...data.chapters].sort((a, b) => a.num - b.num);
-          setMangaChapters(sorted);
-        } else {
-          setMangaChapters([]);
-        }
-      } catch (err) {
-        if (!cancelled) console.error("Failed to fetch manga info", err);
+    const applyDetail = (data) => {
+      setMangaInfo(data);
+      if (Array.isArray(data?.chapters) && data.chapters.length > 0) {
+        const sorted = [...data.chapters].sort((a, b) => Number(a.num) - Number(b.num));
+        setMangaChapters(sorted);
+      } else {
+        setMangaChapters([]);
       }
     };
-    fetchMangaInfo();
+    const cached = readCachedMangaDetail(routeSlug, requestedSource);
+    if (cached) {
+      applyDetail(cached);
+      setDetailLoading(false);
+      setDetailError(null);
+    } else {
+      setMangaInfo(null);
+      setDetailLoading(true);
+      setDetailError(null);
+    }
+    loadMangaDetail(routeSlug, { source: requestedSource })
+      .then((data) => {
+        if (cancelled) return;
+        applyDetail(data);
+        setDetailLoading(false);
+        setDetailError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setDetailLoading(false);
+        if (!cached) {
+          setMangaInfo(null);
+          setMangaChapters([]);
+          setDetailError(err?.message || 'Gagal memuat detail judul.');
+        }
+      });
     return () => { cancelled = true; };
-  }, [slug]);
+  }, [routeSlug, requestedSource]);
 
   useEffect(() => {
     if (!mangaChapters.length) return;
@@ -1299,9 +1410,11 @@ export default function Reader() {
       timestamp: Date.now(),
       progress: sameChapter ? (previous.progress || 0) : 0,
       genres: mangaInfo.genres || [],
-      type: mangaInfo.metadata?.['Tipe:']?.toLowerCase() || 'manga',
-      source: sourceFor({ source: mangaInfo.source, slug }),
-      sourceLabel: mangaInfo.sourceLabel || ''
+      type: canonicalType,
+      source: selectedSource || sourceFor({ source: mangaInfo.source, slug }),
+      primarySource,
+      sourceSlug: mangaInfo.source_slug || '',
+      sourceLabel: mangaInfo.sourceLabel || sourceLabelFor(selectedSource),
     };
 
     const filtered = history.filter(item => item.slug !== slug);
@@ -1309,7 +1422,7 @@ export default function Reader() {
 
     localStorage.setItem('komiku_history', JSON.stringify(filtered.slice(0, 30)));
     window.dispatchEvent(new Event('toonamora:history'));
-  }, [mangaInfo, activeChapter, slug]);
+  }, [mangaInfo, activeChapter, slug, canonicalType, selectedSource, primarySource]);
 
   // Chapter dianggap sudah dibuka begitu muncul di reader, bukan hanya saat
   // progress mencapai 100%. Penanda ini yang membuat daftar chapter redup.
@@ -1508,8 +1621,16 @@ export default function Reader() {
     return { ...merged, sizes, tiles };
   };
 
-  // 2. Initial load of the requested chapter
+  // 2. Initial load of the requested chapter (setelah detail & sumber siap)
   useEffect(() => {
+    if (detailLoading) return undefined;
+    if (!mangaInfo) {
+      if (detailError) {
+        setError(detailError);
+        setLoading(false);
+      }
+      return undefined;
+    }
     let cancelled = false;
     const loadInitial = async () => {
       restoredRef.current = false;
@@ -1517,20 +1638,13 @@ export default function Reader() {
       positionReadyRef.current = false;
       setLoading(true);
       setError(null);
+      const fullUrl = resolvedChapterUrl;
+      if (!fullUrl) {
+        setLoading(false);
+        setError('Chapter tidak ditemukan pada judul ini.');
+        return;
+      }
       try {
-        const decodedSlug = decodeURIComponent(chapterUrl);
-        let fullUrl = decodedSlug;
-        if (!decodedSlug.startsWith('http')) {
-          if (slug.startsWith('wurmz~')) {
-            const sourceSlug = slug.slice('wurmz~'.length).replaceAll('~', '/');
-            fullUrl = `https://wurmz.net/detail/${sourceSlug}/chapter/${decodedSlug}`;
-          } else if (slug.startsWith('cgbum~')) {
-            const sourceSlug = slug.slice('cgbum~'.length);
-            fullUrl = `https://cgbum.com/baca/${sourceSlug}/chapter/${decodedSlug}`;
-          } else {
-            fullUrl = `https://komiku.org/${decodedSlug}/`;
-          }
-        }
         const data = await fetchChapterData(fullUrl);
         if (cancelled) return;
         restoreRef.current = readReaderPosition(slug, data.url);
@@ -1539,7 +1653,7 @@ export default function Reader() {
         setReadingQueueUnavailable(slug, data.url, false);
       } catch (err) {
         if (cancelled) return;
-        setReadingQueueUnavailable(slug, chapterUrl, true);
+        setReadingQueueUnavailable(slug, fullUrl, true);
         setError(err.message);
       } finally {
         if (!cancelled) setLoading(false);
@@ -1547,7 +1661,40 @@ export default function Reader() {
     };
     loadInitial();
     return () => { cancelled = true; };
-  }, [chapterUrl, slug]);
+  }, [
+    chapterUrl,
+    slug,
+    detailLoading,
+    detailError,
+    mangaInfo,
+    resolvedChapterUrl,
+  ]);
+
+  // Samakan URL reader ke slug kanonik, sumber non-primary, dan mode antrean.
+  useEffect(() => {
+    if (!mangaInfo || detailLoading) return;
+    if (!resolvedChapterUrl) return;
+    const target = buildReaderPath(slug, resolvedChapterUrl, {
+      source: selectedSource,
+      primary: primarySource,
+      antrean: queueMode,
+    });
+    const current = `${location.pathname}${location.search}`;
+    if (target === current) return;
+    navigate(target, { replace: true, state: location.state });
+  }, [
+    mangaInfo,
+    detailLoading,
+    resolvedChapterUrl,
+    slug,
+    selectedSource,
+    primarySource,
+    queueMode,
+    location.pathname,
+    location.search,
+    location.state,
+    navigate,
+  ]);
 
   // 3. Load the next chapter
   const loadNextChapter = useCallback(async () => {
@@ -1882,11 +2029,14 @@ export default function Reader() {
           if (entry.isIntersecting) {
             const url = entry.target.getAttribute('data-chapter-url');
             if (url) {
-              const urlPart = url.split('/').filter(Boolean).pop();
               // Pertahankan state React Router (idx/key/usr) saat menyinkronkan
               // URL dengan chapter yang sedang terlihat. replaceState(null, ...)
               // menghapus state itu dan membuat tombol kembali kehilangan arah.
-              const readerPath = `/read/${encodeURIComponent(slug)}/${urlPart}${queueMode ? '?antrean=1' : ''}`;
+              const readerPath = buildReaderPath(slug, url, {
+                source: selectedSource,
+                primary: primarySource,
+                antrean: queueMode,
+              });
               window.history.replaceState(window.history.state, '', readerPath);
 
               const chapterObj = loadedChapters.find(c => c.url === url);
@@ -1907,15 +2057,25 @@ export default function Reader() {
       active = false;
       observer.disconnect();
     };
-  }, [loadedChapters, slug, queueMode]);
+  }, [loadedChapters, slug, selectedSource, primarySource, queueMode]);
 
   if (loading) {
-    return <ReaderLoadingSkeleton slug={slug} />;
+    return (
+      <ReaderLoadingSkeleton
+        slug={slug}
+        source={selectedSource || requestedSource}
+        type={canonicalType}
+        primary={primarySource}
+      />
+    );
   }
 
   if (error || !loadedChapters.length) {
-    const cgbumFallbackUrl = mangaInfo?.source === 'cgbum' && slug.startsWith('cgbum~')
-      ? `https://cgbum.com/baca/${slug.slice('cgbum~'.length)}/chapter/${decodeURIComponent(chapterUrl || '')}`
+    const cgbumCandidate = mangaInfo && selectedSource === 'cgbum'
+      ? resolveReaderChapterUrl(mangaInfo, chapterUrl, routeSlug)
+      : '';
+    const cgbumFallbackUrl = /^https?:\/\/(?:www\.)?cgbum\.com\//i.test(cgbumCandidate)
+      ? cgbumCandidate
       : null;
     return (
       <div className="reader-state is-error">
@@ -2119,11 +2279,8 @@ export default function Reader() {
     }
     const entry = queueEntryFromChapter(
       {
+        ...(mangaInfo || {}),
         slug,
-        title: mangaInfo?.title || slug,
-        cover: mangaInfo?.cover || '',
-        source: mangaInfo?.source || '',
-        sourceLabel: mangaInfo?.sourceLabel || '',
       },
       { url: activeChapter.url, chapterLabel: activeChapter.title || 'Chapter' },
     );
@@ -2160,7 +2317,10 @@ export default function Reader() {
     const result = await shareLink({
       title: currentTitle,
       text: `${mangaInfo?.title || 'ToonAmora'} — ${currentTitle}`,
-      url: chapterShareUrl(slug, chapterUrl),
+      url: chapterShareUrl(slug, activeChapter?.url || chapterUrl, {
+        source: selectedSource,
+        primary: primarySource,
+      }),
     });
     if (result === 'copied') {
       flashDownloadNote('Link chapter disalin.', 'ok', 4000);

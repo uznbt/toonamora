@@ -5,7 +5,7 @@ final class Sitemap
 {
     public const CHUNK_SIZE = 5000;
     private const CACHE_TTL = 3600;
-    private const CACHE_VERSION = 'v2';
+    private const CACHE_VERSION = 'v3';
 
     public static function handle(string $part): void
     {
@@ -50,7 +50,9 @@ final class Sitemap
     private static function totalTitles(): int
     {
         return (int)Db::value(
-            'SELECT COUNT(*) FROM web_manga_detail WHERE slug IS NOT NULL AND slug <> \'\'',
+            'SELECT COUNT(*) FROM web_manga_detail m
+             WHERE m.slug IS NOT NULL AND m.slug <> \'\'
+               AND ' . Aliases::canonicalCondition('m'),
             [],
             0
         );
@@ -98,8 +100,11 @@ final class Sitemap
         $offset = ($chunk - 1) * self::CHUNK_SIZE;
         $limit = self::CHUNK_SIZE;
         $rows = Db::all(
-            'SELECT slug, CAST(cached_at AS CHAR) AS cached_at FROM web_manga_detail
-             WHERE slug IS NOT NULL AND slug <> \'\' ORDER BY slug LIMIT ' . $limit . ' OFFSET ' . $offset
+            'SELECT m.slug, m.manga_type, m.metadata, CAST(m.cached_at AS CHAR) AS cached_at
+             FROM web_manga_detail m
+             WHERE m.slug IS NOT NULL AND m.slug <> \'\'
+               AND ' . Aliases::canonicalCondition('m') . '
+             ORDER BY m.slug LIMIT ' . $limit . ' OFFSET ' . $offset
         );
         $out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
         $out .= "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n";
@@ -108,7 +113,8 @@ final class Sitemap
             if ($slug === '') {
                 continue;
             }
-            $out .= '  <url><loc>' . self::xml($base . '/manga/' . rawurlencode($slug)) . '</loc>';
+            $type = Aliases::routeTypeForSlug($slug, $row);
+            $out .= '  <url><loc>' . self::xml($base . '/' . $type . '/' . rawurlencode($slug)) . '</loc>';
             $lastmod = substr((string)($row['cached_at'] ?? ''), 0, 10);
             if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $lastmod) && $lastmod !== '0000-00-00') {
                 $out .= '<lastmod>' . $lastmod . '</lastmod>';

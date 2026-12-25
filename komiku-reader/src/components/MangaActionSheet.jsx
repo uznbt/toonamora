@@ -18,13 +18,16 @@ import {
 import { addToDownloadQueue } from '../lib/downloadQueue';
 import { loadMangaDetail } from '../lib/mangaDetail';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
-import { sourceFor } from '../lib/format';
+import { mangaTypeFor, normalizeRouteSlug } from '../lib/format';
 import { coverUrl } from '../lib/covers';
 
 const readBookmarked = (slug) => {
   try {
     const saved = JSON.parse(localStorage.getItem('komiku_bookmarks') || '[]');
-    return Array.isArray(saved) && saved.some((entry) => entry.slug === slug);
+    const cleanSlug = normalizeRouteSlug(slug);
+    return Array.isArray(saved) && saved.some(
+      (entry) => normalizeRouteSlug(entry?.slug || '') === cleanSlug,
+    );
   } catch {
     return false;
   }
@@ -45,7 +48,7 @@ const latestChapterOf = (chapters) => {
 
 export default function MangaActionSheet({ manga, onClose }) {
   const sheetRef = useRef(null);
-  const slug = manga?.slug || '';
+  const slug = normalizeRouteSlug(manga?.canonical_slug || manga?.slug || '');
   const cover = coverUrl(manga?.cover);
   const offlineDownloads = supportsOfflineDownloads();
   const [coverFailed, setCoverFailed] = useState(false);
@@ -366,11 +369,12 @@ export default function MangaActionSheet({ manga, onClose }) {
         setError('Belum ada chapter yang bisa ditambahkan.');
         return;
       }
+      const resolvedSlug = normalizeRouteSlug(detail?.canonical_slug || detail?.slug || slug);
       const entry = queueEntryFromChapter(
         {
           ...manga,
           ...detail,
-          slug,
+          slug: resolvedSlug,
           title: detail?.title || manga.title,
           cover: detail?.cover || manga.cover,
         },
@@ -398,19 +402,33 @@ export default function MangaActionSheet({ manga, onClose }) {
     } catch {
       saved = [];
     }
-    const existingIndex = saved.findIndex((entry) => entry.slug === slug);
+    const info = detailData || manga;
+    const bookSlug = normalizeRouteSlug(info.canonical_slug || info.slug || slug);
+    const existingIndex = saved.findIndex((entry) => (
+      normalizeRouteSlug(entry?.slug || '') === bookSlug
+      || normalizeRouteSlug(entry?.slug || '') === slug
+    ));
     let nextBookmarked;
     if (existingIndex >= 0) {
       saved.splice(existingIndex, 1);
       nextBookmarked = false;
     } else {
+      const rawSource = String(info.selected_source || info.source || '').toLowerCase();
+      const url = String(info.url || '').toLowerCase();
+      let source = ['komiku', 'wurmz', 'cgbum'].includes(rawSource) ? rawSource : '';
+      if (!source && bookSlug.startsWith('wurmz~')) source = 'wurmz';
+      else if (!source && bookSlug.startsWith('cgbum~')) source = 'cgbum';
+      else if (!source && url.includes('wurmz.net')) source = 'wurmz';
+      else if (!source && url.includes('cgbum.com')) source = 'cgbum';
       saved.unshift({
-        slug,
-        title: manga.title || slug,
-        cover: manga.cover || '',
-        type: manga.type || 'manga',
-        source: manga.source || sourceFor(manga),
-        sourceLabel: manga.sourceLabel || '',
+        slug: bookSlug,
+        title: info.title || manga.title || bookSlug,
+        cover: info.cover || manga.cover || '',
+        type: mangaTypeFor(info),
+        source,
+        primarySource: info.primary_source || info.primarySource || '',
+        sourceSlug: info.source_slug || '',
+        sourceLabel: info.sourceLabel || manga.sourceLabel || '',
         timestamp: Date.now(),
       });
       nextBookmarked = true;
@@ -469,13 +487,16 @@ export default function MangaActionSheet({ manga, onClose }) {
     });
   };
 
-  const pickerInfo = () => ({
-    ...manga,
-    ...(detailData || {}),
-    slug,
-    title: detailData?.title || manga.title,
-    cover: detailData?.cover || manga.cover,
-  });
+  const pickerInfo = () => {
+    const detail = detailData || {};
+    return {
+      ...manga,
+      ...detail,
+      slug: normalizeRouteSlug(detail.canonical_slug || detail.slug || slug),
+      title: detail.title || manga.title,
+      cover: detail.cover || manga.cover,
+    };
+  };
 
   const queueSelectedChapters = () => {
     if (busy) return;
@@ -518,10 +539,11 @@ export default function MangaActionSheet({ manga, onClose }) {
     const info = pickerInfo();
     setBusy('download');
     setError('');
+    const mangaSlug = normalizeRouteSlug(info.canonical_slug || info.slug || slug);
     const added = addToDownloadQueue(chosen.map((chapter) => ({
       url: chapter.url,
-      mangaSlug: slug,
-      mangaTitle: info.title || slug,
+      mangaSlug,
+      mangaTitle: info.title || mangaSlug,
       chapterTitle: chapterLabelFromChapter(chapter),
       cover: info.cover || '',
     })));

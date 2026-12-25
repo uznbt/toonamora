@@ -563,10 +563,15 @@ final class Api
      * Sends the cached detail response when available and allowed.
      *
      * @param array{age:int,blocked:array<int,string>} $filters
+     * @param array<string,mixed>|null $selection
      */
-    private static function sendCachedDetail(string $slug, array $filters, bool $requireChapters): bool
-    {
-        $detail = Catalog::readDetail($slug);
+    private static function sendCachedDetail(
+        string $slug,
+        array $filters,
+        bool $requireChapters,
+        ?array $selection = null
+    ): bool {
+        $detail = Catalog::readDetailExact($slug);
         if ($detail === null) {
             return false;
         }
@@ -581,26 +586,73 @@ final class Api
             Http::error(403, 'Content blocked: ' . $reason);
         }
         $value = Models::detailToValue($detail);
+        if (is_array($selection)) {
+            $value = self::decorateDetailValue($value, $selection);
+        }
         Util::translateCovers($value);
         Http::ok($value, false, self::privateCacheHeaders(30));
         return true;
     }
 
+    /** @param array<string,mixed> $value @param array<string,mixed> $selection @return array<string,mixed> */
+    private static function decorateDetailValue(array $value, array $selection): array
+    {
+        $canonical = (string)($selection['canonical'] ?? '');
+        $canonicalType = (string)($selection['canonical_type'] ?? 'manga');
+        if (!Aliases::isValidType($canonicalType)) {
+            $canonicalType = 'manga';
+        }
+        $selectedSlug = (string)($selection['slug'] ?? $canonical);
+        $selectedSource = Aliases::normalizeSource((string)($selection['source'] ?? ''));
+        if ($selectedSource === '') {
+            $selectedSource = Aliases::sourceFromSlug($selectedSlug);
+        }
+        $primarySource = Aliases::normalizeSource((string)($selection['primary_source'] ?? ''));
+        if ($primarySource === '') {
+            $primarySource = $selectedSource;
+        }
+        $value['slug'] = $canonical;
+        $value['canonical_slug'] = $canonical;
+        $value['canonical_path'] = $canonical !== ''
+            ? Aliases::canonicalPath($canonical, $canonicalType)
+            : '/';
+        $value['source_slug'] = $selectedSlug;
+        $value['selected_source'] = $selectedSource;
+        $value['primary_source'] = $primarySource;
+        $value['sources'] = $canonical !== '' ? Aliases::sourceOptions($canonical) : [];
+        $value['source'] = $selectedSource;
+        $value['sourceLabel'] = Aliases::sourceLabel($selectedSource);
+        $type = Aliases::normalizeType($canonicalType);
+        $value['type'] = $type;
+        $value['canonical_type'] = $type;
+        $value['typeLabel'] = Aliases::typeLabel($type);
+        return $value;
+    }
+
     private static function apiManga(): void
     {
-        $slug = Http::query('slug');
-        if ($slug === '') {
+        $rawSlug = trim(Http::query('slug'));
+        if ($rawSlug === '') {
             Http::error(400, 'Missing query param: slug');
         }
+        $selection = Aliases::selectionForRequest($rawSlug, Http::query('sumber'));
+        $slug = (string)($selection['slug'] ?? '');
+        if ($slug === '') {
+            Http::error(404, 'Manga tidak ditemukan');
+        }
+        $source = Aliases::normalizeSource((string)($selection['source'] ?? ''));
+        if ($source === '') {
+            $source = Aliases::sourceFromSlug($slug);
+        }
         $filters = self::filters();
-        $hasDbRow = Catalog::readDetail($slug) !== null;
+        $hasDbRow = Catalog::readDetailExact($slug) !== null;
 
-        if (str_starts_with($slug, 'wurmz~')) {
-            self::apiExternalManga($slug, 'wurmz', $filters, $hasDbRow);
+        if ($source === 'wurmz') {
+            self::apiExternalManga($slug, 'wurmz', $filters, $hasDbRow, $selection);
             return;
         }
-        if (str_starts_with($slug, 'cgbum~')) {
-            self::apiExternalManga($slug, 'cgbum', $filters, $hasDbRow);
+        if ($source === 'cgbum') {
+            self::apiExternalManga($slug, 'cgbum', $filters, $hasDbRow, $selection);
             return;
         }
 
@@ -613,19 +665,21 @@ final class Api
             self::fail(500, 'Gagal mengambil detail dari sumber.', $e);
             return;
         }
-        $value = Models::detailToValue($detail);
+        $value = self::decorateDetailValue(Models::detailToValue($detail), $selection);
         Util::translateCovers($value);
         Http::ok($value, false, self::privateCacheHeaders(30));
     }
 
     /**
      * @param array{age:int,blocked:array<int,string>} $filters
+     * @param array<string,mixed> $selection
      */
     private static function apiExternalManga(
         string $slug,
         string $source,
         array $filters,
-        bool $hasDbRow
+        bool $hasDbRow,
+        array $selection
     ): void {
         $label = $source === 'wurmz' ? 'Wurmz' : 'CGBUM';
         $timeout = $hasDbRow ? 5 : 15;
@@ -636,19 +690,19 @@ final class Api
                 : Scrapers::cgbumDetail($slug, $timeout);
         } catch (ScraperException $e) {
             if ($hasDbRow && $e->status === 504) {
-                if (self::sendCachedDetail($slug, $filters, false)) {
+                if (self::sendCachedDetail($slug, $filters, false, $selection)) {
                     return;
                 }
                 Http::error(504, 'Waktu habis mengambil detail dari ' . $label);
                 return;
             }
-            if (self::sendCachedDetail($slug, $filters, false)) {
+            if (self::sendCachedDetail($slug, $filters, false, $selection)) {
                 return;
             }
             Http::error(502, 'Gagal mengambil detail dari ' . $label);
             return;
         } catch (Throwable $e) {
-            if (self::sendCachedDetail($slug, $filters, false)) {
+            if (self::sendCachedDetail($slug, $filters, false, $selection)) {
                 return;
             }
             Http::error(502, 'Gagal mengambil detail dari ' . $label);
@@ -659,7 +713,7 @@ final class Api
 
         $chapters = is_array($detail['chapters'] ?? null) ? $detail['chapters'] : [];
         if ($chapters === []) {
-            if (self::sendCachedDetail($slug, $filters, true)) {
+            if (self::sendCachedDetail($slug, $filters, true, $selection)) {
                 return;
             }
         }
@@ -683,7 +737,7 @@ final class Api
             }
         }
 
-        $value = Models::detailToValue($detail);
+        $value = self::decorateDetailValue(Models::detailToValue($detail), $selection);
         Util::translateCovers($value);
         Http::ok($value, false, self::privateCacheHeaders(30));
     }
@@ -700,7 +754,7 @@ final class Api
             $detail['source'] = $source;
         }
         if (trim((string)($detail['source_label'] ?? '')) === '') {
-            $detail['source_label'] = $source === 'wurmz' ? 'Wurmz' : 'CGBUM';
+            $detail['source_label'] = $source === 'wurmz' ? 'Wurmz' : ($source === 'cgbum' ? 'CGBUM' : 'Komiku');
         }
         Freshness::stampFetched($detail, Freshness::now());
         try {
@@ -1075,24 +1129,34 @@ final class Api
 
     private static function apiShareImage(): void
     {
-        $slug = trim(Http::query('slug'));
-        if ($slug === '') {
+        $rawSlug = trim(Http::query('slug'));
+        if ($rawSlug === '') {
             self::fallbackShareImage();
             return;
         }
+        $selection = Aliases::selectionForRequest($rawSlug, Http::query('sumber'));
+        $canonicalSlug = (string)($selection['canonical'] ?? $rawSlug);
+        $selectedSlug = (string)($selection['slug'] ?? $canonicalSlug);
+        $selectedSource = Aliases::normalizeSource((string)($selection['source'] ?? ''));
+        if ($selectedSource === '') {
+            $selectedSource = Aliases::sourceFromSlug($selectedSlug);
+        }
         $chapter = ShareCard::truncateText(ShareCard::decodeText(Http::query('chapter')), 48);
         $isChapter = trim($chapter) !== '';
-        $cacheKey = 'share-card:v11:' . $slug . ':' . $chapter;
+        $cacheKey = 'share-card:v12:' . $canonicalSlug . ':' . $selectedSource . ':' . $chapter;
         $cached = ImageCache::read($cacheKey);
         if ($cached !== null) {
             self::sendShareImage($cached['bytes'], $cached['content_type']);
             return;
         }
 
-        $detail = Catalog::readDetail($slug);
+        $detail = Catalog::readDetailExact($selectedSlug);
+        if ($detail === null && $selectedSlug !== $canonicalSlug) {
+            $detail = Catalog::readDetailExact($canonicalSlug);
+        }
         $title = $detail !== null ? ShareCard::decodeText((string)($detail['title'] ?? '')) : '';
-        $typeLabel = $detail !== null && is_array($detail['metadata'] ?? null)
-            ? ShareCard::typeLabelFromMetadata($detail['metadata'])
+        $typeLabel = $detail !== null
+            ? Aliases::typeLabel(Aliases::typeFromRow($detail + ['slug' => $selectedSlug]))
             : 'Manga';
         $coverUrl = $detail !== null ? self::shareCoverUrl((string)($detail['cover'] ?? '')) : null;
         $coverBytes = null;

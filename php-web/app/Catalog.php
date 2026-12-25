@@ -87,7 +87,13 @@ final class Catalog
         $counts = [];
         try {
             if (self::hasGenreIndex()) {
-                $rows = Db::all("SELECT `key`, COUNT(*) AS cnt FROM web_manga_genres WHERE TRIM(`key`) <> '' GROUP BY `key`");
+                $rows = Db::all(
+                    'SELECT g.`key`, COUNT(*) AS cnt
+                     FROM web_manga_genres g
+                     JOIN web_manga_detail m ON m.slug = g.slug
+                     WHERE TRIM(g.`key`) <> \'\' AND ' . Aliases::canonicalCondition('m') . '
+                     GROUP BY g.`key`'
+                );
                 foreach ($rows as $row) {
                     $key = Util::normalizeGenreKey((string)$row['key']);
                     if ($key !== '') {
@@ -125,7 +131,13 @@ final class Catalog
     {
         try {
             if (self::hasGenreIndex()) {
-                $rows = Db::all("SELECT DISTINCT genre FROM web_manga_genres WHERE TRIM(genre) <> '' ORDER BY genre");
+                $rows = Db::all(
+                    'SELECT DISTINCT g.genre
+                     FROM web_manga_genres g
+                     JOIN web_manga_detail m ON m.slug = g.slug
+                     WHERE TRIM(g.genre) <> \'\' AND ' . Aliases::canonicalCondition('m') . '
+                     ORDER BY g.genre'
+                );
                 return array_map(static fn(array $r): string => (string)$r['genre'], $rows);
             }
             $rows = Db::all('SELECT genres FROM web_manga_detail');
@@ -152,9 +164,16 @@ final class Catalog
     /** @return array<string,mixed>|null */
     public static function readDetail(string $slug): ?array
     {
+        $canonical = Aliases::resolve($slug);
+        return self::readDetailExact($canonical);
+    }
+
+    /** @return array<string,mixed>|null */
+    public static function readDetailExact(string $slug): ?array
+    {
         try {
             $row = Db::one(
-                'SELECT title, cover, `desc`, genres, chapters, metadata, source, external_url
+                'SELECT slug, title, cover, `desc`, genres, chapters, metadata, source, external_url, manga_type
                  FROM web_manga_detail WHERE slug = ? LIMIT 1',
                 [$slug]
             );
@@ -181,6 +200,8 @@ final class Catalog
         };
         $genres = json_decode((string)($row['genres'] ?? ''), true);
         return [
+            'slug' => (string)($row['slug'] ?? $slug),
+            'manga_type' => (string)($row['manga_type'] ?? ''),
             'title' => (string)($row['title'] ?? ''),
             'cover' => (string)($row['cover'] ?? ''),
             'desc' => (string)($row['desc'] ?? ''),
@@ -399,6 +420,7 @@ final class Catalog
                  FROM web_manga_genres g
                  JOIN web_manga_detail m ON m.slug = g.slug
                  WHERE g.`key` IN (?, ?, ?)
+                   AND ' . Aliases::canonicalCondition('m') . '
                  ORDER BY g.latest_date DESC, g.slug DESC
                  LIMIT ?',
                 [$keys[0], $keys[1], $keys[2], $limit]
@@ -426,7 +448,10 @@ final class Catalog
             if (self::hasGenreIndex()) {
                 $keys = self::genreKeys($genreName);
                 return (int)Db::value(
-                    'SELECT COUNT(*) FROM web_manga_genres WHERE `key` IN (?, ?, ?)',
+                    'SELECT COUNT(*) FROM web_manga_genres g
+                     JOIN web_manga_detail m ON m.slug = g.slug
+                     WHERE g.`key` IN (?, ?, ?)
+                       AND ' . Aliases::canonicalCondition('m'),
                     [$keys[0], $keys[1], $keys[2]],
                     0
                 );
@@ -434,7 +459,9 @@ final class Catalog
             $dashed = str_replace(' ', '-', $genreName);
             $spaced = str_replace('-', ' ', $genreName);
             return (int)Db::value(
-                'SELECT COUNT(*) FROM web_manga_detail WHERE genres LIKE ? OR genres LIKE ? OR genres LIKE ?',
+                'SELECT COUNT(*) FROM web_manga_detail m
+                 WHERE (m.genres LIKE ? OR m.genres LIKE ? OR m.genres LIKE ?)
+                   AND ' . Aliases::canonicalCondition('m'),
                 ['%"' . $genreName . '"%', '%"' . $spaced . '"%', '%"' . $dashed . '"%'],
                 0
             );
@@ -483,6 +510,7 @@ final class Catalog
                             'SELECT m.cover FROM web_manga_genres g
                              JOIN web_manga_detail m ON m.slug = g.slug
                              WHERE g.`key` = ?
+                               AND ' . Aliases::canonicalCondition('m') . '
                              ORDER BY g.latest_date DESC, g.slug DESC
                              LIMIT 1 OFFSET ' . (int)$skip,
                             [$candidate]
@@ -572,11 +600,13 @@ final class Catalog
         $indexed = $regular !== [] && self::hasGenreIndex();
         $sql = '';
         $params = [];
+        $canonicalSql = Aliases::canonicalCondition('m');
         if ($indexed) {
             $sql = 'SELECT m.slug, m.title, m.cover, m.`desc`, m.genres, m.chapters, m.metadata
                     FROM web_manga_genres g
                     JOIN web_manga_detail m ON m.slug = g.slug
-                    WHERE g.`key` IN (?, ?, ?)';
+                    WHERE g.`key` IN (?, ?, ?)
+                      AND ' . $canonicalSql;
             foreach (self::genreKeys($regular[0]) as $key) {
                 $params[] = $key;
             }
@@ -619,7 +649,9 @@ final class Catalog
                 $params[] = strtolower($tipe);
             }
             if ($clauses !== []) {
-                $sql .= ' WHERE ' . implode(' AND ', $clauses);
+                $sql .= ' WHERE ' . implode(' AND ', $clauses) . ' AND ' . $canonicalSql;
+            } else {
+                $sql .= ' WHERE ' . $canonicalSql;
             }
             $sql .= ' ORDER BY m.latest_date DESC, m.slug DESC';
         }
@@ -656,7 +688,7 @@ final class Catalog
 
     private static function searchCachePath(): string
     {
-        return Config::storageDir('cache/search-index-v2.ser.gz');
+        return Config::storageDir('cache/search-index-v3.ser.gz');
     }
 
     private static function invalidateSearchCache(): void
@@ -691,7 +723,10 @@ final class Catalog
                 }
             }
         }
-        $rows = Db::all('SELECT slug, title, alt_title, latest_date FROM web_manga_detail');
+        $rows = Db::all(
+            'SELECT m.slug, m.title, m.alt_title, m.latest_date FROM web_manga_detail m
+             WHERE ' . Aliases::canonicalCondition('m')
+        );
         $docs = [];
         foreach ($rows as $row) {
             $title = (string)($row['title'] ?? '');
@@ -1204,7 +1239,10 @@ final class Catalog
     public static function allDetails(): array
     {
         try {
-            $rows = Db::all('SELECT slug, title, cover, `desc`, genres, chapters, metadata FROM web_manga_detail');
+            $rows = Db::all(
+                'SELECT m.slug, m.title, m.cover, m.`desc`, m.genres, m.chapters, m.metadata
+                 FROM web_manga_detail m WHERE ' . Aliases::canonicalCondition('m')
+            );
         } catch (Throwable) {
             return [];
         }
@@ -1221,8 +1259,9 @@ final class Catalog
         ]];
         try {
             $rows = Db::all(
-                'SELECT slug, title, cover, `desc`, genres, metadata FROM web_manga_detail
-                 ORDER BY latest_date DESC, slug DESC LIMIT 20'
+                'SELECT m.slug, m.title, m.cover, m.`desc`, m.genres, m.metadata FROM web_manga_detail m
+                 WHERE ' . Aliases::canonicalCondition('m') . '
+                 ORDER BY m.latest_date DESC, m.slug DESC LIMIT 20'
             );
         } catch (Throwable) {
             return $sections;

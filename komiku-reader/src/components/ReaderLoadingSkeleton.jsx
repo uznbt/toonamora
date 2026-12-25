@@ -3,8 +3,13 @@ import BackIcon from './BackIcon';
 
 // Loading shell for the reader: skeleton panels plus a real way back, with no
 // loading copy. Used both by the lazy route fallback and by Reader itself.
-export default function ReaderLoadingSkeleton({ slug }) {
-  const goBackToDetail = useReaderBack(slug);
+export default function ReaderLoadingSkeleton({
+  slug,
+  source = '',
+  type = 'manga',
+  primary = '',
+}) {
+  const goBackToDetail = useReaderBack(slug, { source, type, primary });
 
   return (
     <main className="reader-main reader-loading" aria-busy="true">

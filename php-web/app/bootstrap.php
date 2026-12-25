@@ -11,6 +11,7 @@ require_once __DIR__ . '/RateLimit.php';
 require_once __DIR__ . '/Util.php';
 require_once __DIR__ . '/Http.php';
 require_once __DIR__ . '/Models.php';
+require_once __DIR__ . '/Aliases.php';
 require_once __DIR__ . '/Freshness.php';
 require_once __DIR__ . '/Promo.php';
 require_once __DIR__ . '/ImageCache.php';

@@ -67,6 +67,11 @@ TABLES = [
         "ORDER BY source, slug",
     ),
     (
+        "web_manga_alias",
+        ["alias_slug", "canonical_slug", "source", "match_type", "updated_at"],
+        "ORDER BY alias_slug",
+    ),
+    (
         "web_manga_genres",
         ["slug", "genre", "key", "latest_date"],
         "ORDER BY slug, key",
@@ -184,6 +189,24 @@ def normalize_row(table: str, raw: sqlite3.Row, columns: list[str]) -> dict[str,
                 row["source"] = "komiku"
         if row.get("external_url") is None:
             row["external_url"] = ""
+    elif table == "web_manga_alias":
+        alias = str(row.get("alias_slug") or "").strip()
+        canonical = str(row.get("canonical_slug") or "").strip() or alias
+        row["alias_slug"] = alias
+        row["canonical_slug"] = canonical
+        source = str(row.get("source") or "").strip().lower()
+        if source not in ("komiku", "cgbum", "wurmz"):
+            if alias.startswith("wurmz~"):
+                source = "wurmz"
+            elif alias.startswith("cgbum~"):
+                source = "cgbum"
+            else:
+                source = "komiku"
+        row["source"] = source
+        match_type = str(row.get("match_type") or "").strip().lower() or "auto"
+        row["match_type"] = match_type[:24]
+        if not row.get("updated_at"):
+            row["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     elif table == "web_manga_genres":
         genre = str(row.get("genre") or "").strip()
         row["genre"] = genre

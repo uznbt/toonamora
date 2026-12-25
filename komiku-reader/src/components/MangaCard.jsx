@@ -4,6 +4,7 @@ import {
   cleanChapterLabel,
   cleanDescToGenreAndView,
   isColored,
+  mangaDetailPathFor,
 } from '../lib/format';
 import { coverUrl } from '../lib/covers';
 import OriginFlag from './OriginFlag';
@@ -105,9 +106,7 @@ function MangaCard({
     onClick?.(event);
   };
 
-  // Slugs may contain '/' or already percent-encoded UTF-8, so the path
-  // segment must be encoded exactly like the sitemap and deep links do.
-  const target = to || `/manga/${encodeURIComponent(manga.slug)}`;
+  const target = to || mangaDetailPathFor(manga);
   const desc = description !== undefined ? description : cleanDescToGenreAndView(manga.desc);
   const chapter = cleanChapterLabel(manga.chapter || manga.latestChapterName);
   const hasFoot = showChapter && (chapter || progress !== null);

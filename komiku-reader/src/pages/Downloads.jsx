@@ -27,6 +27,7 @@ import {
   useDownloadQueue,
 } from '../lib/downloadQueue';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
+import { chapterSegmentFromUrl } from '../lib/format';
 import BackIcon from '../components/BackIcon';
 import './Downloads.css';
 
@@ -301,7 +302,17 @@ function DownloadsContent() {
 
         <ul className="downloads-episodes">
           {openGroup.chapters.map((item) => {
-            const chapterPath = `/read/${encodeURIComponent(item.manga_slug)}/${encodeURIComponent(item.chapter_url)}`;
+            const chapterSource = String(item.chapter_url || '').toLowerCase();
+            const source = chapterSource.includes('wurmz.net')
+              ? 'wurmz'
+              : chapterSource.includes('cgbum.com')
+                ? 'cgbum'
+                : chapterSource.includes('komiku.org')
+                  ? 'komiku'
+                  : '';
+            const segment = chapterSegmentFromUrl(item.chapter_url) || item.chapter_url;
+            const query = source ? `?sumber=${encodeURIComponent(source)}` : '';
+            const chapterPath = `/read/${encodeURIComponent(item.manga_slug)}/${encodeURIComponent(segment)}${query}`;
             return (
               <li key={item.chapter_url} className="downloads-episode-row">
                 <Link to={chapterPath} className="downloads-episode-link">

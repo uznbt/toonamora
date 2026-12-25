@@ -181,6 +181,10 @@ function sanitizeBookmark(item, slug) {
     title: clampText(item?.title, 300) || slug,
     cover: clampText(item?.cover, 1000),
     type: clampText(item?.type, 40),
+    source: clampText(item?.source, 80),
+    primarySource: clampText(item?.primarySource, 80),
+    sourceSlug: clampText(item?.sourceSlug, 300),
+    sourceLabel: clampText(item?.sourceLabel, 120),
     timestamp: safeTimestamp(item?.timestamp),
   };
 }
@@ -198,6 +202,8 @@ function sanitizeHistory(item, slug) {
     genres: Array.isArray(item?.genres) ? item.genres.slice(0, 30).filter((g) => typeof g === 'string') : [],
     type: clampText(item?.type, 40),
     source: clampText(item?.source, 80),
+    primarySource: clampText(item?.primarySource, 80),
+    sourceSlug: clampText(item?.sourceSlug, 300),
     sourceLabel: clampText(item?.sourceLabel, 120),
   };
 }

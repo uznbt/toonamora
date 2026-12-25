@@ -6,6 +6,31 @@ const CGBUM_HOSTS = new Set(['cgbum.com']);
 const KOMIKU_RESERVED = new Set([
   'api', 'baca', 'berita', 'daftar-komik', 'genre', 'komik', 'manga', 'pustaka', 'search',
 ]);
+const DETAIL_TYPES = new Set(['manga', 'manhwa', 'manhua']);
+const SOURCE_VALUES = new Set(['komiku', 'wurmz', 'cgbum']);
+const TOONAMORA_QUERY_KEYS = ['sumber', 'antrean', 'pilih'];
+
+function withQuery(path, source = '') {
+  if (!source) return path;
+  return `${path}?sumber=${encodeURIComponent(source)}`;
+}
+
+function toonamoraQuery(url) {
+  const params = new URLSearchParams();
+  for (const key of TOONAMORA_QUERY_KEYS) {
+    const value = url.searchParams.get(key);
+    if (value === null || value === '') continue;
+    if (key === 'sumber') {
+      const source = value.trim().toLowerCase();
+      if (!SOURCE_VALUES.has(source)) continue;
+      params.set(key, source);
+    } else {
+      params.set(key, value);
+    }
+  }
+  const query = params.toString();
+  return query ? `?${query}` : '';
+}
 
 function extractUrl(raw) {
   const text = String(raw || '').trim();
@@ -47,14 +72,15 @@ export function parseDeepLinkRoute(raw) {
 
   if (TOONAMORA_HOSTS.has(host)) {
     if (segments.length === 0) return '/';
-    if (segments[0] === 'manga' && segments[1]) {
-      return `/manga/${encodeURIComponent(segments[1])}`;
+    const query = toonamoraQuery(url);
+    if (DETAIL_TYPES.has(segments[0]) && segments[1]) {
+      return `/${segments[0]}/${encodeURIComponent(segments[1])}${query}`;
     }
     if (segments[0] === 'read' && segments[1] && segments[2]) {
-      return `/read/${encodeURIComponent(segments[1])}/${encodeURIComponent(segments[2])}`;
+      return `/read/${encodeURIComponent(segments[1])}/${encodeURIComponent(segments[2])}${query}`;
     }
     if (segments.length === 1 && ['pustaka', 'bookmark', 'cari', 'unduhan', 'download'].includes(segments[0])) {
-      return `/${segments[0]}`;
+      return `/${segments[0]}${query}`;
     }
     if (segments.length === 1 && ['settings', 'pengaturan'].includes(segments[0])) {
       return '/pengaturan';
@@ -66,7 +92,7 @@ export function parseDeepLinkRoute(raw) {
     const search = url.searchParams.get('s') || url.searchParams.get('q');
     if (search) return `/?s=${encodeURIComponent(search)}`;
     if (segments[0] === 'manga' && segments[1]) {
-      return `/manga/${encodeURIComponent(segments[1])}`;
+      return withQuery(`/manga/${encodeURIComponent(segments[1])}`, 'komiku');
     }
     if (segments[0] === 'pustaka' || segments[0] === 'genre') {
       const genre = segments[0] === 'genre'
@@ -79,34 +105,43 @@ export function parseDeepLinkRoute(raw) {
       const chapterSlug = segments[0];
       const chapterMatch = chapterSlug.match(/^(.+)-ch(?:apter)?-\d+.*$/i);
       if (chapterMatch) {
-        return `/read/${encodeURIComponent(chapterMatch[1])}/${encodeURIComponent(chapterSlug)}`;
+        return withQuery(
+          `/read/${encodeURIComponent(chapterMatch[1])}/${encodeURIComponent(chapterSlug)}`,
+          'komiku',
+        );
       }
-      return `/manga/${encodeURIComponent(chapterSlug)}`;
+      return withQuery(`/manga/${encodeURIComponent(chapterSlug)}`, 'komiku');
     }
     return '/';
   }
 
   if (WURMZ_HOSTS.has(host)) {
     if (segments[0] === 'detail' && segments[1] && segments[2]) {
-      const mangaSlug = `wurmz~${segments[1]}~${segments[2]}`;
+      const mangaSlug = `wurmz~${segments[1]}/${segments[2]}`;
       if (segments[3] === 'chapter' && segments[4]) {
-        return `/read/${encodeURIComponent(mangaSlug)}/${encodeURIComponent(segments[4])}`;
+        return withQuery(
+          `/read/${encodeURIComponent(mangaSlug)}/${encodeURIComponent(segments[4])}`,
+          'wurmz',
+        );
       }
-      return `/manga/${encodeURIComponent(mangaSlug)}`;
+      return withQuery(`/manga/${encodeURIComponent(mangaSlug)}`, 'wurmz');
     }
     return '/';
   }
 
   if (CGBUM_HOSTS.has(host)) {
     if (segments[0] === 'komik' && segments[1]) {
-      return `/manga/${encodeURIComponent(`cgbum~${segments[1]}`)}`;
+      return withQuery(`/manga/${encodeURIComponent(`cgbum~${segments[1]}`)}`, 'cgbum');
     }
     if (segments[0] === 'baca' && segments[1]) {
       const mangaSlug = `cgbum~${segments[1]}`;
       if (segments[2] === 'chapter' && segments[3]) {
-        return `/read/${encodeURIComponent(mangaSlug)}/${encodeURIComponent(segments[3])}`;
+        return withQuery(
+          `/read/${encodeURIComponent(mangaSlug)}/${encodeURIComponent(segments[3])}`,
+          'cgbum',
+        );
       }
-      return `/manga/${encodeURIComponent(mangaSlug)}`;
+      return withQuery(`/manga/${encodeURIComponent(mangaSlug)}`, 'cgbum');
     }
     return '/';
   }

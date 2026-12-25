@@ -49,17 +49,21 @@ final class Seo
             $hasQuery = trim((string)($query['q'] ?? '')) !== '';
             return self::searchMeta($base, $hasQuery);
         }
-        if (str_starts_with($rawPath, '/manga/')) {
-            $slug = rawurldecode(substr($rawPath, 7));
+        if (preg_match('~^/(manga|manhwa|manhua)/(.+)$~', $rawPath, $match) === 1) {
+            $slug = rawurldecode($match[2]);
             if ($slug !== '') {
-                return self::mangaMeta($base, $slug);
+                return self::mangaMeta($base, $slug, $match[1], $query);
             }
             return self::notFoundMeta();
         }
         if (str_starts_with($rawPath, '/read/')) {
             $rest = ltrim(substr($rawPath, 6), '/');
-            $slug = rawurldecode(explode('/', $rest, 2)[0] ?? '');
-            return self::readerMeta($base, $rawPath, $slug);
+            $segments = explode('/', $rest, 2);
+            $slug = rawurldecode($segments[0] ?? '');
+            if ($slug === '' || count($segments) < 2 || trim($segments[1]) === '') {
+                return self::notFoundMeta();
+            }
+            return self::readerMeta($base, $rawPath, $slug, $query);
         }
         if (isset(self::PRIVATE_PAGES[$rawPath])) {
             [$label, $description] = self::PRIVATE_PAGES[$rawPath];
@@ -182,15 +186,32 @@ final class Seo
     }
 
     /** @return array<string,mixed> */
-    private static function mangaMeta(string $base, string $slug): array
+    private static function mangaMeta(string $base, string $slug, string $requestedType = 'manga', array $query = []): array
     {
-        $canonical = $base . '/manga/' . rawurlencode($slug);
+        $selection = Aliases::selectionForRequest(
+            $slug,
+            is_string($query['sumber'] ?? null) ? (string)$query['sumber'] : ''
+        );
+        $canonicalSlug = (string)($selection['canonical'] ?? $slug);
+        $selectedSlug = (string)($selection['slug'] ?? $canonicalSlug);
+        $canonicalType = (string)($selection['canonical_type'] ?? 'manga');
+        if (!Aliases::isValidType($canonicalType)) {
+            $canonicalType = 'manga';
+        }
+        $canonical = $base . '/' . $canonicalType . '/' . rawurlencode($canonicalSlug);
         try {
             $row = Db::one(
-                'SELECT title, cover, `desc`, genres, metadata, cached_at
+                'SELECT title, cover, `desc`, genres, metadata, manga_type, cached_at
                  FROM web_manga_detail WHERE slug = ? LIMIT 1',
-                [$slug]
+                [$selectedSlug]
             );
+            if ($row === null && $selectedSlug !== $canonicalSlug) {
+                $row = Db::one(
+                    'SELECT title, cover, `desc`, genres, metadata, manga_type, cached_at
+                     FROM web_manga_detail WHERE slug = ? LIMIT 1',
+                    [$canonicalSlug]
+                );
+            }
         } catch (Throwable) {
             return [
                 'title' => 'Baca Manga, Manhwa, Manhua — ToonAmora',
@@ -207,17 +228,23 @@ final class Seo
 
         $title = trim((string)($row['title'] ?? ''));
         if ($title === '') {
-            $title = $slug;
+            $title = $canonicalSlug;
         }
         $synopsis = ShareCard::decodeText((string)($row['desc'] ?? ''));
         $description = ShareCard::truncateText($synopsis, 165);
         if ($description === '') {
             $description = 'Baca ' . $title . ' bahasa Indonesia gratis di ToonAmora.';
         }
-        $metadata = Models::parseMetadata((string)($row['metadata'] ?? ''));
-        $typeLabel = ShareCard::typeLabelFromMetadata($metadata);
+        $typeLabel = Aliases::typeLabel(Aliases::typeFromRow($row));
         $pageTitle = $title . ' — Baca ' . $typeLabel . ' di ToonAmora';
-        $shareImage = $base . '/api/share_image?slug=' . rawurlencode($slug) . '&v=2';
+        $shareImage = $base . '/api/share_image?slug=' . rawurlencode($canonicalSlug) . '&v=2';
+        $sourceQuery = Aliases::sourceQuery(
+            (string)($selection['source'] ?? ''),
+            (string)($selection['primary_source'] ?? '')
+        );
+        if ($sourceQuery !== []) {
+            $shareImage .= '&sumber=' . rawurlencode((string)$sourceQuery['sumber']);
+        }
         $genreRaw = json_decode((string)($row['genres'] ?? ''), true);
         $genres = [];
         if (is_array($genreRaw)) {
@@ -274,21 +301,46 @@ final class Seo
     }
 
     /** @return array<string,mixed> */
-    private static function readerMeta(string $base, string $rawPath, string $slug): array
+    private static function readerMeta(string $base, string $rawPath, string $slug, array $query = []): array
     {
         $segments = explode('/', trim(substr($rawPath, 6), '/'));
         $chapterSegment = rawurldecode((string)($segments[1] ?? ''));
         $chapterLabel = self::chapterLabel($chapterSegment);
         $title = '';
         $row = null;
-        if ($slug !== '') {
+        $selection = Aliases::selectionForRequest(
+            $slug,
+            is_string($query['sumber'] ?? null) ? (string)$query['sumber'] : ''
+        );
+        $canonicalSlug = (string)($selection['canonical'] ?? $slug);
+        $selectedSlug = (string)($selection['slug'] ?? $canonicalSlug);
+        if ($canonicalSlug !== '') {
             try {
-                $row = Db::one('SELECT title, chapters FROM web_manga_detail WHERE slug = ? LIMIT 1', [$slug]);
+                $row = Db::one(
+                    'SELECT title, chapters, metadata, manga_type
+                     FROM web_manga_detail WHERE slug = ? LIMIT 1',
+                    [$selectedSlug]
+                );
+                if ($row === null && $selectedSlug !== $canonicalSlug) {
+                    $row = Db::one(
+                        'SELECT title, chapters, metadata, manga_type
+                         FROM web_manga_detail WHERE slug = ? LIMIT 1',
+                        [$canonicalSlug]
+                    );
+                }
                 $title = trim((string)($row['title'] ?? ''));
             } catch (Throwable) {
             }
         }
-        $canonical = $base . $rawPath;
+        $canonical = $base . '/read/' . rawurlencode($canonicalSlug !== '' ? $canonicalSlug : $slug)
+            . '/' . rawurlencode($chapterSegment);
+        $sourceQuery = Aliases::sourceQuery(
+            (string)($selection['source'] ?? ''),
+            (string)($selection['primary_source'] ?? '')
+        );
+        if ($sourceQuery !== []) {
+            $canonical .= '?sumber=' . rawurlencode((string)$sourceQuery['sumber']);
+        }
         if ($title !== '' && $chapterSegment !== '') {
             $label = null;
             $matched = null;
@@ -313,7 +365,10 @@ final class Seo
             if ($label === null) {
                 $label = self::guessedChapterLabel($chapterSegment);
             }
-            $shareImage = $base . '/api/share_image?slug=' . rawurlencode($slug) . '&v=2';
+            $shareImage = $base . '/api/share_image?slug=' . rawurlencode($canonicalSlug !== '' ? $canonicalSlug : $slug) . '&v=2';
+            if ($sourceQuery !== []) {
+                $shareImage .= '&sumber=' . rawurlencode((string)$sourceQuery['sumber']);
+            }
             if ($label !== null) {
                 $pageTitle = $title . ' ' . $label . ' — ToonAmora';
                 $description = 'Baca ' . $title . ' ' . $label . ' bahasa Indonesia gratis di ToonAmora.';

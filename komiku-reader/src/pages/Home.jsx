@@ -13,7 +13,17 @@ import Settings from '../components/Settings';
 import HomeMobileHero from '../components/HomeMobileHero';
 import { removeHistoryItem } from '../lib/history';
 import { useReadingQueue } from '../lib/readingQueue';
-import { cleanDescToGenreAndView, parseRankingMeta, sourceLabelFor } from '../lib/format';
+import {
+  cleanDescToGenreAndView,
+  mangaDetailHref,
+  mangaDetailPathFor,
+  mangaReaderPath,
+  mangaTypeFor,
+  normalizeRouteSlug,
+  parseRankingMeta,
+  primarySourceFor,
+  sourceLabelFor,
+} from '../lib/format';
 import { buildProfileSignature, readRecommendationCache, writeRecommendationCache } from '../lib/recommendations';
 import { coverFullSize, coverHeroSize } from '../lib/covers';
 import { createCatalogFilter, DEFAULT_HIDDEN_GENRES, normalizeGenreKey } from '../lib/genreFilters';
@@ -268,7 +278,7 @@ export default function Home() {
       const engagementWeight = (progress / 100) * 0.7 + 0.3;
       const combinedWeight = recencyWeight * engagementWeight;
 
-      const t = (item.type || 'manga').toLowerCase();
+      const t = mangaTypeFor(item);
       if (typeCounts[t] !== undefined) typeCounts[t]++;
 
       if (item.genres && item.genres.length > 0) {
@@ -293,7 +303,7 @@ export default function Home() {
 
       if (combinedWeight === 0) return;
 
-      const t = (item.type || 'manga').toLowerCase();
+      const t = mangaTypeFor(item);
       if (typeCounts[t] !== undefined) typeCounts[t]++;
 
       if (item.genres && item.genres.length > 0) {
@@ -316,7 +326,7 @@ export default function Home() {
       const recencyWeight = 1 / (1 + daysSince * 0.15);
       const combinedWeight = recencyWeight * 0.8; // bookmark = niat kuat
 
-      const t = (item.type || 'manga').toLowerCase();
+      const t = mangaTypeFor(item);
       if (typeCounts[t] !== undefined) typeCounts[t]++;
 
       // Bookmark mungkin tidak punya genres, coba extract dari visits
@@ -687,21 +697,41 @@ export default function Home() {
   const toggleBookmark = (manga) => {
     if (!manga) return;
     const saved = JSON.parse(localStorage.getItem('komiku_bookmarks') || '[]');
-    const exists = saved.find(item => item.slug === manga.slug);
-    const next = exists
-      ? saved.filter(item => item.slug !== manga.slug)
-      : [...saved, {
-        title: manga.title,
-        slug: manga.slug,
-        cover: manga.cover,
-        type: manga.type || '',
+    const cleanSlug = normalizeRouteSlug(manga.canonical_slug || manga.slug || '');
+    const exists = saved.find(item => normalizeRouteSlug(item?.slug || '') === cleanSlug);
+    let next;
+    if (exists) {
+      next = saved.filter(item => normalizeRouteSlug(item?.slug || '') !== cleanSlug);
+    } else {
+      const detail = detailCache[cleanSlug] || detailCache[manga.slug] || null;
+      const info = detail || manga;
+      const rawSource = String(info.selected_source || info.source || '').toLowerCase();
+      const url = String(info.url || '').toLowerCase();
+      let source = ['komiku', 'wurmz', 'cgbum'].includes(rawSource) ? rawSource : '';
+      if (!source && cleanSlug.startsWith('wurmz~')) source = 'wurmz';
+      else if (!source && cleanSlug.startsWith('cgbum~')) source = 'cgbum';
+      else if (!source && url.includes('wurmz.net')) source = 'wurmz';
+      else if (!source && url.includes('cgbum.com')) source = 'cgbum';
+      else if (!source && info === manga && manga.source) source = String(manga.source).toLowerCase();
+      next = [...saved, {
+        title: info.title || manga.title,
+        slug: cleanSlug,
+        cover: info.cover || manga.cover,
+        type: mangaTypeFor(info),
+        source,
+        primarySource: primarySourceFor(info) || info.primarySource || '',
+        sourceSlug: info.source_slug || '',
+        sourceLabel: info.sourceLabel || (source ? sourceLabelFor(source) : ''),
         timestamp: Date.now(),
       }];
+    }
     localStorage.setItem('komiku_bookmarks', JSON.stringify(next));
     setBookmarks(next);
     window.dispatchEvent(new Event('toonamora:bookmarks'));
   };
-  const heroSaved = Boolean(dailyHeroManga && bookmarks.find(item => item.slug === dailyHeroManga.slug));
+  const heroSaved = Boolean(dailyHeroManga && bookmarks.find(
+    item => normalizeRouteSlug(item?.slug || '') === normalizeRouteSlug(dailyHeroManga.slug || ''),
+  ));
 
   // Lead carousel: the daily pick first, then the reader's ranked
   // recommendations, and finally the newest feed items for cold starts.
@@ -756,6 +786,7 @@ export default function Home() {
   }, [isHomeView, activeHeroSlug, detailCache, setDetailCache]);
 
   const activeHeroDetail = heroDetail.slug === activeHeroSlug ? heroDetail.data : null;
+  const heroDetailPath = activeHero ? mangaDetailPathFor(activeHeroDetail || activeHero) : '/';
   const heroGenres = (activeHeroDetail?.genres?.length
     ? activeHeroDetail.genres
     : activeHero?.db_genres || []).slice(0, 3);
@@ -895,7 +926,7 @@ export default function Home() {
           {activeHero ? (
             <>
               <Link
-                to={`/manga/${encodeURIComponent(activeHero.slug)}`}
+                to={heroDetailPath}
                 className="home-hero-media"
                 aria-label={`Buka ${activeHero.title}`}
               >
@@ -931,10 +962,10 @@ export default function Home() {
                   </div>
                 )}
                 <h1 id="home-hero-title" className="home-hero-title">
-                  <Link to={`/manga/${encodeURIComponent(activeHero.slug)}`}>{activeHero.title}</Link>
+                  <Link to={heroDetailPath}>{activeHero.title}</Link>
                 </h1>
                 <p className="home-hero-desc">{heroSynopsis}</p>
-                <Link to={`/manga/${encodeURIComponent(activeHero.slug)}`} className="home-hero-cta">
+                <Link to={heroDetailPath} className="home-hero-cta">
                   <span className="home-hero-cta-label">Lihat lebih lanjut</span>
                   <span className="home-hero-cta-icon" aria-hidden="true">
                     <ChevronRight />
@@ -1131,17 +1162,18 @@ export default function Home() {
             return (
               <div className="manga-grid library-grid">
                 {list.map((item, idx) => {
-                  const slugPart = encodeURIComponent(item.slug);
-                  let targetUrl = `/manga/${slugPart}`;
+                  let targetUrl = mangaDetailHref(item, { includeSource: true });
                   if (libraryTab !== 'bookmark') {
                     if (item.chapterUrl) {
-                      targetUrl = `/read/${slugPart}/${encodeURIComponent(item.chapterUrl)}`;
+                      targetUrl = mangaReaderPath(item, item.chapterUrl);
                     } else {
-                      const hItem = history.find(h => h.slug === item.slug);
+                      const hItem = history.find(
+                        h => normalizeRouteSlug(h.slug || '') === normalizeRouteSlug(item.slug || ''),
+                      );
                       if (hItem && hItem.chapterUrl) {
-                        targetUrl = `/read/${slugPart}/${encodeURIComponent(hItem.chapterUrl)}`;
+                        targetUrl = mangaReaderPath(hItem, hItem.chapterUrl);
                       } else if (item.latestChapterUrl) {
-                        targetUrl = `/read/${slugPart}/${encodeURIComponent(item.latestChapterUrl)}`;
+                        targetUrl = mangaReaderPath(item, item.latestChapterUrl);
                       }
                     }
                   }

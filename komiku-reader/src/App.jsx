@@ -1,4 +1,4 @@
-import { Routes, Route, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Routes, Route, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { createContext, lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Navbar from './components/Navbar';
 import SiteFooter from './components/SiteFooter';
@@ -181,7 +181,9 @@ export const MangaCacheContext = createContext(null);
 
 function ReaderRoute() {
   const { slug } = useParams();
-  return <Reader key={slug} />;
+  const [searchParams] = useSearchParams();
+  const source = (searchParams.get('sumber') || '').trim().toLowerCase();
+  return <Reader key={`${slug || ''}::${source}`} />;
 }
 
 function DeepLinkBridge() {
@@ -205,8 +207,15 @@ export default function App() {
   const isDownloadPage = location.pathname === '/download';
   const isAuthPage = location.pathname === '/masuk' || location.pathname === '/daftar';
   const isBarePage = isReaderPage || isAuthPage;
-  const readerSlug = isReaderPage
-    ? decodeURIComponent(location.pathname.split('/')[2] || '')
+  const rawReaderSlug = isReaderPage ? (location.pathname.split('/')[2] || '') : '';
+  let readerSlug = '';
+  try {
+    readerSlug = rawReaderSlug ? decodeURIComponent(rawReaderSlug) : '';
+  } catch {
+    readerSlug = rawReaderSlug;
+  }
+  const readerSource = isReaderPage
+    ? (new URLSearchParams(location.search).get('sumber') || '')
     : '';
 
   const [homeCache, setHomeCache] = useState(() => readHomeCache());
@@ -214,11 +223,11 @@ export default function App() {
 
   const pageFallback = useMemo(() => (
     isReaderPage
-      ? <ReaderLoadingSkeleton slug={readerSlug} />
+      ? <ReaderLoadingSkeleton slug={readerSlug} source={readerSource} />
       : isAuthPage
         ? <AuthLoadingSkeleton />
         : <PageLoader />
-  ), [isReaderPage, isAuthPage, readerSlug]);
+  ), [isReaderPage, isAuthPage, readerSlug, readerSource]);
 
   const mangaCacheValue = useMemo(() => ({
     homeCache,
@@ -257,6 +266,8 @@ export default function App() {
                 <Route path="/unduhan" element={<Downloads />} />
                 <Route path="/download" element={<DownloadApp />} />
                 <Route path="/manga/:slug" element={<MangaDetail />} />
+                <Route path="/manhwa/:slug" element={<MangaDetail />} />
+                <Route path="/manhua/:slug" element={<MangaDetail />} />
                 <Route path="/read/:slug/:chapterUrl" element={<ReaderRoute />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>

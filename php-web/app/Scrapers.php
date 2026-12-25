@@ -330,7 +330,7 @@ final class Scrapers
     /** @return array<string,mixed>|null */
     private static function komikuFetchAndMerge(string $slug, int $timeout = 20): ?array
     {
-        $existing = Catalog::readDetail($slug);
+        $existing = Catalog::readDetailExact($slug);
         $url = 'https://komiku.org/manga/' . $slug . '/';
         $res = self::httpRequest('GET', $url, [
             'user_agent' => self::KOMIKU_UA,
@@ -397,7 +397,7 @@ final class Scrapers
         if (!preg_match('/^[A-Za-z0-9\-_%]+$/', $slug)) {
             throw new ScraperException(400, ['error' => 'Invalid slug']);
         }
-        $dbRow = Catalog::readDetail($slug);
+        $dbRow = Catalog::readDetailExact($slug);
         $now = Freshness::now();
         $completed = $dbRow !== null && Util::isMangaCompleted($dbRow['metadata']);
         if ($dbRow !== null && ($completed || !Freshness::refreshDue($dbRow, $now))) {
@@ -1114,7 +1114,7 @@ final class Scrapers
     /** @return array<string,mixed>|null */
     private static function cgbumFallbackFromCatalog(string $slug): ?array
     {
-        $detail = Catalog::readDetail($slug);
+        $detail = Catalog::readDetailExact($slug);
         if ($detail === null) {
             return null;
         }

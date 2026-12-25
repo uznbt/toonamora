@@ -1,35 +1,51 @@
 const detailCache = new Map();
 const pendingRequests = new Map();
 
-export function readCachedMangaDetail(slug) {
+const normalizeSource = (source) => String(source || '').trim().toLowerCase();
+const cacheKey = (slug, source = '') => `${slug}::${normalizeSource(source)}`;
+
+export function readCachedMangaDetail(slug, source = '') {
   if (!slug) return null;
-  return detailCache.get(slug) || null;
+  return detailCache.get(cacheKey(slug, source)) || null;
 }
 
-export function rememberMangaDetail(slug, data) {
+export function rememberMangaDetail(slug, data, source = '') {
   if (!slug || !data || typeof data !== 'object') return;
-  detailCache.set(slug, data);
+  detailCache.set(cacheKey(slug, source), data);
+  const canonical = String(data.canonical_slug || '').trim();
+  const selected = normalizeSource(data.selected_source || data.source || source);
+  const primary = normalizeSource(data.primary_source);
+  if (canonical) {
+    detailCache.set(cacheKey(canonical, selected), data);
+    if (selected && selected === primary) detailCache.set(cacheKey(canonical, ''), data);
+  }
 }
 
-export function loadMangaDetail(slug) {
+export function loadMangaDetail(slug, { source = '', refresh = false } = {}) {
   if (!slug) return Promise.reject(new Error('Slug judul tidak tersedia.'));
-  const cached = detailCache.get(slug);
-  if (cached) return Promise.resolve(cached);
-  if (pendingRequests.has(slug)) return pendingRequests.get(slug);
+  const key = cacheKey(slug, source);
+  const cached = detailCache.get(key);
+  if (cached && !refresh) return Promise.resolve(cached);
+  if (pendingRequests.has(key)) return pendingRequests.get(key);
 
-  const request = fetch(`/api/manga?slug=${encodeURIComponent(slug)}`, { cache: 'no-store' })
+  const normalizedSource = normalizeSource(source);
+  const query = `slug=${encodeURIComponent(slug)}${normalizedSource ? `&sumber=${encodeURIComponent(normalizedSource)}` : ''}`;
+  const request = fetch(`/api/manga?${query}`, { cache: 'no-store' })
     .then(async (response) => {
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data?.error) {
-        throw new Error(data?.error || `Server membalas ${response.status}.`);
+        const error = new Error(data?.error || `Server membalas ${response.status}.`);
+        error.status = response.status;
+        error.data = data;
+        throw error;
       }
-      detailCache.set(slug, data);
+      rememberMangaDetail(slug, data, source);
       return data;
     })
     .finally(() => {
-      pendingRequests.delete(slug);
+      pendingRequests.delete(key);
     });
 
-  pendingRequests.set(slug, request);
+  pendingRequests.set(key, request);
   return request;
 }

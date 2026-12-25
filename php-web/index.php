@@ -16,7 +16,78 @@ try {
     $path = (string)(parse_url($uri, PHP_URL_PATH) ?: '/');
     $query = [];
     parse_str((string)(parse_url($uri, PHP_URL_QUERY) ?? ''), $query);
-    $meta = Seo::metaForRoute($path, is_array($query) ? $query : []);
+    $query = is_array($query) ? $query : [];
+    $routePath = $path !== '/' ? rtrim($path, '/') : '/';
+    if ($routePath === '') {
+        $routePath = '/';
+    }
+
+    // Redirect kanonik: alias mirror dan prefix tipe yang salah diarahkan ke
+    // satu URL kanonik sambil mempertahankan pilihan sumber.
+    $redirectPath = null;
+    $redirectTarget = null;
+    if (preg_match('~^/(manga|manhwa|manhua)/(.+)$~', $routePath, $match) === 1) {
+        $requestedType = $match[1];
+        $requestedSlug = rawurldecode($match[2]);
+        if ($requestedSlug !== '') {
+            $selection = Aliases::selectionForRequest(
+                $requestedSlug,
+                is_string($query['sumber'] ?? null) ? (string)$query['sumber'] : ''
+            );
+            $canonical = (string)$selection['canonical'];
+            $canonicalType = (string)$selection['canonical_type'];
+            if ($canonical !== '') {
+                $sourceQuery = Aliases::sourceQuery(
+                    (string)$selection['source'],
+                    (string)$selection['primary_source']
+                );
+                $redirectPath = Aliases::canonicalPath($canonical, $canonicalType);
+                $targetQuery = Aliases::redirectQuery($query, $sourceQuery);
+                $redirectTarget = Aliases::pathWithQuery($redirectPath, $targetQuery);
+                $currentSumber = is_string($query['sumber'] ?? null) ? trim((string)$query['sumber']) : null;
+                $targetSumber = isset($targetQuery['sumber']) ? (string)$targetQuery['sumber'] : null;
+                $needsRedirect = $requestedSlug !== $canonical
+                    || $requestedType !== $canonicalType
+                    || ($currentSumber !== null && ($targetSumber === null || strtolower($currentSumber) !== $targetSumber));
+                if (!$needsRedirect && str_contains($path, '//')) {
+                    $needsRedirect = true;
+                }
+                if ($needsRedirect) {
+                    header('Location: ' . $redirectTarget, true, 301);
+                    exit;
+                }
+            }
+        }
+    } elseif (preg_match('~^/read/([^/]+)/(.+)$~', $routePath, $match) === 1) {
+        $requestedSlug = rawurldecode($match[1]);
+        $chapterSegment = rawurldecode($match[2]);
+        if ($requestedSlug !== '' && $chapterSegment !== '') {
+            $selection = Aliases::selectionForRequest(
+                $requestedSlug,
+                is_string($query['sumber'] ?? null) ? (string)$query['sumber'] : ''
+            );
+            $canonical = (string)$selection['canonical'];
+            if ($canonical !== '') {
+                $sourceQuery = Aliases::sourceQuery(
+                    (string)$selection['source'],
+                    (string)$selection['primary_source']
+                );
+                $redirectPath = '/read/' . rawurlencode($canonical) . '/' . rawurlencode($chapterSegment);
+                $targetQuery = Aliases::redirectQuery($query, $sourceQuery);
+                $redirectTarget = Aliases::pathWithQuery($redirectPath, $targetQuery);
+                $currentSumber = is_string($query['sumber'] ?? null) ? trim((string)$query['sumber']) : null;
+                $targetSumber = isset($targetQuery['sumber']) ? (string)$targetQuery['sumber'] : null;
+                $needsRedirect = $requestedSlug !== $canonical
+                    || ($currentSumber !== null && ($targetSumber === null || strtolower($currentSumber) !== $targetSumber));
+                if ($needsRedirect) {
+                    header('Location: ' . $redirectTarget, true, 301);
+                    exit;
+                }
+            }
+        }
+    }
+
+    $meta = Seo::metaForRoute($routePath, is_array($query) ? $query : []);
     $html = Seo::inject($html, $meta);
     if ((int)($meta['status'] ?? 200) !== 200) {
         http_response_code((int)$meta['status']);

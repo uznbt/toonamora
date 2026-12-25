@@ -24,6 +24,17 @@ CREATE TABLE IF NOT EXISTS web_manga_detail (
   KEY idx_web_manga_type_date (manga_type, latest_date, slug)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
 
+CREATE TABLE IF NOT EXISTS web_manga_alias (
+  alias_slug VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  canonical_slug VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  source VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '',
+  match_type VARCHAR(24) NOT NULL DEFAULT 'auto',
+  updated_at DATETIME NULL DEFAULT NULL,
+  PRIMARY KEY (alias_slug),
+  KEY idx_web_manga_alias_canonical (canonical_slug, source),
+  KEY idx_web_manga_alias_source (source)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
+
 CREATE TABLE IF NOT EXISTS web_manga_genres (
   slug VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   genre VARCHAR(191) NOT NULL,

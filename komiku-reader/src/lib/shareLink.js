@@ -1,11 +1,17 @@
+import { mangaDetailPath, sourceQueryString, chapterSegmentFromUrl } from './format';
+
 const SITE_ORIGIN = 'https://toonamora.my.id';
 
-export function mangaShareUrl(slug) {
-  return `${SITE_ORIGIN}/manga/${encodeURIComponent(slug)}`;
+export function mangaShareUrl(slug, { type = 'manga', source = '', primary = '' } = {}) {
+  const path = mangaDetailPath(slug, type);
+  const query = sourceQueryString(source, primary);
+  return `${SITE_ORIGIN}${path}${query ? `?${query}` : ''}`;
 }
 
-export function chapterShareUrl(slug, chapterUrl) {
-  return `${SITE_ORIGIN}/read/${encodeURIComponent(slug)}/${encodeURIComponent(chapterUrl)}`;
+export function chapterShareUrl(slug, chapterUrl, { source = '', primary = '' } = {}) {
+  const segment = chapterSegmentFromUrl(chapterUrl) || String(chapterUrl || '');
+  const query = sourceQueryString(source, primary);
+  return `${SITE_ORIGIN}/read/${encodeURIComponent(slug)}/${encodeURIComponent(segment)}${query ? `?${query}` : ''}`;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { cleanChapterLabel } from './format';
+import { cleanChapterLabel, mangaTypeFor, normalizeRouteSlug, sourceQueryValue } from './format';
 
 export const READING_QUEUE_MAX = 30;
 export const READING_QUEUE_KEY = 'toonamora_reading_queue_v1';
@@ -75,7 +75,7 @@ const chapterNumFromChapter = (chapter = {}, chapterUrl = '') => {
 
 export function queueEntryFromChapter(manga, chapter) {
   if (!manga || !chapter) return null;
-  const slug = String(manga.slug || '').trim();
+  const slug = normalizeRouteSlug(manga.canonical_slug || manga.slug || '').trim();
   const chapterUrl = String(chapter.url || chapter.chapterUrl || '').trim();
   if (!slug || !chapterUrl) return null;
   const chapterPath = String(chapter.chapterPath || chapterPathFromUrl(chapterUrl));
@@ -84,9 +84,12 @@ export function queueEntryFromChapter(manga, chapter) {
   return {
     id: readingQueueId(slug, chapterKey),
     slug,
+    type: mangaTypeFor(manga),
     title: String(manga.title || slug),
     cover: String(manga.cover || ''),
-    source: String(manga.source || chapter.source || ''),
+    source: String(manga.selected_source || manga.source || chapter.source || '').trim().toLowerCase(),
+    primarySource: String(manga.primary_source || manga.primarySource || '').trim().toLowerCase(),
+    sourceSlug: String(manga.source_slug || '').trim(),
     sourceLabel: String(manga.sourceLabel || ''),
     chapterUrl,
     chapterPath,
@@ -99,7 +102,7 @@ export function queueEntryFromChapter(manga, chapter) {
 
 const normalizeStoredItem = (raw) => {
   if (!raw || typeof raw !== 'object') return null;
-  const slug = String(raw.slug || '').trim();
+  const slug = normalizeRouteSlug(String(raw.slug || '').trim());
   const chapterUrl = String(raw.chapterUrl || raw.url || '').trim();
   if (!slug || !chapterUrl) return null;
   const chapterPath = String(raw.chapterPath || chapterPathFromUrl(chapterUrl));
@@ -111,9 +114,12 @@ const normalizeStoredItem = (raw) => {
   return {
     id: readingQueueId(slug, chapterKey),
     slug,
+    type: mangaTypeFor({ slug, type: raw.type }),
     title: String(raw.title || slug),
     cover: String(raw.cover || ''),
-    source: String(raw.source || ''),
+    source: String(raw.source || '').trim().toLowerCase(),
+    primarySource: String(raw.primarySource || raw.primary_source || '').trim().toLowerCase(),
+    sourceSlug: String(raw.sourceSlug || raw.source_slug || '').trim(),
     sourceLabel: String(raw.sourceLabel || ''),
     chapterUrl,
     chapterPath,
@@ -628,8 +634,12 @@ export function computeReadingQueueProgress(queueItems, slug, chapterRef) {
 
 export function queueItemReaderPath(item, { queueMode = true } = {}) {
   if (!item?.slug || !item?.chapterPath) return '/bookmark?tab=antrean';
-  const query = queueMode ? '?antrean=1' : '';
-  return `/read/${encodeURIComponent(item.slug)}/${item.chapterPath}${query}`;
+  const params = new URLSearchParams();
+  if (queueMode) params.set('antrean', '1');
+  const sumber = sourceQueryValue(item.source, item.primarySource);
+  if (sumber) params.set('sumber', sumber);
+  const query = params.toString();
+  return `/read/${encodeURIComponent(item.slug)}/${encodeURIComponent(item.chapterPath)}${query ? `?${query}` : ''}`;
 }
 
 // Keep multiple tabs/windows in sync when localStorage changes elsewhere.

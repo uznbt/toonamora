@@ -25,6 +25,12 @@ function toonamora_import_table_specs(): array
             ],
             'batch' => 50,
         ],
+        'web_manga_alias' => [
+            'columns' => ['alias_slug', 'canonical_slug', 'source', 'match_type', 'updated_at'],
+            'mode' => 'insert_ignore',
+            'updates' => [],
+            'batch' => 500,
+        ],
         'web_manga_genres' => [
             'columns' => ['slug', 'genre', 'key', 'latest_date'],
             'mode' => 'upsert',
@@ -174,6 +180,8 @@ function toonamora_import_sync_columns(): void
     toonamora_import_ensure_index('web_manga_detail', 'idx_web_manga_type_date', '(manga_type, latest_date, slug)');
     toonamora_import_ensure_index('web_manga_genres', 'idx_web_manga_genres_key', '(`key`, latest_date, slug)');
     toonamora_import_ensure_index('web_manga_genres', 'idx_web_manga_genres_genre', '(genre)');
+    toonamora_import_ensure_index('web_manga_alias', 'idx_web_manga_alias_canonical', '(canonical_slug, source)');
+    toonamora_import_ensure_index('web_manga_alias', 'idx_web_manga_alias_source', '(source)');
 }
 
 function toonamora_import_ensure_index(string $table, string $index, string $columnsSql): void
@@ -424,6 +432,27 @@ function toonamora_import_row_values(string $table, array $row): array
     if ($table === 'web_manga_detail') {
         return toonamora_import_detail_values($row);
     }
+    if ($table === 'web_manga_alias') {
+        $alias = trim((string)($row['alias_slug'] ?? ''));
+        if ($alias === '') {
+            throw new RuntimeException('Baris web_manga_alias tanpa alias_slug.');
+        }
+        $canonical = trim((string)($row['canonical_slug'] ?? ''));
+        if ($canonical === '') {
+            $canonical = $alias;
+        }
+        $source = Aliases::normalizeSource((string)($row['source'] ?? ''));
+        if ($source === '') {
+            $source = Aliases::sourceFromSlug($alias);
+        }
+        $matchType = strtolower(trim((string)($row['match_type'] ?? '')));
+        if ($matchType === '') {
+            $matchType = 'auto';
+        }
+        $matchType = substr($matchType, 0, 24);
+        $updated = toonamora_import_datetime($row['updated_at'] ?? null) ?? gmdate('Y-m-d H:i:s');
+        return [$alias, $canonical, $source, $matchType, $updated];
+    }
     if ($table === 'web_manga_genres') {
         $genre = trim((string)($row['genre'] ?? ''));
         $key = trim((string)($row['key'] ?? ''));
@@ -490,7 +519,11 @@ function toonamora_import_insert_sql(string $table, array $spec, int $rowCount):
     $rowCount = max(1, $rowCount);
     $columns = $spec['columns'];
     $colSql = implode(', ', array_map(static fn(string $c): string => '`' . $c . '`', $columns));
-    $verb = $spec['mode'] === 'replace' ? 'REPLACE INTO' : 'INSERT INTO';
+    $verb = match ($spec['mode']) {
+        'replace' => 'REPLACE INTO',
+        'insert_ignore' => 'INSERT IGNORE INTO',
+        default => 'INSERT INTO',
+    };
     $rowPlaceholder = '(' . implode(', ', array_fill(0, count($columns), '?')) . ')';
     $valuesSql = implode(', ', array_fill(0, $rowCount, $rowPlaceholder));
     $tail = '';
@@ -514,6 +547,14 @@ function toonamora_import_truncate_all(): void
 {
     $specs = toonamora_import_table_specs();
     foreach (array_reverse(array_keys($specs)) as $table) {
+        if ($table === 'web_manga_alias') {
+            // Override manual harus bertahan melewati impor katalog.
+            try {
+                Db::execute("DELETE FROM web_manga_alias WHERE match_type <> 'manual'");
+            } catch (Throwable) {
+            }
+            continue;
+        }
         try {
             Db::pdo()->exec('TRUNCATE TABLE `' . $table . '`');
         } catch (Throwable) {
@@ -523,6 +564,7 @@ function toonamora_import_truncate_all(): void
             }
         }
     }
+    Aliases::resetCache();
     toonamora_import_write_state(['phase' => 'pending']);
 }
 
@@ -819,6 +861,7 @@ function toonamora_import_catalog(array $options = []): array
         toonamora_import_write_state($state);
 
         foreach ([
+            Config::storageDir('cache/search-index-v3.ser.gz'),
             Config::storageDir('cache/search-index-v2.ser.gz'),
             Config::storageDir('cache/search-index.ser.gz'),
             Config::storageDir('cache/sitemap.xml'),

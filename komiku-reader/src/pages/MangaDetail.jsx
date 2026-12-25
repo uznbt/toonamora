@@ -1,11 +1,24 @@
 import { useState, useEffect, useRef, useContext } from 'react';
-import { useParams, Link, useSearchParams } from 'react-router-dom';
+import { useParams, Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowDownUp, Bookmark, BookOpen, Check, CheckCircle2, ChevronRight, Download, ExternalLink, ListChecks, ListPlus, Loader2, Share2 } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
 import BackIcon from '../components/BackIcon';
 import NotFound from './NotFound';
-import { cleanChapterLabel, sourceFor, sourceLabelFor } from '../lib/format';
+import {
+  cleanChapterLabel,
+  mangaDetailPath,
+  mangaDetailHref,
+  mangaReaderPath,
+  mangaTypeFor,
+  mangaTypeLabel,
+  normalizeRouteSlug,
+  primarySourceFor,
+  selectedSourceFor,
+  sourceLabelFor,
+  sourceQueryValue,
+} from '../lib/format';
+import { loadMangaDetail, readCachedMangaDetail } from '../lib/mangaDetail';
 import { readChapterSet, markChapterRead } from '../lib/readChapters';
 import { addToDownloadQueue, useDownloadQueue } from '../lib/downloadQueue';
 import {
@@ -23,23 +36,10 @@ import {
   DEFAULT_ROBOTS,
   applySeo,
   excerpt,
-  encodePathSegment,
   absoluteUrl,
   pageGraph,
 } from '../lib/seo';
 import './MangaDetail.css';
-
-const chapterPath = (url) => {
-  const parts = url.split('/').filter(Boolean);
-  return parts[parts.length - 1];
-};
-
-const mangaTypeLabel = (manga) => {
-  const rawType = String(manga?.metadata?.['Tipe:'] || manga?.type || 'manga').toLowerCase();
-  if (rawType.includes('manhwa')) return 'Manhwa';
-  if (rawType.includes('manhua')) return 'Manhua';
-  return 'Manga';
-};
 
 const chapterTitle = (chapter) => {
   const label = cleanChapterLabel(chapter?.label || '');
@@ -71,10 +71,18 @@ function ChapterLink({ manga, slug, chapter, className, children, onSelect, sele
     );
   }
   const selectable = typeof onSelect === 'function';
+  const detailSlug = normalizeRouteSlug(manga?.canonical_slug || manga?.slug || slug || '');
+  const detailPath = mangaDetailHref(manga, { includeSource: true });
+  const detailType = manga?.canonical_type || mangaTypeFor(manga);
   return (
     <Link
-      to={`/read/${encodeURIComponent(slug)}/${chapterPath(chapter.url)}`}
-      state={{ fromDetail: slug, fromDetailIdx: window.history.state?.idx }}
+      to={mangaReaderPath(manga, chapter.url)}
+      state={{
+        fromDetail: detailSlug,
+        fromDetailIdx: window.history.state?.idx,
+        fromDetailPath: detailPath,
+        fromDetailType: detailType,
+      }}
       className={`${className}${selectable ? ` is-selectable${selected ? ' is-selected' : ''}` : ''}`}
       aria-pressed={selectable ? selected : undefined}
       role={selectable ? 'button' : undefined}
@@ -104,15 +112,20 @@ function ChapterLink({ manga, slug, chapter, className, children, onSelect, sele
 }
 
 export default function MangaDetail() {
-  const { slug } = useParams();
+  const { slug: routeSlugParam } = useParams();
+  const slug = normalizeRouteSlug(routeSlugParam || '');
+  const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const requestedSource = (searchParams.get('sumber') || '').trim().toLowerCase();
   const goBack = useSmartBack('/');
-  const { detailCache, setDetailCache } = useContext(MangaCacheContext);
+  const { setDetailCache } = useContext(MangaCacheContext);
   const offlineDownloads = supportsOfflineDownloads();
 
-  const [manga, setManga] = useState(detailCache[slug] || null);
-  const [mangaLoadedSlug, setMangaLoadedSlug] = useState(detailCache[slug] ? slug : '');
-  const [loading, setLoading] = useState(!detailCache[slug]);
+  const initialDetail = readCachedMangaDetail(slug, requestedSource);
+  const [manga, setManga] = useState(initialDetail);
+  const [mangaLoadedKey, setMangaLoadedKey] = useState(initialDetail ? `${slug}::${requestedSource}` : '');
+  const [loading, setLoading] = useState(!initialDetail);
   const [error, setError] = useState(null);
   const [chapterFilter, setChapterFilter] = useState('all');
   const [sortOrder, setSortOrder] = useState('desc');
@@ -120,7 +133,9 @@ export default function MangaDetail() {
   const [activeTab, setActiveTab] = useState('chapter');
   const [blockedGenre, setBlockedGenre] = useState(null);
   const [historyItem, setHistoryItem] = useState(null);
-  const [readChapters, setReadChapters] = useState(() => readChapterSet(slug));
+  const [readChapters, setReadChapters] = useState(() => readChapterSet(
+    normalizeRouteSlug(initialDetail?.canonical_slug || slug),
+  ));
   const [savedChapterKeys, setSavedChapterKeys] = useState(() => new Set());
   const downloadQueue = useDownloadQueue();
   const readingQueue = useReadingQueue();
@@ -132,6 +147,7 @@ export default function MangaDetail() {
   const lastPickerKeyRef = useRef('');
   const selectModeRef = useRef(selectMode);
   const visibleChapterUrlsRef = useRef([]);
+  const fetchedSelectionRef = useRef('');
 
   const [previewData, setPreviewData] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -141,6 +157,19 @@ export default function MangaDetail() {
   const [similarLoading, setSimilarLoading] = useState(false);
   const [similarError, setSimilarError] = useState(null);
   const [isDesktop, setIsDesktop] = useState(window.innerWidth >= 768);
+
+  const routeKey = `${slug}::${requestedSource}`;
+  const activeCanonicalSlug = manga ? normalizeRouteSlug(manga.canonical_slug || manga.slug || '') : '';
+  const canonicalSlug = activeCanonicalSlug || slug;
+  const canonicalType = manga ? (manga.canonical_type || mangaTypeFor(manga)) : 'manga';
+  const selectedSource = manga ? selectedSourceFor(manga) : '';
+  const primarySource = manga ? primarySourceFor(manga) : '';
+  const sourceSlug = manga ? normalizeRouteSlug(manga.source_slug || '') : '';
+  const routeMatchesManga = Boolean(manga) && (
+    slug === activeCanonicalSlug
+    || (sourceSlug && slug === sourceSlug)
+  ) && (!requestedSource || requestedSource === selectedSource);
+  const detailReady = Boolean(manga && (mangaLoadedKey === routeKey || routeMatchesManga));
 
   useEffect(() => {
     const handleResize = () => setIsDesktop(window.innerWidth >= 768);
@@ -464,21 +493,21 @@ export default function MangaDetail() {
     setSelectedChapters(new Set());
     setQueueNote('');
     lastPickerKeyRef.current = '';
-  }, [slug]);
+  }, [canonicalSlug, selectedSource]);
 
   useEffect(() => {
     if (!pickerRequested) {
       lastPickerKeyRef.current = '';
       return;
     }
-    if (!manga || mangaLoadedSlug !== slug || manga.readerExternal || !(manga.chapters?.length > 0)) return;
-    const pickerKey = `${slug}::antrean`;
+    if (!manga || !detailReady || manga.readerExternal || !(manga.chapters?.length > 0)) return;
+    const pickerKey = `${canonicalSlug}::${selectedSource}::antrean`;
     if (lastPickerKeyRef.current === pickerKey) return;
     lastPickerKeyRef.current = pickerKey;
     setSelectMode(true);
     setSelectedChapters(new Set());
     setQueueNote('');
-  }, [pickerRequested, manga, mangaLoadedSlug, slug]);
+  }, [pickerRequested, manga, detailReady, canonicalSlug, selectedSource]);
 
   useEffect(() => {
     if (!offlineDownloads) {
@@ -522,61 +551,77 @@ export default function MangaDetail() {
       cancelled = true;
       window.removeEventListener('resize', measure);
     };
-  }, [manga?.desc, showFullInfo, isDesktop, slug]);
+  }, [manga?.desc, showFullInfo, isDesktop, canonicalSlug]);
 
   useEffect(() => {
-    const cached = detailCache[slug];
+    const key = `${slug}::${requestedSource}`;
+    setBlockedGenre(null);
+    setPreviewData(null);
+    setPreviewError(null);
+    setSimilarData(null);
+    setSimilarError(null);
+    setActiveTab('chapter');
+
+    const cached = readCachedMangaDetail(slug, requestedSource);
     if (cached) {
       setManga(cached);
-      setMangaLoadedSlug(slug);
+      setMangaLoadedKey(key);
       setLoading(false);
       setError(null);
-      setBlockedGenre(null);
-      setPreviewData(null);
-      setSimilarData(null);
-      setActiveTab('chapter');
     } else {
+      setManga(null);
+      setMangaLoadedKey('');
       setLoading(true);
       setError(null);
-      setManga(null);
-      setMangaLoadedSlug('');
-      setBlockedGenre(null);
-      setPreviewData(null);
-      setSimilarData(null);
-      setActiveTab('chapter');
     }
+
+    if (cached && fetchedSelectionRef.current === key) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    const addBlocked = (value) => {
+      if (!value) return;
+      try {
+        const blockedSlugs = JSON.parse(localStorage.getItem('local_blocked_slugs') || '[]');
+        if (!Array.isArray(blockedSlugs)) return;
+        if (!blockedSlugs.includes(value)) {
+          blockedSlugs.push(value);
+          localStorage.setItem('local_blocked_slugs', JSON.stringify(blockedSlugs));
+        }
+      } catch (e) {}
+    };
+    const healBlocked = (value) => {
+      if (!value) return;
+      try {
+        const blockedSlugs = JSON.parse(localStorage.getItem('local_blocked_slugs') || '[]');
+        if (Array.isArray(blockedSlugs) && blockedSlugs.includes(value)) {
+          localStorage.setItem(
+            'local_blocked_slugs',
+            JSON.stringify(blockedSlugs.filter((entry) => entry !== value)),
+          );
+        }
+      } catch (e) {}
+    };
 
     const fetchManga = async () => {
       try {
-        const res = await fetch(`/api/manga?slug=${encodeURIComponent(slug)}`);
-        const data = await res.json();
-        if (data.error) {
-          // A timeout or an offline server error is not a content block.
-          // Only a real 403 may hide this title from the home feed.
-          if (res.status === 403) {
-            try {
-              const blockedSlugs = JSON.parse(localStorage.getItem('local_blocked_slugs') || '[]');
-              if (!blockedSlugs.includes(slug)) {
-                blockedSlugs.push(slug);
-                localStorage.setItem('local_blocked_slugs', JSON.stringify(blockedSlugs));
-              }
-            } catch (e) {}
-          }
-          throw new Error(data.error);
-        }
+        const data = await loadMangaDetail(slug, { source: requestedSource, refresh: true });
+        if (cancelled) return;
+        const loadedCanonical = normalizeRouteSlug(data.canonical_slug || data.slug || slug);
+        const loadedKey = `${loadedCanonical}::${sourceQueryValue(selectedSourceFor(data), primarySourceFor(data))}`;
+        fetchedSelectionRef.current = loadedKey;
         setManga(data);
-        setMangaLoadedSlug(slug);
-        setDetailCache(prev => ({ ...prev, [slug]: data }));
+        setMangaLoadedKey(`${slug}::${requestedSource}`);
+        setError(null);
+        setDetailCache(prev => ({
+          ...prev,
+          [loadedCanonical]: data,
+          ...(loadedCanonical !== slug ? { [slug]: data } : {}),
+        }));
         // Heal entries that older builds added on network failures.
-        try {
-          const blockedSlugs = JSON.parse(localStorage.getItem('local_blocked_slugs') || '[]');
-          if (blockedSlugs.includes(slug)) {
-            localStorage.setItem(
-              'local_blocked_slugs',
-              JSON.stringify(blockedSlugs.filter((value) => value !== slug)),
-            );
-          }
-        } catch (e) {}
+        healBlocked(loadedCanonical);
+        healBlocked(slug);
 
         const userAge = parseInt(localStorage.getItem('komiku_user_age') || '99');
         if (data.metadata && data.metadata['Rating:']) {
@@ -585,13 +630,8 @@ export default function MangaDetail() {
             const reqAge = parseInt(match[1]);
             if (userAge < reqAge) {
               setBlockedGenre(`Rating ${reqAge}+`);
-              try {
-                const blockedSlugs = JSON.parse(localStorage.getItem('local_blocked_slugs') || '[]');
-                if (!blockedSlugs.includes(slug)) {
-                  blockedSlugs.push(slug);
-                  localStorage.setItem('local_blocked_slugs', JSON.stringify(blockedSlugs));
-                }
-              } catch (e) {}
+              addBlocked(loadedCanonical);
+              addBlocked(slug);
               setLoading(false);
               return;
             }
@@ -603,13 +643,8 @@ export default function MangaDetail() {
           const blocked = data.genres.find(g => genreMatcher.isGenreHidden(g, g));
           if (blocked) {
             setBlockedGenre(blocked);
-            try {
-              const blockedSlugs = JSON.parse(localStorage.getItem('local_blocked_slugs') || '[]');
-              if (!blockedSlugs.includes(slug)) {
-                blockedSlugs.push(slug);
-                localStorage.setItem('local_blocked_slugs', JSON.stringify(blockedSlugs));
-              }
-            } catch (e) {}
+            addBlocked(loadedCanonical);
+            addBlocked(slug);
             setLoading(false);
             return;
           }
@@ -617,13 +652,14 @@ export default function MangaDetail() {
 
         if (data.genres && data.genres.length > 0) {
           const visits = JSON.parse(localStorage.getItem('komiku_visits') || '[]');
-          const existing = visits.findIndex(v => v.slug === slug);
-          const type = data.metadata?.['Tipe:']?.toLowerCase() || 'manga';
+          const existing = visits.findIndex(v => v.slug === loadedCanonical);
           const visitItem = {
-            slug,
+            slug: loadedCanonical,
             title: data.title,
             genres: data.genres,
-            type,
+            type: data.canonical_type || mangaTypeFor(data),
+            source: selectedSourceFor(data),
+            primarySource: primarySourceFor(data),
             timestamp: Date.now(),
             visitCount: existing >= 0 ? (visits[existing].visitCount || 1) + 1 : 1,
           };
@@ -632,34 +668,71 @@ export default function MangaDetail() {
           localStorage.setItem('komiku_visits', JSON.stringify(visits.slice(0, 50)));
         }
       } catch (err) {
+        if (cancelled) return;
+        // A timeout or an offline server error is not a content block.
+        // Only a real 403 may hide this title from the home feed.
+        if (err?.status === 403) addBlocked(slug);
         setError(err.message);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
     fetchManga();
-  }, [slug]);
+    return () => { cancelled = true; };
+  }, [slug, requestedSource, setDetailCache]);
+
+  // Samakan URL ke slug kanonik + prefix tipe + sumber non-primary.
+  useEffect(() => {
+    if (!manga || !detailReady || error || blockedGenre) return;
+    const targetPath = mangaDetailPath(canonicalSlug, canonicalType);
+    const nextParams = new URLSearchParams(searchParams);
+    const sumber = sourceQueryValue(selectedSource, primarySource);
+    if (sumber) nextParams.set('sumber', sumber);
+    else nextParams.delete('sumber');
+    const query = nextParams.toString();
+    const target = `${targetPath}${query ? `?${query}` : ''}`;
+    if (target === `${location.pathname}${location.search}`) return;
+    navigate(target, { replace: true, state: location.state });
+  }, [
+    manga,
+    detailReady,
+    error,
+    blockedGenre,
+    canonicalSlug,
+    canonicalType,
+    selectedSource,
+    primarySource,
+    searchParams,
+    location.pathname,
+    location.search,
+    location.state,
+    navigate,
+  ]);
 
   useEffect(() => {
     if (manga) {
       const savedBookmarks = JSON.parse(localStorage.getItem('komiku_bookmarks') || '[]');
-      setIsBookmarked(savedBookmarks.some(b => b.slug === slug));
+      setIsBookmarked(Array.isArray(savedBookmarks) && savedBookmarks.some(
+        (entry) => normalizeRouteSlug(entry?.slug || '') === canonicalSlug,
+      ));
     }
-  }, [manga, slug]);
+  }, [manga, canonicalSlug]);
 
   useEffect(() => {
     try {
       const history = JSON.parse(localStorage.getItem('komiku_history') || '[]');
-      const item = history.find(entry => entry.slug === slug) || null;
+      const item = Array.isArray(history)
+        ? history.find((entry) => normalizeRouteSlug(entry?.slug || '') === canonicalSlug) || null
+        : null;
       setHistoryItem(item);
       if (item?.chapterUrl) {
-        markChapterRead(slug, item.chapterUrl);
+        markChapterRead(canonicalSlug, item.chapterUrl);
       }
     } catch {
       setHistoryItem(null);
     }
-    setReadChapters(readChapterSet(slug));
-  }, [slug]);
+    setReadChapters(readChapterSet(canonicalSlug));
+  }, [canonicalSlug]);
 
   // Sinkronisasi bisa mengubah bookmark/riwayat/chapter terbaca saat halaman
   // detail sedang terbuka. Segarkan penanda tanpa perlu reload.
@@ -667,7 +740,9 @@ export default function MangaDetail() {
     const refreshBookmark = () => {
       try {
         const saved = JSON.parse(localStorage.getItem('komiku_bookmarks') || '[]');
-        setIsBookmarked(Array.isArray(saved) && saved.some((entry) => entry.slug === slug));
+        setIsBookmarked(Array.isArray(saved) && saved.some(
+          (entry) => normalizeRouteSlug(entry?.slug || '') === canonicalSlug,
+        ));
       } catch {
         /* biarkan nilai sebelumnya */
       }
@@ -676,13 +751,13 @@ export default function MangaDetail() {
       try {
         const history = JSON.parse(localStorage.getItem('komiku_history') || '[]');
         setHistoryItem(Array.isArray(history)
-          ? history.find((entry) => entry.slug === slug) || null
+          ? history.find((entry) => normalizeRouteSlug(entry?.slug || '') === canonicalSlug) || null
           : null);
       } catch {
         /* biarkan nilai sebelumnya */
       }
     };
-    const refreshRead = () => setReadChapters(readChapterSet(slug));
+    const refreshRead = () => setReadChapters(readChapterSet(canonicalSlug));
 
     window.addEventListener('toonamora:bookmarks', refreshBookmark);
     window.addEventListener('toonamora:history', refreshHistory);
@@ -692,24 +767,28 @@ export default function MangaDetail() {
       window.removeEventListener('toonamora:history', refreshHistory);
       window.removeEventListener('toonamora:read-chapters', refreshRead);
     };
-  }, [slug]);
+  }, [canonicalSlug]);
 
   const toggleBookmark = () => {
     if (!manga) return;
     const savedBookmarks = JSON.parse(localStorage.getItem('komiku_bookmarks') || '[]');
-    const existingIdx = savedBookmarks.findIndex(b => b.slug === slug);
+    const existingIdx = savedBookmarks.findIndex(
+      (entry) => normalizeRouteSlug(entry?.slug || '') === canonicalSlug,
+    );
 
     if (existingIdx >= 0) {
       savedBookmarks.splice(existingIdx, 1);
       setIsBookmarked(false);
     } else {
       savedBookmarks.unshift({
-        slug,
-        title: manga.title,
-        cover: manga.cover,
-        type: manga.metadata?.['Tipe:']?.toLowerCase() || 'manga',
-        source: sourceFor(manga),
-        sourceLabel: manga.sourceLabel || '',
+        slug: canonicalSlug,
+        title: manga.title || canonicalSlug,
+        cover: manga.cover || '',
+        type: canonicalType,
+        source: selectedSource,
+        primarySource,
+        sourceSlug: manga.source_slug || '',
+        sourceLabel: manga.sourceLabel || sourceLabelFor(selectedSource),
         timestamp: Date.now(),
       });
       setIsBookmarked(true);
@@ -723,7 +802,11 @@ export default function MangaDetail() {
     const result = await shareLink({
       title: manga.title,
       text: `${manga.title} di ToonAmora`,
-      url: mangaShareUrl(slug),
+      url: mangaShareUrl(canonicalSlug, {
+        type: canonicalType,
+        source: selectedSource,
+        primary: primarySource,
+      }),
     });
     if (result === 'copied') {
       setShareNote('Link disalin. Tempel di WhatsApp atau aplikasi lain.');
@@ -785,7 +868,7 @@ export default function MangaDetail() {
         const candidates = new Map();
         responses.forEach(({ genre, results }) => {
           results.forEach(item => {
-            if (!item?.slug || item.slug === slug) return;
+            if (!item?.slug || normalizeRouteSlug(item.slug) === canonicalSlug) return;
 
             const existing = candidates.get(item.slug) || { manga: item, hits: 0, shared: 0 };
             existing.hits += 1;
@@ -800,13 +883,12 @@ export default function MangaDetail() {
           });
         });
 
-        const currentType = String(manga.type || '').toLowerCase();
         const ranked = [...candidates.values()]
           .sort((a, b) => {
             if (b.shared !== a.shared) return b.shared - a.shared;
             if (b.hits !== a.hits) return b.hits - a.hits;
-            const aType = String(a.manga.type || '').toLowerCase() === currentType ? 1 : 0;
-            const bType = String(b.manga.type || '').toLowerCase() === currentType ? 1 : 0;
+            const aType = mangaTypeFor(a.manga) === canonicalType ? 1 : 0;
+            const bType = mangaTypeFor(b.manga) === canonicalType ? 1 : 0;
             return bType - aType;
           })
           .slice(0, 12)
@@ -820,13 +902,13 @@ export default function MangaDetail() {
       }
     };
     fetchSimilar();
-  }, [activeTab, isDesktop, manga, similarData, similarLoading, slug]);
+  }, [activeTab, isDesktop, manga, similarData, similarLoading, canonicalSlug, canonicalType]);
 
   useEffect(() => {
-    if (!manga || mangaLoadedSlug !== slug || error || blockedGenre) return;
-    const title = String(manga.title || slug).trim() || slug;
+    if (!manga || !detailReady || error || blockedGenre) return;
+    const title = String(manga.title || canonicalSlug).trim() || canonicalSlug;
     const typeLabel = mangaTypeLabel(manga);
-    const canonicalPath = `/manga/${encodePathSegment(slug)}`;
+    const canonicalPath = mangaDetailPath(canonicalSlug, canonicalType);
     const canonical = `${SITE_URL}${canonicalPath}`;
     const description = excerpt(manga.desc || '')
       || `Baca ${title} (${typeLabel}) bahasa Indonesia lengkap di ToonAmora. Sinopsis, daftar chapter, dan link baca cepat.`;
@@ -857,7 +939,7 @@ export default function MangaDetail() {
         [title, canonical],
       ], [comic]),
     });
-  }, [manga, mangaLoadedSlug, slug, error, blockedGenre]);
+  }, [manga, detailReady, canonicalSlug, canonicalType, error, blockedGenre]);
 
   if (loading) {
     return (
@@ -954,7 +1036,7 @@ export default function MangaDetail() {
     if (!chosen.length) return;
     const entries = chosen
       .map((chapter) => queueEntryFromChapter(
-        { ...manga, slug },
+        { ...manga, slug: canonicalSlug },
         { ...chapter, chapterLabel: chapterTitle(chapter) },
       ))
       .filter(Boolean);
@@ -986,8 +1068,8 @@ export default function MangaDetail() {
     if (!chosen.length) return;
     const added = addToDownloadQueue(chosen.map((chapter) => ({
       url: chapter.url,
-      mangaSlug: slug,
-      mangaTitle: manga.title || slug,
+      mangaSlug: canonicalSlug,
+      mangaTitle: manga.title || canonicalSlug,
       chapterTitle: chapterTitle(chapter),
       cover: manga.cover || '',
     })));
@@ -1030,7 +1112,11 @@ export default function MangaDetail() {
 
   const typeLabel = mangaTypeLabel(manga);
   const typeLabelLower = typeLabel.toLowerCase();
-  const sourceName = manga.sourceLabel || sourceLabelFor(manga.source) || 'Komiku';
+  const sourceName = manga.sourceLabel || sourceLabelFor(selectedSource) || 'Komiku';
+  const sourceOptions = Array.isArray(manga.sources)
+    ? manga.sources.filter((option) => option && option.source)
+    : [];
+  const sourcePickerItems = sourceOptions.length > 1 ? sourceOptions : [];
   const metadataEntries = Object.entries(manga.metadata || {}).filter(([key]) => !key.startsWith('_'));
   let splitIndex = metadataEntries.findIndex(([key]) => key.replace(/:+$/, '').toLowerCase() === 'cara baca');
   if (splitIndex === -1) splitIndex = 3;
@@ -1105,7 +1191,7 @@ export default function MangaDetail() {
                 <span className="detail-action-label">Baca di {sourceName}</span>
               </a>
             ) : primaryChapter ? (
-              <ChapterLink manga={manga} slug={slug} chapter={primaryChapter} className="btn-primary">
+              <ChapterLink manga={manga} slug={canonicalSlug} chapter={primaryChapter} className="btn-primary">
                 <BookOpen aria-hidden="true" />
                 <span className="detail-action-label">{primaryLabel}</span>
               </ChapterLink>
@@ -1124,9 +1210,38 @@ export default function MangaDetail() {
         </aside>
 
         <div className="detail-content">
-          {sourceName && (
+          {sourcePickerItems.length > 0 ? (
+            <div className="detail-source-line detail-source-picker-wrap">
+              <span className="detail-source-picker-label">Sumber</span>
+              <div className="detail-source-picker" role="group" aria-label="Pilih sumber judul">
+                {sourcePickerItems.map((option) => {
+                  const optionSource = String(option.source || '').toLowerCase();
+                  const isActive = optionSource === selectedSource;
+                  const query = sourceQueryValue(optionSource, primarySource);
+                  const href = `${mangaDetailPath(canonicalSlug, canonicalType)}${query ? `?sumber=${encodeURIComponent(query)}` : ''}`;
+                  const label = option.label || sourceLabelFor(optionSource) || optionSource;
+                  const count = Number(option.chapter_count) || 0;
+                  return (
+                    <Link
+                      key={optionSource}
+                      to={href}
+                      replace
+                      aria-current={isActive ? 'true' : undefined}
+                      className={`detail-source-chip is-${optionSource}${isActive ? ' is-active' : ''}`}
+                      title={count > 0 ? `${label} · ${count} chapter` : label}
+                    >
+                      {label}
+                    </Link>
+                  );
+                })}
+              </div>
+              <span className="detail-source-mode">
+                {manga.readerExternal ? 'Katalog sumber luar' : 'Reader in-app'}
+              </span>
+            </div>
+          ) : sourceName && (
             <div className="detail-source-line">
-              <span className={`detail-source is-${(manga.source || '').toLowerCase()}`}>{sourceName}</span>
+              <span className={`detail-source is-${(selectedSource || manga.source || '').toLowerCase()}`}>{sourceName}</span>
               <span>{manga.readerExternal ? 'Katalog sumber luar' : 'Reader in-app'}</span>
             </div>
           )}
@@ -1206,7 +1321,7 @@ export default function MangaDetail() {
               <h2 id="preview-heading">Preview chapter awal</h2>
             </div>
             {firstChapter && (
-              <ChapterLink manga={manga} slug={slug} chapter={firstChapter} className="section-link">
+              <ChapterLink manga={manga} slug={canonicalSlug} chapter={firstChapter} className="section-link">
                 Baca chapter
               </ChapterLink>
             )}
@@ -1242,7 +1357,7 @@ export default function MangaDetail() {
               {previewData.pages.length > 15 && (
                 <div className="detail-preview-foot">
                   <p>{previewData.pages.length - 15} halaman lagi.</p>
-                  <ChapterLink manga={manga} slug={slug} chapter={firstChapter} className="btn-primary">
+                  <ChapterLink manga={manga} slug={canonicalSlug} chapter={firstChapter} className="btn-primary">
                     Lanjut baca chapter ini
                   </ChapterLink>
                 </div>
@@ -1301,11 +1416,11 @@ export default function MangaDetail() {
           <div className="chapter-toolbar">
             {firstChapter && latestChapter && firstChapter !== latestChapter && (
               <div className="chapter-jump">
-                <ChapterLink manga={manga} slug={slug} chapter={firstChapter} className="chapter-jump-link">
+                <ChapterLink manga={manga} slug={canonicalSlug} chapter={firstChapter} className="chapter-jump-link">
                   Awal
                 </ChapterLink>
                 <span aria-hidden="true">/</span>
-                <ChapterLink manga={manga} slug={slug} chapter={latestChapter} className="chapter-jump-link">
+                <ChapterLink manga={manga} slug={canonicalSlug} chapter={latestChapter} className="chapter-jump-link">
                   Terbaru
                 </ChapterLink>
               </div>
@@ -1459,7 +1574,7 @@ export default function MangaDetail() {
                     <ChapterLink
                       key={ch.url}
                       manga={manga}
-                      slug={slug}
+                      slug={canonicalSlug}
                       chapter={ch}
                       className={`chapter-link${isRead ? ' is-read' : ''}`}
                       onSelect={selectMode ? toggleChapterSelection : undefined}

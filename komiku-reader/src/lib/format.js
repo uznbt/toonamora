@@ -135,3 +135,134 @@ export const cleanDescToGenreAndView = (desc) => {
 
   return '';
 };
+
+export const MANGA_TYPES = ['manga', 'manhwa', 'manhua'];
+
+export const normalizeMangaType = (value) => {
+  const raw = String(value || '').trim().toLowerCase();
+  if (raw.includes('manhwa')) return 'manhwa';
+  if (raw.includes('manhua')) return 'manhua';
+  return 'manga';
+};
+
+export const mangaTypeFor = (manga) => {
+  if (!manga) return 'manga';
+  const explicit = String(manga.canonical_type || manga.type || '').trim().toLowerCase();
+  if (MANGA_TYPES.includes(explicit)) return explicit;
+  const metaType = manga.metadata?.['Tipe:']
+    || manga.metadata?.['Type:']
+    || manga.metadata?.tipe
+    || manga.metadata?.type;
+  if (metaType) return normalizeMangaType(metaType);
+  if (explicit) return normalizeMangaType(explicit);
+  const slug = normalizeRouteSlug(manga.slug || '');
+  if (slug.startsWith('wurmz~')) {
+    const rest = slug.slice('wurmz~'.length);
+    const typePart = rest.includes('/') ? rest.split('/')[0] : rest.includes('~') ? rest.split('~')[0] : '';
+    if (typePart) return normalizeMangaType(typePart);
+  }
+  return 'manga';
+};
+
+export const mangaTypeLabel = (manga) => {
+  const explicit = String(manga?.typeLabel || '').trim();
+  if (explicit) return explicit;
+  const type = mangaTypeFor(manga);
+  return type.charAt(0).toUpperCase() + type.slice(1);
+};
+
+export const mangaDetailPath = (slug, type = 'manga') => {
+  const cleanSlug = normalizeRouteSlug(slug);
+  if (!cleanSlug) return '/';
+  const rawType = String(type || '').trim().toLowerCase();
+  const routeType = MANGA_TYPES.includes(rawType) ? rawType : 'manga';
+  return `/${routeType}/${encodeURIComponent(cleanSlug)}`;
+};
+
+export const mangaDetailPathFor = (manga) => {
+  const slug = manga?.canonical_slug || manga?.slug || '';
+  return mangaDetailPath(slug, manga?.canonical_type || mangaTypeFor(manga));
+};
+
+export const normalizeRouteSlug = (slug) => {
+  let raw = String(slug || '');
+  if (raw.startsWith('wurmz~')) {
+    raw = raw.replace(/%2f/gi, '/');
+    const legacy = raw.match(/^wurmz~([^~/]+)~(.+)$/);
+    if (legacy) raw = `wurmz~${legacy[1]}/${legacy[2]}`;
+  }
+  return raw;
+};
+
+export const chapterSegmentFromUrl = (value) => {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  const clean = raw.split(/[?#]/)[0].replace(/\/+$/, '');
+  return clean.split('/').filter(Boolean).pop() || '';
+};
+
+export const sourceQueryValue = (source, primary) => {
+  const selected = String(source || '').trim().toLowerCase();
+  if (!selected) return '';
+  const main = String(primary || '').trim().toLowerCase();
+  if (main && selected === main) return '';
+  return selected;
+};
+
+export const sourceQueryString = (source, primary) => {
+  const value = sourceQueryValue(source, primary);
+  return value ? `sumber=${encodeURIComponent(value)}` : '';
+};
+
+export const selectedSourceFor = (manga) => (
+  String(manga?.selected_source || manga?.source || '').toLowerCase() || sourceFor(manga)
+);
+
+export const primarySourceFor = (manga) => String(manga?.primary_source || '').toLowerCase();
+
+export const mangaDetailHref = (manga, { includeSource = false } = {}) => {
+  const path = mangaDetailPathFor(manga);
+  if (!includeSource) return path;
+  const query = sourceQueryString(
+    manga?.selected_source || manga?.source,
+    manga?.primary_source || manga?.primarySource,
+  );
+  return query ? `${path}?${query}` : path;
+};
+
+export const mangaReaderPath = (manga, chapterUrl, { antrean = false } = {}) => {
+  const slug = normalizeRouteSlug(manga?.canonical_slug || manga?.slug || '');
+  if (!slug) return '/';
+  const segment = chapterSegmentFromUrl(chapterUrl);
+  if (!segment) return mangaDetailHref(manga, { includeSource: true });
+  const params = new URLSearchParams();
+  if (antrean) params.set('antrean', '1');
+  const sumber = sourceQueryValue(
+    manga?.selected_source || manga?.source,
+    manga?.primary_source || manga?.primarySource,
+  );
+  if (sumber) params.set('sumber', sumber);
+  const query = params.toString();
+  return `/read/${encodeURIComponent(slug)}/${encodeURIComponent(segment)}${query ? `?${query}` : ''}`;
+};
+
+export const sourceSlugFromInfo = (info, routeSlug = '', source = '') => {
+  const src = String(source || info?.selected_source || info?.source || '').toLowerCase();
+  const normalizedRoute = normalizeRouteSlug(routeSlug);
+  if (src === 'wurmz') {
+    const raw = String(info?.source_slug || '');
+    const candidate = raw.startsWith('wurmz~')
+      ? raw
+      : normalizedRoute.startsWith('wurmz~') ? normalizedRoute : '';
+    if (!candidate) return '';
+    return candidate.slice('wurmz~'.length).replaceAll('~', '/');
+  }
+  if (src === 'cgbum') {
+    const raw = String(info?.source_slug || '');
+    const candidate = raw.startsWith('cgbum~')
+      ? raw
+      : normalizedRoute.startsWith('cgbum~') ? normalizedRoute : '';
+    return candidate.startsWith('cgbum~') ? candidate.slice('cgbum~'.length) : '';
+  }
+  return '';
+};

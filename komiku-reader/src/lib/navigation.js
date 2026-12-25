@@ -1,5 +1,10 @@
 import { useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  mangaDetailPath,
+  normalizeRouteSlug,
+  sourceQueryString,
+} from './format';
 
 /**
  * Kembali ke halaman sebelumnya hanya jika sebelumnya memang ada navigasi
@@ -22,17 +27,31 @@ export function useSmartBack(fallback = '/') {
 /**
  * Tombol kembali di reader.
  *
- * Kalau reader dibuka dari halaman detail manga, kembali ke entri detail itu
+ * Kalau reader dibuka dari halaman detail, kembali ke entri detail itu
  * (bukan menumpuk detail baru di atas reader, yang bikin tombol kembali
  * terjebak bolak-balik reader <-> detail). Kalau dibuka dari tempat lain,
- * ganti entri reader dengan halaman detail agar tombol kembali berikutnya
- * tetap menuju halaman asal, bukan balik ke reader.
+ * ganti entri reader dengan halaman detail kanonik yang sesuai tipe dan
+ * sumber terpilih agar tombol kembali berikutnya tetap menuju halaman asal.
  */
-export function useReaderBack(slug) {
+export function useReaderBack(slug, {
+  type = 'manga',
+  source = '',
+  primary = '',
+  fromDetailPath = '',
+} = {}) {
   const navigate = useNavigate();
   const location = useLocation();
-  const fromDetailIdx = location.state?.fromDetailIdx;
-  const isFromDetail = location.state?.fromDetail === slug;
+  const state = location.state || {};
+  const cleanSlug = normalizeRouteSlug(slug || '');
+  const stateSlug = normalizeRouteSlug(state.fromDetail || '');
+  const fromDetailIdx = state.fromDetailIdx;
+  const isFromDetail = Boolean(cleanSlug && stateSlug === cleanSlug);
+  const query = sourceQueryString(source, primary);
+  const detailPath = fromDetailPath
+    || (cleanSlug ? `${mangaDetailPath(cleanSlug, type)}${query ? `?${query}` : ''}` : '/');
+  const stateDetailPath = typeof state.fromDetailPath === 'string' && state.fromDetailPath.startsWith('/')
+    ? state.fromDetailPath
+    : '';
 
   return useCallback(() => {
     const idx = window.history.state?.idx;
@@ -42,6 +61,6 @@ export function useReaderBack(slug) {
       return;
     }
 
-    navigate(`/manga/${encodeURIComponent(slug)}`, { replace: true });
-  }, [navigate, slug, isFromDetail, fromDetailIdx]);
+    navigate(stateDetailPath || detailPath, { replace: true });
+  }, [navigate, isFromDetail, fromDetailIdx, stateDetailPath, detailPath]);
 }

@@ -212,6 +212,49 @@
 .detail-source.is-cgbum { color: var(--ui-ochre); border-color: color-mix(in srgb, var(--ui-ochre) 45%, var(--ui-line)); }
 .detail-source.is-wurmz { color: var(--ui-accent-strong); border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line)); }
 
+.detail-source-picker-wrap {
+  row-gap: 0.35rem;
+}
+
+.detail-source-picker-label,
+.detail-source-mode {
+  color: var(--ui-muted);
+}
+
+.detail-source-picker {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.detail-source-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.5rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-xs);
+  color: var(--ui-text);
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-decoration: none;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.detail-source-chip:hover,
+.detail-source-chip:focus-visible {
+  border-color: var(--ui-accent);
+  color: var(--ui-accent-strong);
+}
+
+.detail-source-chip.is-active {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft, color-mix(in srgb, var(--ui-accent) 14%, transparent));
+  color: var(--ui-accent-strong);
+}
+
+.detail-source-chip.is-cgbum.is-active { color: var(--ui-ochre); border-color: var(--ui-ochre); }
+
 .detail-title {
   margin: 0.55rem 0 0.75rem;
   color: var(--ui-text);

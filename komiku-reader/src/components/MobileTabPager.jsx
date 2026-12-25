@@ -75,7 +75,7 @@ export default function MobileTabPager({ pages, fallback, children }) {
     || location.pathname === '/unduhan';
   const isSettings = location.pathname === '/' && mobileView === 'settings';
   const showPager = isMobile && isTabPath && !isSettings && activeIndex >= 0;
-  const isDetailPath = location.pathname.startsWith('/manga/');
+  const isDetailPath = ['/manga/', '/manhwa/', '/manhua/'].some((prefix) => location.pathname.startsWith(prefix));
 
   const viewportRef = useRef(null);
   const trackRef = useRef(null);

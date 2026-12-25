@@ -54,7 +54,7 @@ $action = trim((string)($input['action'] ?? $_GET['action'] ?? 'status'));
 if ($action === '' || preg_match('/^[a-z_]+$/', $action) !== 1) {
     toonamora_tool_respond(400, ['error' => 'Aksi tidak valid']);
 }
-if (in_array($action, ['import', 'maintenance', 'refresh_home'], true) && $method !== 'POST') {
+if (in_array($action, ['import', 'maintenance', 'refresh_home', 'rebuild_aliases'], true) && $method !== 'POST') {
     toonamora_tool_respond(405, ['error' => 'Method Not Allowed']);
 }
 
@@ -121,6 +121,47 @@ try {
         require_once __DIR__ . '/cron/refresh_home.php';
         @set_time_limit(120);
         toonamora_tool_respond(200, toonamora_cron_refresh_home());
+    }
+
+    if ($action === 'rebuild_aliases') {
+        require_once __DIR__ . '/tools/build_aliases.php';
+        @set_time_limit(120);
+        ignore_user_abort(true);
+        $canonical = trim((string)($input['canonical'] ?? $_GET['canonical'] ?? ''));
+        $aliasesRaw = $input['aliases'] ?? $_GET['aliases'] ?? [];
+        $aliases = [];
+        if (is_array($aliasesRaw)) {
+            foreach ($aliasesRaw as $alias) {
+                if (is_string($alias) && trim($alias) !== '') {
+                    $aliases[] = trim($alias);
+                }
+            }
+        } elseif (is_string($aliasesRaw)) {
+            foreach (preg_split('/[\s,]+/', $aliasesRaw) ?: [] as $alias) {
+                if (trim($alias) !== '') {
+                    $aliases[] = trim($alias);
+                }
+            }
+        }
+        $noSeed = (string)($input['no_seed'] ?? $_GET['no_seed'] ?? '') === '1';
+        $seed = !$noSeed;
+        if (isset($input['seed'])) {
+            $seed = (string)$input['seed'] === '1';
+        } elseif (isset($_GET['seed'])) {
+            $seed = (string)$_GET['seed'] === '1';
+        }
+        if ($canonical !== '' && $aliases === []) {
+            toonamora_tool_respond(400, ['error' => 'Alias wajib diisi untuk override manual.']);
+        }
+        if ($canonical === '' && $aliases !== []) {
+            toonamora_tool_respond(400, ['error' => 'Canonical wajib diisi untuk override manual.']);
+        }
+        toonamora_tool_respond(200, toonamora_build_aliases([
+            'canonical' => $canonical,
+            'aliases' => $aliases,
+            'seed' => $seed,
+            'no_seed' => $noSeed,
+        ]));
     }
 
     toonamora_tool_respond(400, ['error' => 'Aksi tidak dikenal']);

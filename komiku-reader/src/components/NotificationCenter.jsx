@@ -6,6 +6,7 @@ import { syncNotificationTopics } from '../lib/notificationTopics';
 import { syncWebPush } from '../lib/webPush';
 import { addNotification, addNotifications } from '../lib/notifications';
 import { fetchHome } from '../lib/catalogApi';
+import { mangaDetailPathFor, mangaTypeFor } from '../lib/format';
 
 const NOTIFIED_KEY = 'toonamora_update_notified_v1';
 const LAST_CHECK_KEY = 'toonamora_update_last_check_v1';
@@ -110,6 +111,7 @@ async function fetchLibraryFeed() {
       if (!current || num >= current.num) {
         latest.set(slug, {
           slug,
+          type: mangaTypeFor(item),
           title: item.title || slug,
           label,
           num,
@@ -130,6 +132,7 @@ async function fetchNewSeries() {
       if (!item?.slug || isExternal(item)) continue;
       fresh.push({
         slug: String(item.slug),
+        type: mangaTypeFor(item),
         title: item.title || item.slug,
         genre: genreOf(item),
       });
@@ -189,7 +192,7 @@ async function checkLibrary() {
     type: 'chapter',
     title: item.title || item.slug,
     body: `${item.label || 'Chapter baru'} sudah terbit.`,
-    url: `/manga/${encodeURIComponent(item.slug)}`,
+    url: mangaDetailPathFor(item),
   })));
 
   if (changed.length === 1) {
@@ -198,7 +201,7 @@ async function checkLibrary() {
       title: truncate(item.title, 45),
       body: `${item.label} sudah terbit.`,
       tag: `library-${item.slug}`,
-      url: `/manga/${encodeURIComponent(item.slug)}`,
+      url: mangaDetailPathFor(item),
     });
     return;
   }
@@ -267,7 +270,7 @@ async function checkNewSeries() {
     const [item] = recent;
     title = truncate(item.title, 45);
     body = truncate(`${item.genre} · Chapter 1 · baru di ToonAmora.`, 90);
-    url = `/manga/${encodeURIComponent(item.slug)}`;
+    url = mangaDetailPathFor(item);
   } else {
     const picks = recent.slice(0, 3).map((item) => truncate(item.title, 20));
     const rest = recent.length - picks.length;
@@ -457,7 +460,7 @@ function useAndroidNotifications() {
         bridge.scheduleReminder(
           title,
           body,
-          `https://toonamora.my.id/manga/${encodeURIComponent(last.slug)}`,
+          `https://toonamora.my.id${mangaDetailPathFor(last)}`,
           REMINDER_DAYS,
         );
       } catch {

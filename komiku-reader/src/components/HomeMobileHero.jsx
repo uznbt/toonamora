@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Bookmark } from 'lucide-react';
-import { cleanChapterLabel, cleanDescToGenreAndView } from '../lib/format';
+import { cleanChapterLabel, cleanDescToGenreAndView, mangaDetailPathFor } from '../lib/format';
 import { coverHeroPhoneSize } from '../lib/covers';
 
 // Phone hero kept at the v0.1.38 layout: daily pick with read and save actions.
@@ -18,7 +18,7 @@ export default function HomeMobileHero({ manga, saved, onToggleSave }) {
   }
 
   const desc = cleanDescToGenreAndView(manga.desc);
-  const to = `/manga/${encodeURIComponent(manga.slug)}`;
+  const to = mangaDetailPathFor(manga);
 
   return (
     <section className="mobile-hero animate-fade-in" aria-labelledby="home-hero-title">

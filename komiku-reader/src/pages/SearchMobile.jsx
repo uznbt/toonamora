@@ -11,6 +11,7 @@ import { writeHomeCache } from '../lib/homeCache';
 import { fetchHome } from '../lib/catalogApi';
 import { createCatalogFilter } from '../lib/genreFilters';
 import { isTunnelCommand, tunnelToken, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
+import { mangaDetailPathFor } from '../lib/format';
 
 const formatCount = (value) => {
   const count = Number(value);
@@ -435,7 +436,7 @@ export default function SearchMobile() {
                       manga={manga}
                       to={section.isGenre
                         ? `/pustaka?genre=${encodeURIComponent(manga.slug)}`
-                        : `/manga/${encodeURIComponent(manga.slug)}`}
+                        : mangaDetailPathFor(manga)}
                       showDescription={false}
                     />
                   ))}

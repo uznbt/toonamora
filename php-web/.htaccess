@@ -52,7 +52,7 @@ AddDefaultCharset UTF-8
     # Rute non-aplikasi dengan ekstensi selain html juga 404.
     RewriteCond %{REQUEST_URI} \.[A-Za-z0-9]+$
     RewriteCond %{REQUEST_URI} !\.html$
-    RewriteCond %{REQUEST_URI} !^/(?:manga|read)/
+    RewriteCond %{REQUEST_URI} !^/(?:manga|manhwa|manhua|read)/
     RewriteRule ^ - [R=404,L]
 
     # Fallback SPA (React Router) dengan metadata per rute.
