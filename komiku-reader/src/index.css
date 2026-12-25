@@ -1350,6 +1350,22 @@ html.light .footer-wordmark .footer-light { display: none; }
   }
 }
 
+/* Genre index Cari memakai kartu dan chrome heading yang sama dengan Beranda. */
+.search-main .genre-index-section .section-head {
+  margin-bottom: 0.9rem;
+  padding-top: 0;
+  border-top: 0;
+  align-items: center;
+}
+.search-main .genre-index-section .section-head .kicker { display: none; }
+@media (min-width: 640px) {
+  .search-main .genre-index-section .section-head h2 {
+    font-size: 1.32rem;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+}
+
 /* ---------- Settings ---------- */
 .settings-page { width: min(760px, 100%); margin: 0 auto; padding: 1.5rem 1rem 7rem; }
 .settings-menu-head { margin-bottom: 0.25rem; }

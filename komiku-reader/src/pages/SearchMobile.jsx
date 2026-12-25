@@ -3,7 +3,7 @@ import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { Search, Loader2, X } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
-import GenreCard from '../components/GenreCard';
+import GenreIndexSection from '../components/GenreIndexSection';
 import MangaTileSkeleton from '../components/MangaTileSkeleton';
 import GenreCardSkeleton from '../components/GenreCardSkeleton';
 import { readRecommendationCache } from '../lib/recommendations';
@@ -12,13 +12,6 @@ import { fetchHome } from '../lib/catalogApi';
 import { createCatalogFilter } from '../lib/genreFilters';
 import { isTunnelCommand, tunnelToken, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
 import { mangaDetailPathFor } from '../lib/format';
-
-const formatCount = (value) => {
-  const count = Number(value);
-  if (!Number.isFinite(count) || count <= 0) return '';
-  if (count >= 1000) return `${(count / 1000).toFixed(1).replace('.0', '').replace('.', ',')}rb`;
-  return count.toLocaleString('id-ID');
-};
 
 export default function SearchMobile() {
   const [searchParams] = useSearchParams();
@@ -382,32 +375,8 @@ export default function SearchMobile() {
 
           {latest.map((section, sidx) => {
             if (section.isGenre) {
-              const visibleGenres = section.items.slice(0, 12);
               return (
-                <div key={sidx} className="mb-2">
-                  <div className="section-head">
-                    <div>
-                      <p className="kicker">Indeks katalog</p>
-                      <h2>Eksplorasi Genre</h2>
-                    </div>
-                    <Link to="/" className="section-link">
-                      Indeks lengkap
-                    </Link>
-                  </div>
-                  <div className="genre-index">
-                    {visibleGenres.map((genItem, idx) => (
-                      <GenreCard
-                        key={`genre-${idx}`}
-                        to={`/pustaka?genre=${encodeURIComponent(genItem.slug)}`}
-                        title={genItem.count ? `${formatCount(genItem.count)} judul` : undefined}
-                        name={genItem.name}
-                        index={idx + 1}
-                        count={genItem.count ? formatCount(genItem.count) : ''}
-                        variant="tile"
-                      />
-                    ))}
-                  </div>
-                </div>
+                <GenreIndexSection key={sidx} items={section.items || []} />
               );
             }
 
