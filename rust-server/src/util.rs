@@ -38,6 +38,9 @@ const WURMZ_IMAGE_HOST_SUFFIXES: &[&str] = &[
     "cdn.kiryuu.io",
     "hwg.imgsvr.my.id",
     "img.klikcdn.com",
+    "kiru.kyut.dev",
+    "srvr1.bid-cdn.cloud",
+    "blogger.googleusercontent.com",
 ];
 
 pub const ALLOWED_IMAGE_HOST_SUFFIXES: &[&str] = &[
@@ -311,6 +314,72 @@ pub fn host_matches(host: &str, suffixes: &[&str]) -> bool {
     suffixes
         .iter()
         .any(|suffix| host == *suffix || host.ends_with(&format!(".{suffix}")))
+}
+
+pub fn is_public_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => is_public_ipv4(v4),
+        std::net::IpAddr::V6(v6) => {
+            if let Some(mapped) = v6.to_ipv4_mapped() {
+                return is_public_ipv4(mapped);
+            }
+            let segments = v6.segments();
+            // IPv4-compatible ::a.b.c.d dan NAT64 64:ff9b::/96 divalidasi
+            // berdasarkan IPv4 yang tertanam, bukan dianggap IPv6 publik.
+            if segments[0..6].iter().all(|&segment| segment == 0)
+                || (segments[0] == 0x0064
+                    && segments[1] == 0xff9b
+                    && segments[2..6].iter().all(|&segment| segment == 0))
+            {
+                let embedded = std::net::Ipv4Addr::new(
+                    (segments[6] >> 8) as u8,
+                    (segments[6] & 0xff) as u8,
+                    (segments[7] >> 8) as u8,
+                    (segments[7] & 0xff) as u8,
+                );
+                return is_public_ipv4(embedded);
+            }
+            if v6.is_unspecified() || v6.is_loopback() || v6.is_multicast() {
+                return false;
+            }
+            if (segments[0] & 0xfe00) == 0xfc00 {
+                return false; // fc00::/7 unique local
+            }
+            if (segments[0] & 0xffc0) == 0xfe80 || (segments[0] & 0xffc0) == 0xfec0 {
+                return false; // link-local dan site-local deprecated
+            }
+            if segments[0] == 0x2001 && matches!(segments[1], 0x0000 | 0x0db8) {
+                return false; // Teredo/ORCHID dan dokumentasi 2001:db8::/32
+            }
+            if segments[0] == 0x2002 {
+                return false; // 6to4
+            }
+            if segments[0] == 0x0100 && segments[1..4].iter().all(|&segment| segment == 0) {
+                return false; // 100::/64 discard
+            }
+            if segments[0] == 0x3fff {
+                return false; // dokumentasi 3fff::/20
+            }
+            true
+        }
+    }
+}
+
+fn is_public_ipv4(ip: std::net::Ipv4Addr) -> bool {
+    let [a, b, c, _] = ip.octets();
+    !(a == 0
+        || a == 10
+        || a == 127
+        || a >= 224
+        || (a == 100 && (64..=127).contains(&b))
+        || (a == 169 && b == 254)
+        || (a == 172 && (16..=31).contains(&b))
+        || (a == 192 && b == 168)
+        || (a == 192 && b == 0 && (c == 0 || c == 2))
+        || (a == 192 && b == 88 && c == 99)
+        || (a == 198 && matches!(b, 18 | 19))
+        || (a == 198 && b == 51 && c == 100)
+        || (a == 203 && b == 0 && c == 113))
 }
 
 pub fn is_wurmz_image_host(host: &str) -> bool {
@@ -850,6 +919,9 @@ mod tests {
             "https://cdn.kiryuu.io/D/series/1/1.jpg",
             "https://hwg.imgsvr.my.id/comic/series/chapter/001.webp",
             "https://img.klikcdn.com/data-manga/page/1.jpg",
+            "https://kiru.kyut.dev/wp-content/scr/O/one-piece-academy/2/1.jpg",
+            "https://srvr1.bid-cdn.cloud/R/series/Chapter-50/001.webp",
+            "https://blogger.googleusercontent.com/img/b/abc/s0/001.webp",
         ] {
             let parsed = Url::parse(raw).unwrap();
             let host = parsed.host_str().unwrap();
@@ -860,6 +932,39 @@ mod tests {
         }
         assert!(!is_allowed_image_host("img00.org.evil.example"));
         assert!(!is_allowed_image_host("cdn.kiryuu.io.evil.example"));
+    }
+
+    #[test]
+    fn private_and_reserved_ips_are_rejected() {
+        use std::net::IpAddr;
+        for ip in [
+            "127.0.0.1",
+            "10.0.0.1",
+            "172.16.0.1",
+            "192.168.1.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "0.0.0.0",
+            "224.0.0.1",
+            "::1",
+            "::",
+            "::ffff:127.0.0.1",
+            "fc00::1",
+            "fe80::1",
+            "64:ff9b::7f00:1",
+        ] {
+            let parsed: IpAddr = ip.parse().unwrap();
+            assert!(!is_public_ip(parsed), "{ip}");
+        }
+        for ip in [
+            "104.21.68.74",
+            "142.251.152.13",
+            "2606:4700:3031::ac43:9104",
+            "64:ff9b::6815:444a",
+        ] {
+            let parsed: IpAddr = ip.parse().unwrap();
+            assert!(is_public_ip(parsed), "{ip}");
+        }
     }
 
     #[test]
@@ -901,6 +1006,9 @@ mod tests {
             "cdn.kiryuu.io",
             "hwg.imgsvr.my.id",
             "img.klikcdn.com",
+            "kiru.kyut.dev",
+            "srvr1.bid-cdn.cloud",
+            "blogger.googleusercontent.com",
         ] {
             assert_eq!(image_referer_for_host(host), "https://wurmz.net/", "{host}");
         }

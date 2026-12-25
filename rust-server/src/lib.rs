@@ -962,48 +962,22 @@ async fn download_page_image(url: &str) -> ImageDownload {
     if promo::is_promo_url(url) {
         return ImageDownload::Promo;
     }
-    let Ok(parsed) = Url::parse(url) else {
-        return ImageDownload::Failed;
-    };
-    let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
-    if !util::is_allowed_image_host(&host) {
+    if validate_image_url(url).is_none() {
         return ImageDownload::Failed;
     }
-    let Ok(response) = state()
-        .client
-        .get(url)
-        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
-        .header("Referer", util::image_referer_for_host(&host))
-        .timeout(std::time::Duration::from_secs(15))
-        .send()
-        .await
-    else {
-        return ImageDownload::Failed;
-    };
-    if !response.status().is_success() {
-        return ImageDownload::Failed;
+    match fetch_remote_image_with(url, IMAGE_DOWNLOAD_TIMEOUT, IMAGE_DOWNLOAD_ATTEMPTS).await {
+        Ok(FetchedImage::Promo) => ImageDownload::Promo,
+        Ok(FetchedImage::Image { bytes, url, .. }) => {
+            if promo::is_promo_url(&url) || promo::is_promo_image_bytes(&bytes) {
+                return ImageDownload::Promo;
+            }
+            if image_cache::cacheable_mime("", &bytes).is_none() {
+                return ImageDownload::Failed;
+            }
+            ImageDownload::Image(bytes)
+        }
+        Err(_) => ImageDownload::Failed,
     }
-    let final_url = response.url().clone();
-    if promo::is_promo_url(final_url.as_str()) {
-        return ImageDownload::Promo;
-    }
-    let final_host = final_url
-        .host_str()
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    if final_host.is_empty() || !util::is_allowed_image_host(&final_host) {
-        return ImageDownload::Failed;
-    }
-    let Ok(bytes) = response.bytes().await else {
-        return ImageDownload::Failed;
-    };
-    if bytes.is_empty() {
-        return ImageDownload::Failed;
-    }
-    if promo::is_promo_image_bytes(&bytes) {
-        return ImageDownload::Promo;
-    }
-    ImageDownload::Image(bytes.to_vec())
 }
 
 async fn download_image(url: &str) -> Option<Vec<u8>> {
@@ -2045,14 +2019,6 @@ fn image_response(bytes: Vec<u8>, content_type: &str) -> Response {
         HeaderValue::from_str(&content_type)
             .unwrap_or_else(|_| HeaderValue::from_static("image/jpeg")),
     );
-    // SVG bisa berisi script. `attachment` tidak mengganggu <img>, tetapi
-    // mencegah script jalan saat URL proxy dibuka langsung.
-    if content_type == "image/svg+xml" {
-        headers.insert(
-            header::CONTENT_DISPOSITION,
-            HeaderValue::from_static("attachment; filename=\"image.svg\""),
-        );
-    }
     headers.insert(
         header::CACHE_CONTROL,
         HeaderValue::from_str(&format!("public, max-age={}", image_cache::ttl_secs()))
@@ -2094,7 +2060,7 @@ async fn api_proxy_image(Query(params): Query<HashMap<String, String>>) -> Respo
         return image_response(cached.bytes, &cached.content_type);
     }
 
-    match fetch_remote_image(&img_url, &host).await {
+    match fetch_remote_image(&img_url).await {
         Ok((bytes, content_type)) => {
             if !image_cache::looks_like_image(&content_type, &bytes) {
                 // Captive portals and anti-bot pages answer with HTML and a
@@ -2138,20 +2104,98 @@ enum RemoteImageError {
     Failed(String),
 }
 
+enum FetchedImage {
+    Image {
+        bytes: Vec<u8>,
+        content_type: String,
+        url: String,
+    },
+    Promo,
+}
+
+const IMAGE_PROXY_TIMEOUT: Duration = Duration::from_secs(8);
+const IMAGE_PROXY_ATTEMPTS: usize = 1;
+const IMAGE_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15);
+const IMAGE_DOWNLOAD_ATTEMPTS: usize = 2;
+const MAX_IMAGE_REDIRECTS: usize = 10;
+const MAX_IMAGE_BYTES: usize = 25 * 1024 * 1024;
+
+/// Validate an image URL before any request: only HTTP(S), no credentials,
+/// no control characters/backslashes, and the host must be in the allowlist.
+fn validate_image_url(raw: &str) -> Option<(Url, String)> {
+    if raw.is_empty()
+        || raw
+            .bytes()
+            .any(|byte| byte < 0x20 || byte == 0x7F || byte == b'\\')
+    {
+        return None;
+    }
+    let url = Url::parse(raw).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return None;
+    }
+    let host = url.host_str()?.to_ascii_lowercase();
+    if host.is_empty() || !util::is_allowed_image_host(&host) {
+        return None;
+    }
+    Some((url, host))
+}
+
+/// Resolve a redirect Location and validate the destination before it is
+/// contacted, so an allowed host cannot bounce the proxy to an internal IP.
+fn redirect_image_target(current: &Url, location: &str) -> Option<String> {
+    let location = location.trim();
+    if location.is_empty()
+        || location
+            .chars()
+            .any(|character| matches!(character, '\r' | '\n'))
+    {
+        return None;
+    }
+    let next = current.join(location).ok()?;
+    let next_url = next.to_string();
+    validate_image_url(&next_url)?;
+    Some(next_url)
+}
+
+async fn read_limited_body(
+    response: reqwest::Response,
+    limit: usize,
+) -> Result<Vec<u8>, (String, bool)> {
+    let mut bytes = Vec::new();
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        match chunk {
+            Ok(chunk) => {
+                if bytes.len().saturating_add(chunk.len()) > limit {
+                    return Err(("Gambar terlalu besar".to_string(), false));
+                }
+                bytes.extend_from_slice(&chunk);
+            }
+            Err(err) => {
+                let timed_out = err.is_timeout();
+                return Err((err.to_string(), timed_out));
+            }
+        }
+    }
+    Ok(bytes)
+}
+
 /// Fetch an image from the upstream CDN.
 ///
 /// Chapter pages arrive in bursts (a reader can open 40+ images at once), and
 /// the CDN resets connections when they all land together. Requests are queued
-/// through `state().image_slots`, timeouts are wide enough for a slow mobile
-/// link, and transient resets/5xx responses are retried with a short jittered
-/// backoff before the reader has to show its manual retry button.
-async fn fetch_remote_image(
+/// through `state().image_slots`; redirects are followed manually so every hop
+/// is validated against the image allowlist, and bodies are capped in size.
+async fn fetch_remote_image_with(
     url: &str,
-    host: &str,
-) -> Result<(Vec<u8>, String), RemoteImageError> {
-    const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
-    const ATTEMPTS: usize = 3;
-
+    timeout: Duration,
+    attempts: usize,
+) -> Result<FetchedImage, RemoteImageError> {
+    let attempts = attempts.max(1);
     let _permit = state()
         .image_slots
         .acquire()
@@ -2159,7 +2203,7 @@ async fn fetch_remote_image(
         .map_err(|err| RemoteImageError::Failed(format!("antrean gambar ditutup: {err}")))?;
 
     let mut last_error = String::from("Upstream tidak merespons");
-    for attempt in 0..ATTEMPTS {
+    'attempts: for attempt in 0..attempts {
         if attempt > 0 {
             let base = if attempt == 1 { 300 } else { 900 };
             let jitter = (std::time::SystemTime::now()
@@ -2167,73 +2211,132 @@ async fn fetch_remote_image(
                 .map(|time| time.subsec_millis())
                 .unwrap_or(0) as u64)
                 % 250;
-            tokio::time::sleep(std::time::Duration::from_millis(base + jitter)).await;
+            tokio::time::sleep(Duration::from_millis(base + jitter)).await;
         }
 
-        let response = match state()
-            .client
-            .get(url)
-            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
-            .header("Referer", util::image_referer_for_host(host))
-            .timeout(TIMEOUT)
-            .send()
-            .await
-        {
-            Ok(response) => response,
-            Err(err) => {
-                last_error = err.to_string();
-                // A slow link will just time out again; only reset/connect
-                // failures are worth an immediate retry.
-                if err.is_timeout() || attempt + 1 == ATTEMPTS {
-                    break;
+        let mut current_url = url.to_string();
+        let mut redirects = 0usize;
+        loop {
+            let Some((parsed, current_host)) = validate_image_url(&current_url) else {
+                return Err(RemoteImageError::Failed(
+                    "Host gambar tujuan tidak diizinkan".to_string(),
+                ));
+            };
+            if promo::is_promo_url(parsed.as_str()) {
+                return Ok(FetchedImage::Promo);
+            }
+
+            let response = match state()
+                .image_client
+                .get(parsed.clone())
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+                .header("Referer", util::image_referer_for_host(&current_host))
+                .header(
+                    "Accept",
+                    "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+                )
+                .timeout(timeout)
+                .send()
+                .await
+            {
+                Ok(response) => response,
+                Err(err) => {
+                    last_error = err.to_string();
+                    if err.is_timeout() || attempt + 1 >= attempts {
+                        return Err(RemoteImageError::Failed(last_error));
+                    }
+                    continue 'attempts;
                 }
+            };
+
+            let status = response.status();
+            if status.is_redirection() {
+                let Some(location) = response
+                    .headers()
+                    .get(header::LOCATION)
+                    .and_then(|value| value.to_str().ok())
+                else {
+                    last_error = format!("Upstream returned {status}");
+                    return Err(RemoteImageError::Failed(last_error));
+                };
+                redirects += 1;
+                if redirects > MAX_IMAGE_REDIRECTS {
+                    return Err(RemoteImageError::Failed(
+                        "Terlalu banyak pengalihan".to_string(),
+                    ));
+                }
+                let Some(next_url) = redirect_image_target(&parsed, location) else {
+                    return Err(RemoteImageError::Failed(
+                        "Host gambar tujuan tidak diizinkan".to_string(),
+                    ));
+                };
+                if promo::is_promo_url(&next_url) {
+                    return Ok(FetchedImage::Promo);
+                }
+                current_url = next_url;
                 continue;
             }
-        };
 
-        let status = response.status();
-        if !status.is_success() {
-            last_error = format!("Upstream returned {status}");
-            let retryable = status == reqwest::StatusCode::TOO_MANY_REQUESTS
-                || status.is_server_error();
-            if retryable && attempt + 1 < ATTEMPTS {
-                continue;
+            if !status.is_success() {
+                last_error = format!("Upstream returned {status}");
+                let retryable = status == reqwest::StatusCode::TOO_MANY_REQUESTS
+                    || status.is_server_error();
+                if retryable && attempt + 1 < attempts {
+                    continue 'attempts;
+                }
+                return Err(RemoteImageError::Failed(last_error));
             }
-            break;
-        }
 
-        let final_url = response.url().clone();
-        if promo::is_promo_url(final_url.as_str()) {
-            return Err(RemoteImageError::Promo);
-        }
-        let final_host = final_url
-            .host_str()
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        if final_host.is_empty() || !util::is_allowed_image_host(&final_host) {
-            return Err(RemoteImageError::Failed(
-                "Host gambar tujuan tidak diizinkan".to_string(),
-            ));
-        }
-
-        let content_type = response
-            .headers()
-            .get(header::CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok())
-            .unwrap_or("image/jpeg")
-            .to_string();
-        match response.bytes().await {
-            Ok(bytes) if !bytes.is_empty() => return Ok((bytes.to_vec(), content_type)),
-            Ok(_) => last_error = "Upstream returned an empty image".to_string(),
-            Err(err) => {
-                last_error = err.to_string();
-                if err.is_timeout() {
-                    break;
+            if let Some(length) = response.content_length() {
+                if length > MAX_IMAGE_BYTES as u64 {
+                    return Err(RemoteImageError::Failed(
+                        "Gambar terlalu besar".to_string(),
+                    ));
+                }
+            }
+            let content_type = response
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("image/jpeg")
+                .to_string();
+            match read_limited_body(response, MAX_IMAGE_BYTES).await {
+                Ok(bytes) if !bytes.is_empty() => {
+                    return Ok(FetchedImage::Image {
+                        bytes,
+                        content_type,
+                        url: current_url,
+                    });
+                }
+                Ok(_) => {
+                    last_error = "Upstream returned an empty image".to_string();
+                    if attempt + 1 < attempts {
+                        continue 'attempts;
+                    }
+                    return Err(RemoteImageError::Failed(last_error));
+                }
+                Err((err, timed_out)) => {
+                    last_error = err;
+                    if timed_out || attempt + 1 >= attempts {
+                        return Err(RemoteImageError::Failed(last_error));
+                    }
+                    continue 'attempts;
                 }
             }
         }
     }
     Err(RemoteImageError::Failed(last_error))
+}
+
+/// Proxy endpoint fetch: 8 seconds and a single attempt so a dead upstream
+/// cannot hold a reader request open for minutes.
+async fn fetch_remote_image(url: &str) -> Result<(Vec<u8>, String), RemoteImageError> {
+    match fetch_remote_image_with(url, IMAGE_PROXY_TIMEOUT, IMAGE_PROXY_ATTEMPTS).await? {
+        FetchedImage::Image {
+            bytes, content_type, ..
+        } => Ok((bytes, content_type)),
+        FetchedImage::Promo => Err(RemoteImageError::Promo),
+    }
 }
 
 const SHARE_IMAGE_WIDTH: u32 = 1200;
@@ -3868,13 +3971,68 @@ async fn placeholder() -> Response {
     response
 }
 
-fn index_response(bytes: Vec<u8>) -> Response {
+fn csp_nonce() -> String {
+    use base64::Engine as _;
+    use rand::RngCore;
+    let mut bytes = [0u8; 16];
+    rand::rng().fill_bytes(&mut bytes);
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+static SCRIPT_BLOCK_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?is)<script\b([^>]*)>(.*?)(</script\s*>)").unwrap());
+static NONCE_ATTR_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?i)(?:^|\s)nonce\s*=").unwrap());
+
+/// Tambahkan nonce ke semua tag `<script>` pada HTML agar inline script tetap
+/// jalan tanpa `'unsafe-inline'`, sama seperti `Http::applyCspNonce` di web.
+fn apply_csp_nonce(html: &str, nonce: &str) -> String {
+    SCRIPT_BLOCK_RE
+        .replace_all(html, |captures: &regex::Captures| {
+            let attrs = captures.get(1).map(|value| value.as_str()).unwrap_or("");
+            if NONCE_ATTR_RE.is_match(attrs) {
+                return captures[0].to_string();
+            }
+            let body = captures.get(2).map(|value| value.as_str()).unwrap_or("");
+            let closing = captures.get(3).map(|value| value.as_str()).unwrap_or("</script>");
+            format!("<script nonce=\"{nonce}\"{attrs}>{body}{closing}")
+        })
+        .into_owned()
+}
+
+fn csp_header_value(nonce: Option<&str>) -> String {
+    let script_src = match nonce {
+        Some(nonce) => format!(
+            "'self' 'nonce-{nonce}' https://static.cloudflareinsights.com https://www.gstatic.com"
+        ),
+        None => "'self' https://static.cloudflareinsights.com https://www.gstatic.com".to_string(),
+    };
+    format!(
+        "default-src 'self'; \
+         script-src {script_src}; \
+         worker-src 'self'; \
+         style-src 'self' 'unsafe-inline'; \
+         img-src 'self' data: blob:; \
+         font-src 'self' data:; \
+         connect-src 'self' https://cloudflareinsights.com https://*.supabase.co wss://*.supabase.co https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com https://fcm.googleapis.com https://www.googleapis.com; \
+         frame-src 'self'; \
+         frame-ancestors 'self'; \
+         object-src 'none'; \
+         base-uri 'self'; \
+         form-action 'self'"
+    )
+}
+
+fn index_response(bytes: Vec<u8>, nonce: Option<&str>) -> Response {
     let mut response = Response::new(Body::from(bytes));
     let headers = response.headers_mut();
     headers.insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("text/html; charset=utf-8"),
     );
+    if let Ok(value) = HeaderValue::from_str(&csp_header_value(nonce)) {
+        headers.insert(header::CONTENT_SECURITY_POLICY, value);
+    }
     headers.insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static("no-cache, no-store, must-revalidate"),
@@ -3919,9 +4077,11 @@ async fn serve_index_with_meta(meta: Option<ShareMeta>) -> Response {
                     None => html.to_string(),
                 };
                 let html = inject_ui_version_meta(&html, ui_version);
-                index_response(html.into_bytes())
+                let nonce = csp_nonce();
+                let html = apply_csp_nonce(&html, &nonce);
+                index_response(html.into_bytes(), Some(&nonce))
             }
-            Err(_) => index_response(bytes),
+            Err(_) => index_response(bytes, None),
         },
         None if ui_only() => error(StatusCode::SERVICE_UNAVAILABLE, "UI belum tersedia"),
         None => error(StatusCode::NOT_FOUND, "Frontend build not found"),
@@ -4017,6 +4177,9 @@ async fn serve_catchall(uri: axum::http::Uri) -> Response {
     let Some(relative) = safe_dist_path(&path) else {
         return error(StatusCode::NOT_FOUND, "Not found");
     };
+    if path.eq_ignore_ascii_case("index.html") {
+        return serve_index_with_meta(None).await;
+    }
     if let Some(bytes) = ui_sync::read_active_asset(&path) {
         return static_asset_response(&path, bytes);
     }
@@ -4111,23 +4274,13 @@ async fn security_headers(request: Request, next: Next) -> Response {
         HeaderName::from_static("permissions-policy"),
         HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
     );
-    headers.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(
-            "default-src 'self'; \
-             script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://www.gstatic.com; \
-             worker-src 'self'; \
-             style-src 'self' 'unsafe-inline'; \
-             img-src 'self' data: blob:; \
-             font-src 'self' data:; \
-             connect-src 'self' https://cloudflareinsights.com https://*.supabase.co wss://*.supabase.co https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com https://fcm.googleapis.com https://www.googleapis.com; \
-             frame-src 'self'; \
-             frame-ancestors 'self'; \
-             object-src 'none'; \
-             base-uri 'self'; \
-             form-action 'self'",
-        ),
-    );
+    if !headers.contains_key(header::CONTENT_SECURITY_POLICY) {
+        headers.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_str(&csp_header_value(None))
+                .unwrap_or_else(|_| HeaderValue::from_static("default-src 'self'")),
+        );
+    }
     if is_secure {
         headers.insert(
             header::STRICT_TRANSPORT_SECURITY,
@@ -4487,11 +4640,14 @@ pub async fn shutdown_signal() {
 #[cfg(test)]
 mod tests {
     use super::{
-        app_bootstrap_response, build_offline_tile_manifest, collect_allowed_pages, db,
-        external_detail_from_value, freshness, is_local_request, is_loopback_request,
-        is_tunnel_proxy_request, normalized_chapter_url, offline_json, parse_byte_range,
-        proxify_pages, query_token, read_offline_tile_manifest, request_has_app_token,
+        IMAGE_DOWNLOAD_ATTEMPTS, IMAGE_DOWNLOAD_TIMEOUT, IMAGE_PROXY_ATTEMPTS,
+        IMAGE_PROXY_TIMEOUT, apply_csp_nonce, app_bootstrap_response, build_offline_tile_manifest,
+        collect_allowed_pages, csp_header_value, csp_nonce, db, external_detail_from_value,
+        freshness, is_local_request, is_loopback_request, is_tunnel_proxy_request,
+        normalized_chapter_url, offline_json, parse_byte_range, proxify_pages, query_token,
+        read_offline_tile_manifest, redirect_image_target, request_has_app_token,
         manga_type_label, safe_dist_path, serve_catchall, token_matches, util,
+        validate_image_url,
     };
     use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
     use serde_json::json;
@@ -4532,6 +4688,94 @@ mod tests {
                 .iter()
                 .all(|page| page.starts_with("/api/proxy_image?url="))
         );
+    }
+
+    #[test]
+    fn csp_nonce_is_added_to_every_script_tag() {
+        let html = concat!(
+            "<script>inline()</script>",
+            "<script type=\"module\" src=\"/a.js\"></script>",
+            "<SCRIPT nonce=\"keep\">x</SCRIPT>",
+        );
+        let output = apply_csp_nonce(html, "abc123");
+        assert!(output.contains("<script nonce=\"abc123\">inline()</script>"));
+        assert!(output.contains(
+            "<script nonce=\"abc123\" type=\"module\" src=\"/a.js\"></script>"
+        ));
+        assert!(output.contains("<SCRIPT nonce=\"keep\">x</SCRIPT>"));
+        assert_eq!(output.matches("nonce=\"abc123\"").count(), 2);
+
+        let inline_markup = r#"<script>const tpl = "<script>";</script><script src="/b.js"></script>"#;
+        let output = apply_csp_nonce(inline_markup, "n1");
+        assert_eq!(output.matches("nonce=\"n1\"").count(), 2);
+        assert!(output.contains(r#"const tpl = "<script>";"#));
+        assert!(!csp_nonce().is_empty());
+    }
+
+    #[test]
+    fn csp_header_uses_nonce_without_unsafe_inline_scripts() {
+        let csp = csp_header_value(Some("abc123"));
+        let script_src = csp
+            .split(';')
+            .find(|part| part.trim_start().starts_with("script-src"))
+            .unwrap();
+        assert!(script_src.contains("'nonce-abc123'"));
+        assert!(!script_src.contains("unsafe-inline"));
+        assert!(csp.contains("style-src 'self' 'unsafe-inline'"));
+        let no_nonce = csp_header_value(None);
+        let script_src = no_nonce
+            .split(';')
+            .find(|part| part.trim_start().starts_with("script-src"))
+            .unwrap();
+        assert!(!script_src.contains("unsafe-inline"));
+        assert!(!script_src.contains("nonce-"));
+    }
+
+    #[test]
+    fn image_proxy_timeouts_are_bounded() {
+        assert_eq!(IMAGE_PROXY_TIMEOUT, std::time::Duration::from_secs(8));
+        assert_eq!(IMAGE_PROXY_ATTEMPTS, 1);
+        assert_eq!(IMAGE_DOWNLOAD_TIMEOUT, std::time::Duration::from_secs(15));
+        assert_eq!(IMAGE_DOWNLOAD_ATTEMPTS, 2);
+    }
+
+    #[test]
+    fn image_url_validation_rejects_ssrf_tricks() {
+        assert!(validate_image_url("https://kiru.kyut.dev/a.jpg").is_some());
+        assert!(validate_image_url("https://srvr1.bid-cdn.cloud/a.webp").is_some());
+        assert!(validate_image_url("https://blogger.googleusercontent.com/a.webp").is_some());
+        for raw in [
+            "http://127.0.0.1/a.jpg",
+            "https://user:pass@cdn.kiryuu.io/a.jpg",
+            "https://cdn.kiryuu.io\\@evil.example/a.jpg",
+            "https://cdn.kiryuu.io/\na.jpg",
+            "file:///etc/passwd",
+            "",
+        ] {
+            assert!(validate_image_url(raw).is_none(), "{raw:?}");
+        }
+    }
+
+    #[test]
+    fn redirect_targets_stay_on_allowed_image_hosts() {
+        let base = url::Url::parse("https://cdn.kiryuu.io/a/b.jpg").unwrap();
+        assert_eq!(
+            redirect_image_target(&base, "/c.jpg").as_deref(),
+            Some("https://cdn.kiryuu.io/c.jpg")
+        );
+        assert_eq!(
+            redirect_image_target(&base, "https://kiru.kyut.dev/x.jpg").as_deref(),
+            Some("https://kiru.kyut.dev/x.jpg")
+        );
+        for location in [
+            "http://127.0.0.1/x",
+            "//evil.example/x",
+            "javascript:alert(1)",
+            "https://user:pass@cdn.kiryuu.io/x",
+            "https://cdn.kiryuu.io/x\r\nX-Test: 1",
+        ] {
+            assert!(redirect_image_target(&base, location).is_none(), "{location:?}");
+        }
     }
 
     #[test]

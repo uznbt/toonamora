@@ -41,12 +41,21 @@ impl Resolve for DohFallbackResolver {
             let host = name.as_str().to_string();
             match tokio::net::lookup_host((host.as_str(), 0)).await {
                 Ok(addrs) => {
-                    let addrs: Vec<SocketAddr> = addrs.collect();
-                    if !addrs.is_empty() || !needs_doh(&host) {
+                    let addrs: Vec<SocketAddr> = public_addrs(addrs.collect());
+                    if !addrs.is_empty() {
                         return Ok(Box::new(addrs.into_iter()) as Addrs);
                     }
+                    if !needs_doh(&host) {
+                        return Err("sistem DNS tidak mengembalikan alamat publik".into());
+                    }
                     match resolve_via_doh(&host).await {
-                        Some(addrs) => Ok(Box::new(addrs.into_iter()) as Addrs),
+                        Some(addrs) => {
+                            let addrs = public_addrs(addrs);
+                            if addrs.is_empty() {
+                                return Err("DoH tidak mengembalikan alamat publik".into());
+                            }
+                            Ok(Box::new(addrs.into_iter()) as Addrs)
+                        }
                         None => Err("sistem DNS tidak mengembalikan alamat".into()),
                     }
                 }
@@ -55,7 +64,13 @@ impl Resolve for DohFallbackResolver {
                         return Err(Box::new(err) as BoxError);
                     }
                     match resolve_via_doh(&host).await {
-                        Some(addrs) => Ok(Box::new(addrs.into_iter()) as Addrs),
+                        Some(addrs) => {
+                            let addrs = public_addrs(addrs);
+                            if addrs.is_empty() {
+                                return Err("DoH tidak mengembalikan alamat publik".into());
+                            }
+                            Ok(Box::new(addrs.into_iter()) as Addrs)
+                        }
                         None => {
                             eprintln!("[DNS] DoH fallback gagal untuk {host}: {err}");
                             Err(Box::new(err) as BoxError)
@@ -65,6 +80,13 @@ impl Resolve for DohFallbackResolver {
             }
         })
     }
+}
+
+fn public_addrs(addrs: Vec<SocketAddr>) -> Vec<SocketAddr> {
+    addrs
+        .into_iter()
+        .filter(|addr| crate::util::is_public_ip(addr.ip()))
+        .collect()
 }
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
@@ -154,11 +176,27 @@ mod tests {
             "cdn.kiryuu.io",
             "hwg.imgsvr.my.id",
             "img.klikcdn.com",
+            "kiru.kyut.dev",
+            "srvr1.bid-cdn.cloud",
+            "blogger.googleusercontent.com",
         ] {
             assert!(needs_doh(host), "{host}");
         }
         assert!(needs_doh("comicvine.gamespot.com"));
         assert!(!needs_doh("example.com"));
+    }
+
+    #[test]
+    fn public_addrs_filter_private_targets() {
+        let addrs = vec![
+            "127.0.0.1:443".parse().unwrap(),
+            "10.0.0.5:443".parse().unwrap(),
+            "104.21.68.74:443".parse().unwrap(),
+        ];
+        assert_eq!(
+            public_addrs(addrs),
+            vec!["104.21.68.74:443".parse::<SocketAddr>().unwrap()]
+        );
     }
 
     #[test]

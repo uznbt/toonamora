@@ -144,7 +144,7 @@ async fn get_text(
 }
 
 fn wurmz_slug(source_slug: &str) -> String {
-    format!("wurmz~{}", source_slug.replace('/', "~"))
+    format!("wurmz~{}", source_slug.trim_start_matches('/'))
 }
 
 fn wurmz_source_slug(slug: &str) -> String {
@@ -1598,7 +1598,7 @@ pub async fn get_external_home_sections() -> Vec<Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::{cgbum_resource_images, cgbum_unlocked_pages};
+    use super::{cgbum_resource_images, cgbum_unlocked_pages, wurmz_slug, wurmz_source_slug};
     use base64::Engine as _;
     use serde_json::{Value, json};
 
@@ -1674,5 +1674,21 @@ mod tests {
             "resources": "2.not-base64",
         });
         assert!(cgbum_unlocked_pages(&data, "short").is_none());
+    }
+
+    #[test]
+    fn wurmz_slug_preserves_source_slash() {
+        assert_eq!(
+            wurmz_slug("/manga/sekolah-one-piece"),
+            "wurmz~manga/sekolah-one-piece"
+        );
+        assert_eq!(
+            wurmz_source_slug("wurmz~manga/sekolah-one-piece"),
+            "manga/sekolah-one-piece"
+        );
+        assert_eq!(
+            wurmz_source_slug("wurmz~manga~sekolah-one-piece"),
+            "manga/sekolah-one-piece"
+        );
     }
 }

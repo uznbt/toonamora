@@ -61,7 +61,12 @@ fn detect_mime(bytes: &[u8]) -> Option<&'static str> {
     } else if bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
         Some("image/webp")
     } else if bytes.len() > 12 && &bytes[4..8] == b"ftyp" {
-        Some("image/avif")
+        let brands = &bytes[8..bytes.len().min(32)];
+        if brands.windows(4).any(|brand| brand == b"avif" || brand == b"avis") {
+            Some("image/avif")
+        } else {
+            None
+        }
     } else {
         None
     }
@@ -71,30 +76,11 @@ fn detect_mime(bytes: &[u8]) -> Option<&'static str> {
 /// responses (for example an HTML challenge page) are rejected so they cannot
 /// poison the cache.
 /// Allowlist: nilai upstream seperti "image/png, text/html" dibaca browser
-/// sebagai HTML, jadi tidak boleh diteruskan mentah.
-const SAFE_MIMES: [&str; 8] = [
-    "image/jpeg",
-    "image/png",
-    "image/gif",
-    "image/webp",
-    "image/avif",
-    "image/svg+xml",
-    "image/bmp",
-    "image/x-icon",
-];
-
-pub(crate) fn cacheable_mime(content_type: &str, bytes: &[u8]) -> Option<String> {
+/// sebagai HTML, jadi tidak boleh diteruskan mentah. MIME akhir selalu
+/// ditentukan dari magic bytes; SVG dan format tanpa validasi magic ditolak.
+pub(crate) fn cacheable_mime(_content_type: &str, bytes: &[u8]) -> Option<String> {
     if bytes.is_empty() {
         return None;
-    }
-    let mime = content_type
-        .split(';')
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_ascii_lowercase();
-    if SAFE_MIMES.contains(&mime.as_str()) {
-        return Some(mime);
     }
     detect_mime(bytes).map(str::to_string)
 }
@@ -115,13 +101,10 @@ fn decode(mut raw: Vec<u8>) -> Option<CachedImage> {
     let content_type = std::str::from_utf8(&raw[..header_end])
         .ok()?
         .to_ascii_lowercase();
-    if !content_type.starts_with("image/") {
-        return None;
-    }
     let bytes = raw.split_off(header_end + 1);
-    if bytes.is_empty() {
-        return None;
-    }
+    // Validasi ulang supaya entri cache lama yang teracuni (mis. SVG) ikut
+    // ditolak dan MIME akhir selalu berasal dari magic bytes.
+    let content_type = cacheable_mime(&content_type, &bytes)?;
     Some(CachedImage {
         bytes,
         content_type,
@@ -392,6 +375,9 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static NEXT: AtomicU64 = AtomicU64::new(0);
+    const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, b'J', b'F', b'I', b'F'];
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR";
+    const WEBP: &[u8] = b"RIFF\0\0\0\0WEBPxxxx";
 
     fn temp_dir(tag: &str) -> PathBuf {
         let next = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -412,9 +398,9 @@ mod tests {
 
     #[test]
     fn header_roundtrip() {
-        let decoded = decode(encode("image/webp", b"abc")).unwrap();
+        let decoded = decode(encode("image/webp", WEBP)).unwrap();
         assert_eq!(decoded.content_type, "image/webp");
-        assert_eq!(decoded.bytes, b"abc");
+        assert_eq!(decoded.bytes, WEBP);
     }
 
     #[test]
@@ -422,7 +408,12 @@ mod tests {
         assert!(decode(b"text/html\n<html></html>".to_vec()).is_none());
         assert!(decode(b"image/jpeg\n".to_vec()).is_none());
         assert!(!looks_like_image("text/html", b"<html></html>"));
-        assert!(looks_like_image("image/webp", b"RIFF\0\0\0\0WEBPxxxx"));
+        assert!(!looks_like_image("image/png", b"<html></html>"));
+        assert!(!looks_like_image(
+            "image/svg+xml",
+            b"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"
+        ));
+        assert!(looks_like_image("image/webp", WEBP));
     }
 
     #[test]
@@ -430,22 +421,25 @@ mod tests {
         assert_eq!(detect_mime(&[0xFF, 0xD8, 0xFF, 0x00]), Some("image/jpeg"));
         assert_eq!(detect_mime(b"\x89PNG\r\n\x1a\nxxxx"), Some("image/png"));
         assert_eq!(detect_mime(b"GIF89a"), Some("image/gif"));
-        assert_eq!(detect_mime(b"RIFF\0\0\0\0WEBPxxxx"), Some("image/webp"));
+        assert_eq!(detect_mime(WEBP), Some("image/webp"));
+        assert_eq!(
+            detect_mime(b"\0\0\0\x1cftypavif\0\0\0\0avifmif1"),
+            Some("image/avif")
+        );
+        assert_eq!(detect_mime(b"\0\0\0\x18ftypmp42\0\0\0\0mp42isom"), None);
     }
 
     #[tokio::test]
     async fn stale_entry_stays_readable_offline() {
         let root = temp_dir("stale");
         let url = "https://img.example/chapter/page.jpg";
-        write_to(&root, url, b"jpeg-bytes", "image/jpeg")
-            .await
-            .unwrap();
+        write_to(&root, url, JPEG, "image/jpeg").await.unwrap();
         age_entry(&root, url, Duration::from_secs(90 * 24 * 60 * 60));
 
         assert!(read_from(&root, url, Duration::from_secs(60)).await.is_none());
         let stale = read_stale_from(&root, url).await.unwrap();
         assert_eq!(stale.content_type, "image/jpeg");
-        assert_eq!(stale.bytes, b"jpeg-bytes");
+        assert_eq!(stale.bytes, JPEG);
 
         // Stale copies are the offline fallback, not garbage. Cleanup must
         // keep them while the cache is inside its size budget.
@@ -488,12 +482,8 @@ mod tests {
         let root = temp_dir("lru");
         let old = "https://img.example/old.jpg";
         let recent = "https://img.example/recent.jpg";
-        write_to(&root, old, b"0123456789", "image/jpeg")
-            .await
-            .unwrap();
-        write_to(&root, recent, b"0123456789", "image/jpeg")
-            .await
-            .unwrap();
+        write_to(&root, old, JPEG, "image/jpeg").await.unwrap();
+        write_to(&root, recent, JPEG, "image/jpeg").await.unwrap();
         age_entry(&root, old, Duration::from_secs(2 * 24 * 60 * 60));
         age_entry(&root, recent, Duration::from_secs(3 * 24 * 60 * 60));
 
@@ -517,12 +507,8 @@ mod tests {
         let root = temp_dir("stats");
         let first = "https://img.example/first.jpg";
         let second = "https://img.example/second.png";
-        write_to(&root, first, b"12345", "image/jpeg")
-            .await
-            .unwrap();
-        write_to(&root, second, b"1234567890", "image/png")
-            .await
-            .unwrap();
+        write_to(&root, first, JPEG, "image/jpeg").await.unwrap();
+        write_to(&root, second, PNG, "image/png").await.unwrap();
         let leftover = root.join("leftover.tmp");
         tokio::fs::write(&leftover, b"junk").await.unwrap();
 

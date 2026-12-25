@@ -36,6 +36,9 @@ pub struct DownloadProgress {
 pub struct AppState {
     pub client: reqwest::Client,
     pub cgbum_client: reqwest::Client,
+    /// Client khusus gambar: redirect ditangani manual per hop agar tujuan
+    /// redirect tetap divalidasi terhadap allowlist sebelum dihubungi.
+    pub image_client: reqwest::Client,
     pub download_progress: Mutex<HashMap<String, DownloadProgress>>,
     pub home_refreshing: AtomicBool,
     pub external_home_sections: Mutex<Vec<Value>>,
@@ -77,6 +80,17 @@ fn build_client(user_agent: &str, cookies: bool) -> reqwest::Client {
     builder.build().expect("http client")
 }
 
+fn build_image_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36")
+        .timeout(std::time::Duration::from_secs(30))
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .dns_resolver(Arc::new(crate::dns::DohFallbackResolver))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .expect("image client")
+}
+
 pub fn state() -> &'static AppState {
     static STATE: Lazy<AppState> = Lazy::new(|| AppState {
         client: build_client(
@@ -87,6 +101,7 @@ pub fn state() -> &'static AppState {
             "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36",
             true,
         ),
+        image_client: build_image_client(),
         download_progress: Mutex::new(HashMap::new()),
         home_refreshing: AtomicBool::new(false),
         external_home_sections: Mutex::new(Vec::new()),
