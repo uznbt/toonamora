@@ -319,8 +319,8 @@ final class Http
     /** @return array{0:bool,1:mixed} */
     public static function jsonBody(): array
     {
-        $raw = file_get_contents('php://input');
-        if ($raw === false) {
+        $raw = file_get_contents('php://input', false, null, 0, 2 * 1024 * 1024 + 1);
+        if ($raw === false || strlen($raw) > 2 * 1024 * 1024) {
             return [false, null];
         }
         if (trim($raw) === '') {

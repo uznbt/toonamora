@@ -191,9 +191,9 @@ final class WebPush
             if ($existing !== null && $now - (int)$existing <= self::NONCE_TTL_SECS) {
                 throw new RuntimeException('nonce permintaan admin sudah dipakai');
             }
+            // INSERT polos: PRIMARY KEY menolak pemakaian ganda walau dua request bersamaan.
             Db::execute(
-                'INSERT INTO web_push_nonces (nonce, seen_at) VALUES (?, ?)
-                 ON DUPLICATE KEY UPDATE seen_at = VALUES(seen_at)',
+                'INSERT INTO web_push_nonces (nonce, seen_at) VALUES (?, ?)',
                 [$nonce, $now]
             );
         } catch (RuntimeException $e) {
