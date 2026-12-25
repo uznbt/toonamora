@@ -12,6 +12,9 @@ if (!is_string($html) || $html === '') {
 try {
     require_once __DIR__ . '/app/bootstrap.php';
     Config::load();
+    // Halaman SPA wajib membawa header yang sama dengan API (anti-clickjacking, CSP).
+    Http::init();
+    Http::securityHeaders();
     $uri = (string)($_SERVER['REQUEST_URI'] ?? '/');
     $path = (string)(parse_url($uri, PHP_URL_PATH) ?: '/');
     $query = [];
