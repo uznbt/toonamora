@@ -16,7 +16,7 @@ firebase.initializeApp({
   appId: '1:272430729937:web:4afe306b60b2ccf17fd3f0',
 });
 
-const ICON = '/toonamora-mark-192.png';
+const ICON = '/toonamora-mark-192.png?v=4';
 
 firebase.messaging().onBackgroundMessage((payload) => {
   // Notification payloads are displayed automatically by the compat SDK.

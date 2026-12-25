@@ -143,7 +143,7 @@ export function isCelebrationTheme(themeId) {
 export function celebrationIconUrl(themeId, size = 512) {
   const id = THEME_IDS.has(themeId) ? themeId : DEFAULT_THEME;
   return size === 192
-    ? `/celebrations/${id}-192.png`
+    ? `/celebrations/${id}-192.png?v=4`
     : `/celebrations/${id}-512.webp`;
 }
 

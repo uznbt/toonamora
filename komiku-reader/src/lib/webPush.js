@@ -17,7 +17,7 @@ const FIREBASE_APP_NAME = 'toonamora-web-push';
 const SERVICE_WORKER_URL = '/firebase-messaging-sw.js';
 const FID_KEY = 'toonamora_web_push_fid_v1';
 const ENABLED_KEY = 'toonamora_web_push_enabled_v1';
-const NOTIFICATION_ICON = '/toonamora-mark-192.png';
+const NOTIFICATION_ICON = '/toonamora-mark-192.png?v=4';
 
 const rawVapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY;
 const vapidKey = typeof rawVapidKey === 'string' ? rawVapidKey.trim() : '';
