@@ -183,7 +183,7 @@ Setiap rilis menyertakan dua berkas checksum:
 - [SHA256SUMS.txt](https://github.com/uznbt/toonamora/releases/latest/download/SHA256SUMS.txt) untuk semua aset rilis
 - [SHA256SUMS-apk.txt](https://github.com/uznbt/toonamora/releases/latest/download/SHA256SUMS-apk.txt) khusus keempat APK Android
 
-Linux dan macOS:
+Linux:
 
 ```sh
 sha256sum -c SHA256SUMS.txt

@@ -539,101 +539,6 @@ jobs:
           gh release upload $env:RELEASE_TAG $files.FullName --repo $env:GITHUB_REPOSITORY --clobber
           if ($LASTEXITCODE -ne 0) { throw "Unggah rilis gagal." }
 
-  macos:
-    name: macOS (semua arsitektur)
-    needs: prepare
-    runs-on: macos-15-intel
-    env:
-      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
-      VITE_FIREBASE_VAPID_KEY: ${{ vars.VITE_FIREBASE_VAPID_KEY }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          lfs: false
-
-      - name: Siapkan Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: komiku-reader/package-lock.json
-
-      - name: Siapkan Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-          components: llvm-tools-preview
-
-      - name: Cache Rust
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: komiku-reader/src-tauri -> target
-          key: macos-all
-
-      - name: Instal dependensi frontend
-        working-directory: komiku-reader
-        run: npm ci --no-audit --no-fund
-
-      - name: Build, uji, dan kumpulkan paket macOS
-        working-directory: komiku-reader
-        run: |
-          set -euo pipefail
-          OUT="$GITHUB_WORKSPACE/artifacts/macos"
-          mkdir -p "$OUT"
-          for SPEC in \
-            "x86_64-apple-darwin:intel:x86_64" \
-            "aarch64-apple-darwin:apple-silicon:aarch64" \
-            "universal-apple-darwin:universal:universal"; do
-            IFS=: read -r TARGET SUFFIX ARCH <<< "$SPEC"
-            echo "== macOS $SUFFIX ($TARGET) =="
-            npm run tauri -- build --features custom-protocol --target "$TARGET" --bundles app,dmg
-
-            HOST_ARCH="$(uname -m)"
-            if [ "$TARGET" = "universal-apple-darwin" ] || [ "$HOST_ARCH" = "$ARCH" ]; then
-              BIN="$(find "src-tauri/target/$TARGET/release" -maxdepth 1 -type f -perm -111 -name 'toonamora-desktop*' | head -n1)"
-              test -n "$BIN"
-              echo "binary: $BIN"
-              rm -rf /tmp/toonamora-seed
-              TOONAMORA_SEED_ONLY=1 TOONAMORA_BASE_DIR=/tmp/toonamora-seed \
-                TOONAMORA_CATALOG_FILE="$GITHUB_WORKSPACE/play.db.omz" "$BIN"
-              test -s /tmp/toonamora-seed/play.db.omz
-              test -f /tmp/toonamora-seed/play.db.omz.installed
-              test ! -f /tmp/toonamora-seed/play.db
-              FORMAT="$(sqlite3 /tmp/toonamora-seed/play.db.omz "select value from meta where key='format';")"
-              test "$FORMAT" = "toonamora-zstd-v1" || test "$FORMAT" = "omnitoon-zstd-v1"
-              CHECK="$(sqlite3 /tmp/toonamora-seed/play.db.omz "pragma quick_check;")"
-              test "$CHECK" = "ok"
-              LOGICAL="$(sqlite3 /tmp/toonamora-seed/play.db.omz "select value from meta where key='logical_size';")"
-              test "$LOGICAL" -gt 100000000
-              ls -lh /tmp/toonamora-seed/play.db.omz
-              echo "Katalog lokal macOS $SUFFIX tersemai dengan benar."
-            else
-              echo "Lewati uji jalan: target $ARCH, runner $HOST_ARCH."
-            fi
-
-            BUNDLE="src-tauri/target/$TARGET/release/bundle"
-            DMG="$(find "$BUNDLE/dmg" -maxdepth 1 -type f -name '*.dmg' | head -n1)"
-            test -n "$DMG"
-            cp "$DMG" "$OUT/ToonAmora-${RELEASE_TAG}-macos-$SUFFIX.dmg"
-            APP="$(find "$BUNDLE/macos" -maxdepth 1 -type d -name '*.app' | head -n1)"
-            test -n "$APP"
-            ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/ToonAmora-${RELEASE_TAG}-macos-$SUFFIX.zip"
-          done
-          ls -lh "$OUT"
-
-      - name: Unggah paket macOS ke rilis
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          files=(artifacts/macos/*)
-          test ${#files[@]} -gt 0
-          gh release upload "$RELEASE_TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
-
   arch:
     name: Arch (pkg.tar.zst)
     needs: linux
@@ -679,8 +584,8 @@ jobs:
 
   release:
     name: Publikasikan rilis
-    needs: [prepare, catalog_data, android, linux, windows, macos, arch]
-    if: always() && needs.prepare.result == 'success' && needs.catalog_data.result == 'success' && needs.android.result == 'success' && needs.linux.result == 'success' && needs.windows.result == 'success' && needs.macos.result == 'success'
+    needs: [prepare, catalog_data, android, linux, windows, arch]
+    if: always() && needs.prepare.result == 'success' && needs.catalog_data.result == 'success' && needs.android.result == 'success' && needs.linux.result == 'success' && needs.windows.result == 'success'
     runs-on: ubuntu-22.04
     steps:
       - name: Unduh paket dari draf rilis
@@ -721,13 +626,7 @@ jobs:
             'ToonAmora_*_amd64.AppImage' \
             'toonamora-bin-*-1-x86_64.pkg.tar.zst' \
             'ToonAmora-*-windows-x64-portable.zip' \
-            'ToonAmora-*-linux-x86_64-portable.tar.gz' \
-            'ToonAmora-*-macos-intel.dmg' \
-            'ToonAmora-*-macos-intel.zip' \
-            'ToonAmora-*-macos-apple-silicon.dmg' \
-            'ToonAmora-*-macos-apple-silicon.zip' \
-            'ToonAmora-*-macos-universal.dmg' \
-            'ToonAmora-*-macos-universal.zip'; do
+            'ToonAmora-*-linux-x86_64-portable.tar.gz'; do
             compgen -G "release-assets/$pattern" >/dev/null \
               || { echo "::error::Aset $pattern tidak ditemukan di rilis."; exit 1; }
           done
@@ -735,7 +634,7 @@ jobs:
           cat > NOTES.md <<'EOF'
           ToonAmora @TAG@
 
-          Satu rilis berisi APK Android dan paket desktop Windows/Linux/macOS.
+          Satu rilis berisi APK Android dan paket desktop Windows/Linux.
           Katalog lengkap kini tidak lagi tertanam di APK atau
           binary desktop. Saat pertama jalan, aplikasi mengunduh play.db.omz
           sekali dari rilis `catalog-data` dengan progres dan verifikasi
@@ -824,8 +723,6 @@ jobs:
           - Fedora/openSUSE: .rpm
           - Arch/Manjaro: .pkg.tar.zst dan AppImage
           - Semua distro Linux: AppImage dan tar.gz portable.
-          - macOS: DMG Intel (x86_64), Apple Silicon (arm64), dan universal
-            (satu file untuk keduanya), plus zip .app.
           - Aplikasi menjalankan server lokal di 127.0.0.1:47821 dan juga
             mendengarkan 127.0.0.1:8080 untuk cloudflared/toonamora.my.id.
           - Tunnel desktop tidak lagi dibundel. Setelah `kunci <token>`,
@@ -834,9 +731,8 @@ jobs:
             Token hanya berada di memori.
           - Kunci pertama memerlukan koneksi internet. Setelah itu cloudflared
             tersimpan sebagai cache dan bisa dipakai lagi tanpa unduh ulang.
-          - Paket desktop belum ditandatangani; Windows SmartScreen dan
-            macOS Gatekeeper mungkin menampilkan peringatan. Di macOS, klik
-            kanan aplikasi lalu pilih Open pada peluncuran pertama.
+          - Paket desktop belum ditandatangani; Windows SmartScreen mungkin
+            menampilkan peringatan.
 
           Baru:
           - Nama aplikasi dan situs resmi kini ToonAmora dengan logo kepiting
