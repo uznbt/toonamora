@@ -860,8 +860,15 @@ jobs:
           - Pemeriksaan pembaruan memakai verifikasi TLS normal dan menolak
             APK tanpa checksum SHA-256 dari GitHub.
           - Gambar chapter yang sudah pernah dibuka tidak lagi dihapus setelah
-            7 hari. Salinan lama tetap dipakai saat offline, batas cache naik
-            ke 512 MB, dan gambar yang paling jarang dibaca dibuang lebih dulu.
+            7 hari. Salinan lama tetap dipakai saat offline, batas cache
+            256 MB, dan gambar yang paling jarang dibaca dibuang lebih dulu.
+          - Cache gambar tidak lagi menumpuk berlapis: WebView tidak menyimpan
+            salinan kedua untuk gambar lokal/offline (no-store), unduhan
+            offline halaman tinggi hanya menyimpan potongan .tiles tanpa
+            salinan file aslinya, dan cache APK pembaruan dibersihkan setelah
+            versi baru terpasang. Setelah pembaruan, cache HTTP WebView lama
+            dibersihkan sekali, dan tombol "Bersihkan" di Pengaturan >
+            Penyimpanan kini ikut menghapus cache HTTP WebView.
 
           Periksa SHA256SUMS.txt untuk checksum semua berkas.
           EOF

@@ -30,6 +30,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -87,6 +88,7 @@ open class MainActivity : TauriActivity() {
     // stays on screen while the core downloads and installs the UI bundle.
     splashScreen.setKeepOnScreenCondition { !splashReady }
     TokenVault.restore(this)
+    pruneInstalledUpdateFiles()
     publishApkPath()
 
     // Android 15+ draws the app behind the system bars. Keep that edge-to-edge
@@ -468,6 +470,36 @@ open class MainActivity : TauriActivity() {
     ""
   }
 
+  private fun clearWebCacheOnce(webView: WebView) {
+    try {
+      val info = packageManager.getPackageInfo(packageName, 0)
+      val versionKey = "${info.versionName}:${PackageInfoCompat.getLongVersionCode(info)}"
+      val prefs = getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
+      if (prefs.getString(PREF_WEB_CACHE_VERSION, "") == versionKey) return
+      // Earlier builds let Chromium keep a second copy of every chapter image.
+      // Drop that HTTP cache once after an update so the fix frees the old
+      // space too; the Rust image cache and offline downloads are untouched.
+      webView.clearCache(true)
+      prefs.edit().putString(PREF_WEB_CACHE_VERSION, versionKey).apply()
+    } catch (_: Exception) {
+    }
+  }
+
+  private fun pruneInstalledUpdateFiles() {
+    val installedAt = try {
+      packageManager.getPackageInfo(packageName, 0).lastUpdateTime
+    } catch (_: Exception) {
+      return
+    }
+    if (installedAt <= 0L) return
+    for (kind in listOf(UPDATE_KIND_READER, UPDATE_KIND_NODE)) {
+      val file = updateFile(kind) ?: continue
+      if (file.isFile && file.lastModified() < installedAt) {
+        deleteUpdateFile(kind)
+      }
+    }
+  }
+
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
@@ -482,6 +514,7 @@ open class MainActivity : TauriActivity() {
 
   private fun configureWebView(webView: WebView) {
     this.webView = webView
+    clearWebCacheOnce(webView)
 
     // Android WebView draws its own overlay scrollbars outside the CSS
     // scrollbar rules, so disable them at the native view level.
@@ -537,6 +570,18 @@ open class MainActivity : TauriActivity() {
             chromeColor = value
             findViewById<ViewGroup>(android.R.id.content)?.setBackgroundColor(parsed)
             applyBarIcons(parsed)
+          }
+        }
+
+        // Settings' "Bersihkan cache baca" also drops Chromium's HTTP cache,
+        // where older builds kept a second copy of every image.
+        @JavascriptInterface
+        fun clearWebCache() {
+          runOnUiThread {
+            try {
+              this@MainActivity.webView?.clearCache(true)
+            } catch (_: Exception) {
+            }
           }
         }
 
@@ -1604,6 +1649,8 @@ open class MainActivity : TauriActivity() {
     private const val NOTIFICATION_REQUEST = 47822
     private const val REMINDER_WORK = "toonamora-reminder"
     private const val UPDATE_PREFS = "toonamora_update"
+    private const val CACHE_PREFS = "toonamora_cache"
+    private const val PREF_WEB_CACHE_VERSION = "web_cache_version"
     private const val UPDATE_KIND_READER = "reader"
     private const val UPDATE_KIND_NODE = "node"
     private const val UPDATE_FILE_READER = "toonamora-reader-update.apk"

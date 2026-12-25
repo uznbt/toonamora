@@ -440,6 +440,33 @@ async fn prune_update_cache(keep: &Path) {
     }
 }
 
+async fn cleanup_installed_cache_in(root: &Path, current: &str) {
+    let Ok(mut entries) = tokio::fs::read_dir(root).await else {
+        return;
+    };
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if parse_version(&name).is_none() || is_newer(&name, current) {
+            continue;
+        }
+        let path = entry.path();
+        if entry.file_type().await.map(|kind| kind.is_dir()).unwrap_or(false)
+        {
+            let _ = tokio::fs::remove_dir_all(&path).await;
+        } else {
+            let _ = tokio::fs::remove_file(&path).await;
+        }
+    }
+}
+
+/// An installed APK in `cache/updates/<tag>` is dead weight once the app has
+/// reached that version. Keep tags newer than the running shell so an update
+/// that was prepared but not installed yet can still resume.
+pub async fn cleanup_installed_cache() {
+    let root = util::base_dir().join("cache").join("updates");
+    cleanup_installed_cache_in(&root, &app_version()).await;
+}
+
 /// Downloads the newest APK for `abi` into the local cache and returns its
 /// path. The Android shell downloads from this server instead of GitHub, so a
 /// reset connection can resume from the bytes already on disk.
@@ -995,6 +1022,28 @@ mod tests {
 
         assert_eq!(value["current"], "0.1.6");
         assert_eq!(value["update_available"], false);
+    }
+
+    #[tokio::test]
+    async fn cleanup_removes_installed_apk_cache_but_keeps_newer_pending() {
+        let root = std::env::temp_dir().join(format!(
+            "toonamora-update-cache-test-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        for tag in ["v1.0.9", "v1.0.10", "v1.1.0"] {
+            let dir = root.join(tag);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("ToonAmora.apk"), b"apk").unwrap();
+        }
+
+        cleanup_installed_cache_in(&root, "1.0.10").await;
+
+        assert!(!root.join("v1.0.9").exists());
+        assert!(!root.join("v1.0.10").exists());
+        assert!(root.join("v1.1.0").join("ToonAmora.apk").is_file());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

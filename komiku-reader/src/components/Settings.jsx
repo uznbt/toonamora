@@ -703,7 +703,7 @@ export default function Settings({ layout = 'mobile' }) {
   };
 
   const clearImageCache = async () => {
-    if (cacheBusy || !cacheStats || cacheStats.files === 0) return;
+    if (cacheBusy || !cacheStats) return;
     if (!cacheConfirm) {
       setCacheConfirm(true);
       setCacheNote('Tekan sekali lagi untuk menghapus cache baca.');
@@ -722,6 +722,7 @@ export default function Settings({ layout = 'mobile' }) {
         bytes: Number(data.bytes) || 0,
         files: Number(data.files) || 0,
       });
+      window.ToonAmoraNative?.clearWebCache?.();
       const deleted = Number(data.deleted) || 0;
       setCacheNote(
         deleted > 0
@@ -1430,7 +1431,7 @@ export default function Settings({ layout = 'mobile' }) {
                   type="button"
                   className={`settings-cache-clear${cacheConfirm ? ' is-danger' : ''}`}
                   onClick={clearImageCache}
-                  disabled={cacheBusy || !cacheStats || cacheStats.files === 0}
+                  disabled={cacheBusy || !cacheStats}
                   aria-label="Hapus cache gambar chapter"
                 >
                   {cacheBusy

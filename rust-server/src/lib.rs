@@ -1042,25 +1042,56 @@ fn is_image_filename(name: &str) -> bool {
     )
 }
 
-/// The middle page is a better preview for a downloaded chapter than the
-/// manga cover, which is identical across every chapter of the same series.
-fn offline_thumbnail_url(item: &db::OfflineDownload) -> Option<String> {
-    let mut files: Vec<String> = std::fs::read_dir(&item.dir)
-        .ok()?
+fn list_offline_image_files(dir: &FsPath) -> Vec<String> {
+    let mut files: Vec<String> = std::fs::read_dir(dir)
+        .ok()
+        .into_iter()
+        .flatten()
         .flatten()
         .map(|entry| entry.file_name().to_string_lossy().to_string())
         .filter(|name| is_image_filename(name))
         .collect();
     files.sort();
-    let file = files.get(files.len().saturating_sub(1) / 2)?;
+    files
+}
+
+fn offline_thumbnail_target(dir: &FsPath) -> Option<(String, Option<usize>)> {
+    if let Some(manifest) = read_offline_tile_manifest(dir) {
+        if offline_tile_manifest_available(dir, &manifest) {
+            if let Some(page) = manifest
+                .pages
+                .get(manifest.pages.len().saturating_sub(1) / 2)
+            {
+                let tile = if page.tiles.is_empty() {
+                    None
+                } else {
+                    Some(page.tiles.len() / 2)
+                };
+                return Some((page.file.clone(), tile));
+            }
+        }
+    }
+    let files = list_offline_image_files(dir);
+    let file = files.get(files.len().saturating_sub(1) / 2)?.clone();
+    Some((file, None))
+}
+
+/// The middle page is a better preview for a downloaded chapter than the
+/// manga cover, which is identical across every chapter of the same series.
+fn offline_thumbnail_url(item: &db::OfflineDownload) -> Option<String> {
+    let (file, tile) = offline_thumbnail_target(&item.dir)?;
     let chapter_slug = item.dir.file_name()?.to_str()?;
     let manga_slug = item.dir.parent()?.file_name()?.to_str()?;
-    Some(format!(
+    let mut url = format!(
         "/api/offline_image?manga_slug={}&chapter_slug={}&filename={}",
         urlencoding::encode(manga_slug),
         urlencoding::encode(chapter_slug),
-        urlencoding::encode(file)
-    ))
+        urlencoding::encode(&file)
+    );
+    if let Some(index) = tile {
+        url.push_str(&format!("&tile={index}"));
+    }
+    Some(url)
 }
 
 fn offline_json(item: &db::OfflineDownload) -> Value {
@@ -1076,7 +1107,7 @@ fn offline_json(item: &db::OfflineDownload) -> Value {
     })
 }
 
-const OFFLINE_TILE_VERSION: u32 = 1;
+const OFFLINE_TILE_VERSION: u32 = 2;
 const OFFLINE_TILE_HEIGHT: u32 = 2048;
 const OFFLINE_TILE_DIR: &str = ".tiles";
 static OFFLINE_TILE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -1110,8 +1141,8 @@ struct OfflinePageData {
 
 /// Very long webtoon strips overwhelm the Android WebView painter: only the
 /// first screenful is rasterized and the rest stays black until the reader
-/// scrolls. Keep the original files, but also write short vertical tiles that
-/// the reader can paint like ordinary images.
+/// scrolls. Write short vertical tiles and drop the original tall file once
+/// every tile is on disk so one chapter is not stored twice.
 fn offline_tile_extension(filename: &str) -> &'static str {
     if filename
         .rsplit('.')
@@ -1137,16 +1168,46 @@ fn can_tile_offline_image(filename: &str) -> bool {
     )
 }
 
-fn read_offline_tile_manifest(
-    dir: &FsPath,
-    files: &[String],
-) -> Option<OfflineTileManifest> {
+fn read_offline_tile_manifest(dir: &FsPath) -> Option<OfflineTileManifest> {
     let raw = std::fs::read(dir.join(OFFLINE_TILE_DIR).join("manifest.json")).ok()?;
     let manifest: OfflineTileManifest = serde_json::from_slice(&raw).ok()?;
-    if manifest.version != OFFLINE_TILE_VERSION || manifest.files.as_slice() != files {
+    if manifest.version != OFFLINE_TILE_VERSION || manifest.pages.len() != manifest.files.len() {
         return None;
     }
     Some(manifest)
+}
+
+fn offline_tile_page_dir(tiles_root: &FsPath, filename: &str) -> PathBuf {
+    let stem = FsPath::new(filename)
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or(filename);
+    tiles_root.join(stem)
+}
+
+fn offline_tile_page_available(dir: &FsPath, page: &OfflineTilePage) -> bool {
+    if page.tiles.is_empty() {
+        return dir.join(&page.file).is_file();
+    }
+    let page_dir = offline_tile_page_dir(&dir.join(OFFLINE_TILE_DIR), &page.file);
+    page.tiles
+        .iter()
+        .all(|tile| page_dir.join(&tile.file).is_file())
+}
+
+fn offline_tile_manifest_available(dir: &FsPath, manifest: &OfflineTileManifest) -> bool {
+    manifest.pages.iter().all(|page| offline_tile_page_available(dir, page))
+}
+
+/// Tall pages live only as tiles after the v2 manifest is committed, so the
+/// original file is no longer needed. Short, unsupported, or failed pages keep
+/// their original file and have no tiles.
+fn prune_tiled_originals(dir: &FsPath, manifest: &OfflineTileManifest) {
+    for page in &manifest.pages {
+        if !page.tiles.is_empty() {
+            let _ = std::fs::remove_file(dir.join(&page.file));
+        }
+    }
 }
 
 fn build_offline_page_tiles(
@@ -1207,19 +1268,21 @@ fn build_offline_page_tiles(
     Ok(tiles)
 }
 
-/// Build the tile cache for one downloaded chapter. The function returns the
-/// manifest it wrote; callers fall back to the original page URLs when it
-/// fails, so an unsupported image can never make a saved chapter unreadable.
+/// Build the tile cache for one downloaded chapter. Tiles are staged first
+/// and swapped in before the tall originals are removed, so an interrupted
+/// migration or failed encoder never makes a saved chapter unreadable. Callers
+/// fall back to the original page URLs when this returns an error.
 fn build_offline_tile_manifest(
     dir: &FsPath,
     files: &[String],
 ) -> Result<OfflineTileManifest, String> {
     let tiles_dir = dir.join(OFFLINE_TILE_DIR);
-    if tiles_dir.exists() {
-        std::fs::remove_dir_all(&tiles_dir)
-            .map_err(|err| format!("gagal membersihkan potongan lama: {err}"))?;
+    let staging = dir.join(".tiles.tmp");
+    if staging.exists() {
+        std::fs::remove_dir_all(&staging)
+            .map_err(|err| format!("gagal membersihkan potongan sementara: {err}"))?;
     }
-    std::fs::create_dir_all(&tiles_dir)
+    std::fs::create_dir_all(&staging)
         .map_err(|err| format!("gagal membuat folder potongan: {err}"))?;
 
     let mut pages = Vec::with_capacity(files.len());
@@ -1238,7 +1301,7 @@ fn build_offline_tile_manifest(
         let mut tiles = Vec::new();
 
         if height > OFFLINE_TILE_HEIGHT && can_tile_offline_image(file) {
-            match build_offline_page_tiles(&path, &tiles_dir, file, width, height) {
+            match build_offline_page_tiles(&path, &staging, file, width, height) {
                 Ok(written) => tiles = written,
                 Err(err) => eprintln!("[OFFLINE TILES] {err}"),
             }
@@ -1259,11 +1322,18 @@ fn build_offline_tile_manifest(
     };
     let encoded = serde_json::to_vec(&manifest)
         .map_err(|err| format!("gagal menyusun manifest potongan: {err}"))?;
-    let tmp = tiles_dir.join("manifest.json.tmp");
+    let tmp = staging.join("manifest.json.tmp");
     std::fs::write(&tmp, encoded)
         .map_err(|err| format!("gagal menulis manifest potongan: {err}"))?;
-    std::fs::rename(&tmp, tiles_dir.join("manifest.json"))
+    std::fs::rename(&tmp, staging.join("manifest.json"))
         .map_err(|err| format!("gagal memasang manifest potongan: {err}"))?;
+    if tiles_dir.exists() {
+        std::fs::remove_dir_all(&tiles_dir)
+            .map_err(|err| format!("gagal membersihkan potongan lama: {err}"))?;
+    }
+    std::fs::rename(&staging, &tiles_dir)
+        .map_err(|err| format!("gagal memasang folder potongan: {err}"))?;
+    prune_tiled_originals(dir, &manifest);
     Ok(manifest)
 }
 
@@ -1274,8 +1344,13 @@ fn ensure_offline_tile_manifest_sync(
     let _guard = OFFLINE_TILE_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(manifest) = read_offline_tile_manifest(dir, files) {
-        return Ok(manifest);
+    if let Some(manifest) = read_offline_tile_manifest(dir) {
+        if manifest.files.as_slice() == files
+            && offline_tile_manifest_available(dir, &manifest)
+        {
+            prune_tiled_originals(dir, &manifest);
+            return Ok(manifest);
+        }
     }
     build_offline_tile_manifest(dir, files)
 }
@@ -1284,8 +1359,12 @@ async fn ensure_offline_tile_manifest(
     dir: PathBuf,
     files: Vec<String>,
 ) -> Option<OfflineTileManifest> {
-    if let Some(manifest) = read_offline_tile_manifest(&dir, &files) {
-        return Some(manifest);
+    if let Some(manifest) = read_offline_tile_manifest(&dir) {
+        if manifest.files.as_slice() == files
+            && offline_tile_manifest_available(&dir, &manifest)
+        {
+            return Some(manifest);
+        }
     }
     let task_dir = dir.clone();
     let task_files = files.clone();
@@ -1344,20 +1423,29 @@ async fn offline_page_data(item: &db::OfflineDownload) -> OfflinePageData {
         .and_then(|value| value.to_str())
         .unwrap_or_default()
         .to_string();
-    let Ok(mut entries) = tokio::fs::read_dir(&item.dir).await else {
-        return OfflinePageData {
-            urls: Vec::new(),
-            meta: Vec::new(),
-        };
-    };
-    let mut files = Vec::new();
-    while let Ok(Some(entry)) = entries.next_entry().await {
-        let name = entry.file_name().to_string_lossy().to_string();
-        if is_image_filename(&name) && !promo::is_promo_file(&entry.path()) {
-            files.push(name);
+    let files = match read_offline_tile_manifest(&item.dir)
+        .filter(|manifest| offline_tile_manifest_available(&item.dir, manifest))
+        .map(|manifest| manifest.files)
+    {
+        Some(files) => files,
+        None => {
+            let Ok(mut entries) = tokio::fs::read_dir(&item.dir).await else {
+                return OfflinePageData {
+                    urls: Vec::new(),
+                    meta: Vec::new(),
+                };
+            };
+            let mut files = Vec::new();
+            while let Ok(Some(entry)) = entries.next_entry().await {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if is_image_filename(&name) && !promo::is_promo_file(&entry.path()) {
+                    files.push(name);
+                }
+            }
+            files.sort();
+            files
         }
-    }
-    files.sort();
+    };
 
     let manifest = ensure_offline_tile_manifest(item.dir.clone(), files.clone()).await;
     let urls: Vec<String> = files
@@ -1865,10 +1953,10 @@ async fn api_offline_image(Query(params): Query<HashMap<String, String>>) -> Res
         HeaderValue::from_str(content_type)
             .unwrap_or_else(|_| HeaderValue::from_static("image/jpeg")),
     );
-    headers.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, max-age=31536000, immutable"),
-    );
+    // Offline files already live on disk. Letting the WebView cache a second
+    // copy under Chromium's HTTP cache only doubles storage and survives the
+    // app's own cache clear.
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
 }
 
@@ -2008,7 +2096,11 @@ async fn api_download_chapter(Query(params): Query<HashMap<String, String>>) -> 
     response
 }
 
-fn image_response(bytes: Vec<u8>, content_type: &str) -> Response {
+fn image_response_with_cache_control(
+    bytes: Vec<u8>,
+    content_type: &str,
+    cache_control: HeaderValue,
+) -> Response {
     // Entri cache lama juga lewat sini, jadi tipenya divalidasi ulang.
     let content_type = image_cache::cacheable_mime(content_type, &bytes)
         .unwrap_or_else(|| "application/octet-stream".to_string());
@@ -2020,18 +2112,45 @@ fn image_response(bytes: Vec<u8>, content_type: &str) -> Response {
         HeaderValue::from_str(&content_type)
             .unwrap_or_else(|_| HeaderValue::from_static("image/jpeg")),
     );
-    headers.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_str(&format!("public, max-age={}", image_cache::ttl_secs()))
-            .unwrap_or_else(|_| HeaderValue::from_static("public, max-age=604800")),
-    );
+    headers.insert(header::CACHE_CONTROL, cache_control);
     if let Ok(value) = HeaderValue::from_str(&length.to_string()) {
         headers.insert(header::CONTENT_LENGTH, value);
     }
     response
 }
 
-async fn api_proxy_image(Query(params): Query<HashMap<String, String>>) -> Response {
+fn image_response(bytes: Vec<u8>, content_type: &str) -> Response {
+    let cache_control =
+        HeaderValue::from_str(&format!("public, max-age={}", image_cache::ttl_secs()))
+            .unwrap_or_else(|_| HeaderValue::from_static("public, max-age=604800"));
+    image_response_with_cache_control(bytes, content_type, cache_control)
+}
+
+fn image_response_no_store(bytes: Vec<u8>, content_type: &str) -> Response {
+    image_response_with_cache_control(
+        bytes,
+        content_type,
+        HeaderValue::from_static("no-store"),
+    )
+}
+
+/// The app always loads images through its loopback server, which already
+/// keeps them in the Rust cache. Telling the WebView not to store a second
+/// copy avoids Chromium's HTTP cache growing to hundreds of megabytes behind
+/// the app's own "Bersihkan cache" button. Public tunnel visitors still get
+/// normal browser caching.
+fn proxy_image_response(headers: &HeaderMap, bytes: Vec<u8>, content_type: &str) -> Response {
+    if is_loopback_request(headers) {
+        image_response_no_store(bytes, content_type)
+    } else {
+        image_response(bytes, content_type)
+    }
+}
+
+async fn api_proxy_image(
+    headers: HeaderMap,
+    Query(params): Query<HashMap<String, String>>,
+) -> Response {
     let img_url = util::normalize_legacy_image_url(&param(&params, "url"));
     if img_url.is_empty() {
         return error(StatusCode::BAD_REQUEST, "Missing query param: url");
@@ -2058,7 +2177,7 @@ async fn api_proxy_image(Query(params): Query<HashMap<String, String>>) -> Respo
     // download the same covers or chapter pages again. The cache rejects and
     // removes any promo entry left over from an older build.
     if let Some(cached) = image_cache::read(&img_url).await {
-        return image_response(cached.bytes, &cached.content_type);
+        return proxy_image_response(&headers, cached.bytes, &cached.content_type);
     }
 
     match fetch_remote_image(&img_url).await {
@@ -2068,7 +2187,7 @@ async fn api_proxy_image(Query(params): Query<HashMap<String, String>>) -> Respo
                 // success status; treat that like a failed fetch so a cached
                 // chapter page can still be shown.
                 if let Some(stale) = image_cache::read_stale(&img_url).await {
-                    return image_response(stale.bytes, &stale.content_type);
+                    return proxy_image_response(&headers, stale.bytes, &stale.content_type);
                 }
                 return error(
                     StatusCode::BAD_GATEWAY,
@@ -2078,22 +2197,22 @@ async fn api_proxy_image(Query(params): Query<HashMap<String, String>>) -> Respo
             match image_cache::write_checked(&img_url, &bytes, &content_type).await {
                 image_cache::CacheWriteOutcome::Filtered => {
                     if let Some(stale) = image_cache::read_stale(&img_url).await {
-                        return image_response(stale.bytes, &stale.content_type);
+                        return proxy_image_response(&headers, stale.bytes, &stale.content_type);
                     }
                     return error(StatusCode::NOT_FOUND, "Halaman promo tidak tersedia");
                 }
-                _ => image_response(bytes, &content_type),
+                _ => proxy_image_response(&headers, bytes, &content_type),
             }
         }
         Err(RemoteImageError::Promo) => {
             if let Some(stale) = image_cache::read_stale(&img_url).await {
-                return image_response(stale.bytes, &stale.content_type);
+                return proxy_image_response(&headers, stale.bytes, &stale.content_type);
             }
             error(StatusCode::NOT_FOUND, "Halaman promo tidak tersedia")
         }
         Err(RemoteImageError::Failed(err)) => {
             if let Some(stale) = image_cache::read_stale(&img_url).await {
-                return image_response(stale.bytes, &stale.content_type);
+                return proxy_image_response(&headers, stale.bytes, &stale.content_type);
             }
             error(StatusCode::BAD_GATEWAY, err)
         }
@@ -4570,6 +4689,7 @@ pub fn warm_catalog_tasks() {
 /// finishes. Call after [`init`].
 pub fn start_background_tasks() {
     tokio::spawn(async {
+        update::cleanup_installed_cache().await;
         image_cache::cleanup().await;
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(6 * 60 * 60)).await;
@@ -4735,9 +4855,10 @@ mod tests {
         IMAGE_DOWNLOAD_ATTEMPTS, IMAGE_DOWNLOAD_TIMEOUT, IMAGE_PROXY_ATTEMPTS,
         IMAGE_PROXY_TIMEOUT, allow_push_request, apply_csp_nonce, app_bootstrap_response,
         build_offline_tile_manifest, collect_allowed_pages, csp_header_value, csp_nonce, db,
-        external_detail_from_value, freshness, is_local_request, is_loopback_request,
-        is_tunnel_proxy_request, manga_type_label, normalized_chapter_url, offline_json,
-        parse_byte_range, proxify_pages, push_client_ip, query_token, rate_limit_ip_key,
+        external_detail_from_value, freshness, image_response_no_store, is_local_request,
+        is_loopback_request, is_tunnel_proxy_request, manga_type_label, normalized_chapter_url,
+        offline_json, offline_thumbnail_target, offline_tile_manifest_available, parse_byte_range,
+        proxify_pages, proxy_image_response, push_client_ip, query_token, rate_limit_ip_key,
         read_offline_tile_manifest, redirect_image_target, request_has_app_token, safe_dist_path,
         serve_catchall, token_matches, util, validate_image_url,
     };
@@ -4879,6 +5000,43 @@ mod tests {
         let mut proxied = headers("127.0.0.1:8080");
         proxied.insert("cf-ray", HeaderValue::from_static("abc-SIN"));
         assert!(!is_loopback_request(&proxied));
+    }
+
+    #[test]
+    fn loopback_images_skip_webview_http_cache() {
+        let jpeg = vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, b'J', b'F', b'I', b'F'];
+        let local = proxy_image_response(&headers("127.0.0.1:47821"), jpeg.clone(), "image/jpeg");
+        assert_eq!(
+            local
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "no-store"
+        );
+
+        let mut tunnel = headers("toonamora.my.id");
+        tunnel.insert("cf-ray", HeaderValue::from_static("abc-SIN"));
+        let public = proxy_image_response(&tunnel, jpeg.clone(), "image/jpeg");
+        let cache_control = public
+            .headers()
+            .get(header::CACHE_CONTROL)
+            .unwrap()
+            .to_str()
+            .unwrap();
+        assert!(cache_control.starts_with("public, max-age="), "{cache_control}");
+
+        let offline = image_response_no_store(jpeg, "image/jpeg");
+        assert_eq!(
+            offline
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "no-store"
+        );
     }
 
     #[test]
@@ -5144,11 +5302,19 @@ mod tests {
         small.save(dir.join("001.jpg")).unwrap();
         let tall = image::RgbImage::from_pixel(30, 5000, image::Rgb([30, 30, 220]));
         tall.save(dir.join("002.jpg")).unwrap();
+        let closing = image::RgbImage::from_pixel(30, 600, image::Rgb([30, 220, 30]));
+        closing.save(dir.join("003.jpg")).unwrap();
 
-        let files = vec!["001.jpg".to_string(), "002.jpg".to_string()];
+        let files = vec![
+            "001.jpg".to_string(),
+            "002.jpg".to_string(),
+            "003.jpg".to_string(),
+        ];
         let manifest = build_offline_tile_manifest(&dir, &files).expect("manifest potongan");
         assert_eq!(manifest.pages[0].tiles.len(), 0);
         assert_eq!(manifest.pages[0].height, 600);
+        assert!(dir.join("001.jpg").is_file(), "halaman pendek tetap utuh");
+        assert!(!dir.join("002.jpg").exists(), "halaman tinggi tidak disimpan dua kali");
 
         let tall_page = &manifest.pages[1];
         assert_eq!(tall_page.width, 30);
@@ -5169,8 +5335,14 @@ mod tests {
             assert_eq!(height, tile.height);
         }
 
-        let reused = read_offline_tile_manifest(&dir, &files).expect("manifest dipakai ulang");
+        let reused = read_offline_tile_manifest(&dir).expect("manifest dipakai ulang");
+        assert_eq!(reused.files, files);
         assert_eq!(reused.pages[1].tiles.len(), tall_page.tiles.len());
+        assert!(offline_tile_manifest_available(&dir, &reused));
+        assert_eq!(
+            offline_thumbnail_target(&dir),
+            Some(("002.jpg".to_string(), Some(tall_page.tiles.len() / 2)))
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -5193,8 +5365,10 @@ mod tests {
         let manifest = build_offline_tile_manifest(&dir, &files).expect("manifest potongan");
         assert_eq!(manifest.pages[0].width, 0);
         assert_eq!(manifest.pages[0].tiles.len(), 0);
+        assert!(dir.join("001.avif").is_file(), "halaman tak didukung tetap utuh");
         assert_eq!(manifest.pages[1].height, 4500);
         assert!(manifest.pages[1].tiles.len() >= 3);
+        assert!(!dir.join("002.jpg").exists());
 
         let _ = std::fs::remove_dir_all(&dir);
     }

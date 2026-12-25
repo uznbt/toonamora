@@ -8,7 +8,7 @@ const CACHE_DIR: &str = "cache/images";
 /// Fresh window before an online request revalidates the image. Older copies
 /// stay on disk and remain available as the offline fallback.
 const DEFAULT_TTL_DAYS: u64 = 30;
-const DEFAULT_MAX_MB: u64 = 512;
+const DEFAULT_MAX_MB: u64 = 256;
 const HEADER_LIMIT: usize = 64;
 
 pub struct CachedImage {
