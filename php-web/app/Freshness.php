@@ -16,6 +16,39 @@ final class Freshness
         return time();
     }
 
+    /**
+     * Kunci single-flight sederhana berbasis flock untuk mencegah banyak
+     * request memicu refresh upstream yang sama bersamaan.
+     *
+     * @return resource|null
+     */
+    public static function acquireLock(string $key)
+    {
+        $dir = Config::storageDir('tmp/locks');
+        if (!Config::ensureDir($dir)) {
+            return null;
+        }
+        $path = $dir . '/' . substr(hash('sha256', $key), 0, 32) . '.lock';
+        $handle = @fopen($path, 'c');
+        if ($handle === false) {
+            return null;
+        }
+        if (!@flock($handle, LOCK_EX | LOCK_NB)) {
+            @fclose($handle);
+            return null;
+        }
+        return $handle;
+    }
+
+    /** @param resource|null $handle */
+    public static function releaseLock($handle): void
+    {
+        if (is_resource($handle)) {
+            @flock($handle, LOCK_UN);
+            @fclose($handle);
+        }
+    }
+
     public static function parseDate(string $text, ?int $reference = null): ?int
     {
         $text = trim($text);

@@ -22,6 +22,7 @@ final class Api
     ];
 
     private const PDF_IP_COOLDOWN_DEFAULT = 120;
+    private const PDF_DAILY_LIMIT_DEFAULT = 2;
 
     /** @var resource|null */
     private static $pdfLock = null;
@@ -655,11 +656,11 @@ final class Api
         }
 
         if ($source === 'wurmz') {
-            self::apiExternalManga($slug, 'wurmz', $filters, $hasDbRow, $selection);
+            self::apiExternalManga($slug, 'wurmz', $filters, $selection);
             return;
         }
         if ($source === 'cgbum') {
-            self::apiExternalManga($slug, 'cgbum', $filters, $hasDbRow, $selection);
+            self::apiExternalManga($slug, 'cgbum', $filters, $selection);
             return;
         }
 
@@ -679,42 +680,97 @@ final class Api
 
     /**
      * @param array{age:int,blocked:array<int,string>} $filters
+     * @param array<string,mixed>|null $selection
+     */
+    private static function respondExternalDetail(array $detail, array $filters, ?array $selection): void
+    {
+        $genres = is_array($detail['genres'] ?? null) ? $detail['genres'] : [];
+        $metadata = is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [];
+        if (is_bool($detail['is_adult'] ?? null)) {
+            $metadata['_is_adult'] = $detail['is_adult'] ? '1' : '0';
+        }
+        $reason = Util::isMangaBlocked($genres, $metadata, $filters);
+        if ($reason !== null) {
+            Http::error(403, 'Content blocked: ' . $reason);
+        }
+        $value = self::decorateDetailValue(Models::detailToValue($detail), $selection ?? []);
+        Util::translateCovers($value);
+        Http::ok($value, false, self::privateCacheHeaders(30));
+    }
+
+    /**
+     * @param array{age:int,blocked:array<int,string>} $filters
      * @param array<string,mixed> $selection
      */
     private static function apiExternalManga(
         string $slug,
         string $source,
         array $filters,
-        bool $hasDbRow,
         array $selection
     ): void {
         $label = $source === 'wurmz' ? 'Wurmz' : 'CGBUM';
-        $timeout = $hasDbRow ? 5 : 15;
+        $cached = Catalog::readDetailExact($slug);
+        $now = Freshness::now();
+        $completed = $cached !== null && Util::isMangaCompleted($cached['metadata']);
+        $needRefresh = $cached === null || (!$completed && Freshness::refreshDue($cached, $now));
+        if (!$needRefresh) {
+            self::respondExternalDetail($cached, $filters, $selection);
+            return;
+        }
+
+        $lock = Freshness::acquireLock('external-detail:' . $source . ':' . $slug);
+        if ($lock === null) {
+            if ($cached !== null) {
+                self::respondExternalDetail($cached, $filters, $selection);
+                return;
+            }
+            for ($i = 0; $i < 10; $i++) {
+                usleep(200000);
+                Catalog::forgetDetail($slug);
+                $fresh = Catalog::readDetailExact($slug);
+                if ($fresh !== null) {
+                    self::respondExternalDetail($fresh, $filters, $selection);
+                    return;
+                }
+            }
+            $cached = Catalog::readDetailExact($slug);
+            if ($cached !== null) {
+                self::respondExternalDetail($cached, $filters, $selection);
+                return;
+            }
+            Http::error(503, 'Sedang memuat detail dari ' . $label . '. Coba lagi sebentar.', [
+                'Retry-After' => '2',
+            ]);
+            return;
+        }
+        $timeout = $cached !== null ? 5 : 15;
 
         try {
             $detail = $source === 'wurmz'
                 ? Scrapers::wurmzDetail($slug, $timeout)
                 : Scrapers::cgbumDetail($slug, $timeout);
         } catch (ScraperException $e) {
-            if ($hasDbRow && $e->status === 504) {
-                if (self::sendCachedDetail($slug, $filters, false, $selection)) {
-                    return;
-                }
-                Http::error(504, 'Waktu habis mengambil detail dari ' . $label);
+            Freshness::releaseLock($lock);
+            if ($cached !== null) {
+                self::respondExternalDetail($cached, $filters, $selection);
                 return;
             }
-            if (self::sendCachedDetail($slug, $filters, false, $selection)) {
+            if ($e->status === 504) {
+                Http::error(504, 'Waktu habis mengambil detail dari ' . $label);
                 return;
             }
             Http::error(502, 'Gagal mengambil detail dari ' . $label);
             return;
         } catch (Throwable $e) {
-            if (self::sendCachedDetail($slug, $filters, false, $selection)) {
+            Freshness::releaseLock($lock);
+            if ($cached !== null) {
+                self::respondExternalDetail($cached, $filters, $selection);
                 return;
             }
             Http::error(502, 'Gagal mengambil detail dari ' . $label);
             return;
         }
+        Freshness::releaseLock($lock);
 
         self::persistExternalDetail($slug, $detail, $source);
 
@@ -724,29 +780,7 @@ final class Api
                 return;
             }
         }
-
-        if ($source === 'cgbum') {
-            $genres = is_array($detail['genres'] ?? null)
-                ? array_values(array_map('strval', $detail['genres']))
-                : [];
-            $metadata = is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [];
-            $adult = (bool)($detail['is_adult'] ?? false);
-            $adultBlocked = $adult
-                && ($filters['age'] < 18 || in_array('adult', $filters['blocked'], true));
-            if ($adultBlocked) {
-                Http::error(403, 'Content blocked: Konten 18+ diblokir');
-                return;
-            }
-            $blocked = Util::isMangaBlocked($genres, $metadata, $filters);
-            if ($blocked !== null) {
-                Http::error(403, 'Content blocked: ' . $blocked);
-                return;
-            }
-        }
-
-        $value = self::decorateDetailValue(Models::detailToValue($detail), $selection);
-        Util::translateCovers($value);
-        Http::ok($value, false, self::privateCacheHeaders(30));
+        self::respondExternalDetail($detail, $filters, $selection);
     }
 
     /** @param array<string,mixed> $detail */
@@ -824,6 +858,101 @@ final class Api
         }
     }
 
+    /**
+     * Terapkan filter konten/usia pada chapter, termasuk Wurmz/CGBUM yang
+     * detailnya mungkin belum tersimpan di katalog.
+     *
+     * @param array{age:int,blocked:array<int,string>} $filters
+     */
+    private static function enforceChapterFilters(string $url, array $filters, bool $fetchMissing = false): void
+    {
+        $parsed = @parse_url($url);
+        $host = is_array($parsed) ? strtolower((string)($parsed['host'] ?? '')) : '';
+        $path = is_array($parsed) ? (string)($parsed['path'] ?? '') : '';
+        $slug = '';
+        $source = '';
+
+        if (in_array($host, ['wurmz.net', 'www.wurmz.net'], true)) {
+            if (preg_match('~^/detail/([^/]+)/([^/]+)/chapter/~', $path, $m) === 1) {
+                $slug = Scrapers::wurmzSlug($m[1] . '/' . $m[2]);
+                $source = 'wurmz';
+            }
+        } elseif (in_array($host, ['cgbum.com', 'www.cgbum.com'], true)) {
+            if (preg_match('~^/baca/([^/]+)/chapter/~', $path, $m) === 1) {
+                $slug = 'cgbum~' . $m[1];
+                $source = 'cgbum';
+            }
+        } else {
+            $mangaSlug = Scrapers::extractKomikuMangaSlug($url);
+            if ($mangaSlug === '') {
+                return;
+            }
+            $detail = Catalog::readDetail($mangaSlug);
+            if ($detail === null && $fetchMissing) {
+                self::enforceUpstreamLimit('chapter_fetch', 120);
+                try {
+                    $detail = Scrapers::komikuDetail($mangaSlug, $filters, 8);
+                } catch (ScraperException $e) {
+                    if ($e->status === 403) {
+                        self::sendScraperError($e);
+                    }
+                    $detail = null;
+                } catch (Throwable) {
+                    $detail = null;
+                }
+            }
+            if ($detail === null) {
+                if ($fetchMissing) {
+                    Http::error(502, 'Gagal memverifikasi konten chapter. Coba lagi sebentar.');
+                }
+                return;
+            }
+            $reason = Util::isMangaBlocked(
+                is_array($detail['genres'] ?? null) ? $detail['genres'] : [],
+                is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [],
+                $filters
+            );
+            if ($reason !== null) {
+                Http::error(403, 'Content blocked: ' . $reason);
+            }
+            return;
+        }
+
+        if ($slug === '') {
+            return;
+        }
+        $detail = Catalog::readDetailExact($slug);
+        if ($detail === null && $fetchMissing) {
+            self::enforceUpstreamLimit('chapter_fetch', 120);
+            try {
+                $detail = $source === 'wurmz'
+                    ? Scrapers::wurmzDetail($slug, 8)
+                    : Scrapers::cgbumDetail($slug, 8);
+                self::persistExternalDetail($slug, $detail, $source);
+            } catch (Throwable) {
+                $detail = null;
+            }
+        }
+        if ($detail === null) {
+            if ($fetchMissing) {
+                Http::error(502, 'Gagal memverifikasi konten chapter. Coba lagi sebentar.');
+            }
+            return;
+        }
+        $metadata = is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [];
+        if (is_bool($detail['is_adult'] ?? null)) {
+            $metadata['_is_adult'] = $detail['is_adult'] ? '1' : '0';
+        }
+        $reason = Util::isMangaBlocked(
+            is_array($detail['genres'] ?? null) ? $detail['genres'] : [],
+            $metadata,
+            $filters
+        );
+        if ($reason !== null) {
+            Http::error(403, 'Content blocked: ' . $reason);
+        }
+    }
+
     private static function apiChapter(): void
     {
         $url = Http::query('url');
@@ -838,73 +967,89 @@ final class Api
         if (!is_array($parsed) || empty($parsed['host'])) {
             Http::error(400, 'Invalid URL');
         }
-        $host = strtolower((string)($parsed['host'] ?? ''));
         $url = Util::canonicalChapterUrl($url);
-        // Chapter Komiku yang sudah ada di cache tidak dihitung.
-        if (Catalog::readChapterPages($url) === null) {
+        $host = strtolower((string)(@parse_url($url, PHP_URL_HOST) ?? ''));
+        $filters = self::filters();
+        // Chapter yang sudah ada di cache tidak dihitung, tetapi pengambilan
+        // detail upstream di dalam filter tetap dibatasi oleh enforceChapterFilters.
+        $cached = Catalog::readChapterPages($url);
+        self::enforceChapterFilters($url, $filters, true);
+        if ($cached === null) {
             self::enforceUpstreamLimit('chapter_fetch', 120);
         }
 
         if (in_array($host, ['wurmz.net', 'www.wurmz.net'], true)) {
-            try {
-                $data = Scrapers::wurmzChapter($url);
-            } catch (Throwable) {
-                Http::error(502, 'Gagal mengambil chapter dari Wurmz');
-                return;
+            if ($cached !== null) {
+                $title = $cached[0];
+                $rawPages = $cached[1];
+            } else {
+                try {
+                    $data = Scrapers::wurmzChapter($url);
+                } catch (Throwable) {
+                    Http::error(502, 'Gagal mengambil chapter dari Wurmz');
+                    return;
+                }
+                $title = (string)($data['title'] ?? 'Chapter');
+                $rawPages = is_array($data['pages'] ?? null) ? $data['pages'] : [];
+                if ($rawPages !== []) {
+                    try {
+                        Catalog::writeChapterPages($url, $title, $rawPages);
+                    } catch (Throwable) {
+                    }
+                }
             }
-            $pages = self::proxifyPages(is_array($data['pages'] ?? null) ? $data['pages'] : []);
+            $pages = self::proxifyPages(is_array($rawPages) ? $rawPages : []);
             if ($pages === []) {
                 Http::error(502, 'Chapter Wurmz tidak punya halaman yang bisa ditampilkan');
                 return;
             }
             Http::ok([
-                'title' => (string)($data['title'] ?? 'Chapter'),
+                'title' => $title !== '' ? $title : 'Chapter',
                 'pages' => $pages,
             ], false, self::privateCacheHeaders(60));
             return;
         }
 
         if (in_array($host, ['cgbum.com', 'www.cgbum.com'], true)) {
-            try {
-                $data = Scrapers::cgbumChapter($url);
-            } catch (Throwable) {
-                Http::json(502, [
-                    'error' => 'Gagal mengambil chapter dari CGBUM',
-                    'readerExternal' => true,
-                    'externalUrl' => $url,
-                ]);
-                return;
+            if ($cached !== null) {
+                $title = $cached[0];
+                $rawPages = $cached[1];
+            } else {
+                try {
+                    $data = Scrapers::cgbumChapter($url);
+                } catch (Throwable) {
+                    Http::json(502, [
+                        'error' => 'Gagal mengambil chapter dari CGBUM',
+                        'readerExternal' => true,
+                        'externalUrl' => $url,
+                    ]);
+                    return;
+                }
+                $title = (string)($data['title'] ?? 'Chapter');
+                $rawPages = is_array($data['pages'] ?? null) ? $data['pages'] : [];
+                if ($rawPages !== []) {
+                    try {
+                        Catalog::writeChapterPages($url, $title, $rawPages);
+                    } catch (Throwable) {
+                    }
+                }
             }
-            $rawPages = is_array($data['pages'] ?? null) ? $data['pages'] : [];
             Http::ok([
-                'title' => (string)($data['title'] ?? 'Chapter'),
-                'pages' => self::proxifyPages($rawPages),
+                'title' => $title !== '' ? $title : 'Chapter',
+                'pages' => self::proxifyPages(is_array($rawPages) ? $rawPages : []),
             ], false, self::privateCacheHeaders(60));
             return;
         }
 
-        $filters = self::filters();
-        $mangaSlug = Scrapers::extractKomikuMangaSlug($url);
-        if ($mangaSlug !== '') {
-            $detail = Catalog::readDetail($mangaSlug);
-            if ($detail !== null) {
-                $reason = Util::isMangaBlocked(
-                    is_array($detail['genres'] ?? null) ? $detail['genres'] : [],
-                    is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [],
-                    $filters
-                );
-                if ($reason !== null) {
-                    Http::error(403, 'Content blocked: ' . $reason);
-                    return;
-                }
+        if ($cached !== null) {
+            [$title, $pages] = $cached;
+        } else {
+            try {
+                [$title, $pages] = Scrapers::komikuChapterPages($url);
+            } catch (Throwable $e) {
+                self::fail(500, 'Gagal mengambil chapter dari sumber.', $e);
+                return;
             }
-        }
-
-        try {
-            [$title, $pages] = Scrapers::komikuChapterPages($url);
-        } catch (Throwable $e) {
-            self::fail(500, 'Gagal mengambil chapter dari sumber.', $e);
-            return;
         }
         Http::ok([
             'title' => (string)$title,
@@ -927,59 +1072,146 @@ final class Api
         return max(0, (int)$value);
     }
 
-    private static function pdfIpCooldownRemaining(string $path, string $hash, int $cooldown, int $now): int
+    private static function pdfDailyLimit(): int
     {
-        if ($cooldown <= 0 || !is_file($path)) {
-            return 0;
+        $value = Config::get('pdf_daily_limit', null);
+        if ($value === null || $value === '') {
+            $env = getenv('TOONAMORA_PDF_DAILY_LIMIT');
+            $value = ($env !== false && trim($env) !== '') ? $env : self::PDF_DAILY_LIMIT_DEFAULT;
+        }
+        if (!is_numeric($value)) {
+            return self::PDF_DAILY_LIMIT_DEFAULT;
+        }
+        return max(0, (int)$value);
+    }
+
+    /** @return array{allowed:bool,retry:int,message:string} */
+    private static function pdfIpQuotaStatus(string $path, string $hash, int $cooldown, int $dailyLimit, int $now): array
+    {
+        if (!is_file($path)) {
+            return ['allowed' => true, 'retry' => 0, 'message' => ''];
         }
         $handle = @fopen($path, 'r');
         if ($handle === false) {
-            return 0;
+            return [
+                'allowed' => false,
+                'retry' => 30,
+                'message' => 'Server sedang memeriksa kuota PDF. Coba lagi sebentar.',
+            ];
         }
         $raw = '';
-        if (@flock($handle, LOCK_SH)) {
-            $raw = (string)stream_get_contents($handle);
-            @flock($handle, LOCK_UN);
+        if (!@flock($handle, LOCK_SH)) {
+            fclose($handle);
+            error_log('[TOONAMORA] pdf quota: gagal mengunci ledger');
+            return [
+                'allowed' => false,
+                'retry' => 30,
+                'message' => 'Server sedang memeriksa kuota PDF. Coba lagi sebentar.',
+            ];
         }
+        $raw = (string)stream_get_contents($handle);
+        @flock($handle, LOCK_UN);
         fclose($handle);
-        $data = json_decode($raw, true);
+        $data = $raw === '' ? [] : json_decode($raw, true);
         if (!is_array($data)) {
-            return 0;
+            error_log('[TOONAMORA] pdf quota: ledger tidak valid');
+            return [
+                'allowed' => false,
+                'retry' => 30,
+                'message' => 'Server sedang memeriksa kuota PDF. Coba lagi sebentar.',
+            ];
         }
-        $last = (int)($data[$hash] ?? 0);
-        return $last > 0 ? max(0, ($last + $cooldown) - $now) : 0;
+        $entry = $data[$hash] ?? null;
+        $day = gmdate('Y-m-d', $now);
+        $count = 0;
+        $last = 0;
+        if (is_array($entry)) {
+            if ((string)($entry['day'] ?? '') === $day) {
+                $count = (int)($entry['count'] ?? 0);
+            }
+            $last = (int)($entry['last'] ?? 0);
+        } elseif (is_numeric($entry)) {
+            $last = (int)$entry;
+        }
+        if ($dailyLimit > 0 && $count >= $dailyLimit) {
+            $midnight = gmmktime(
+                0,
+                0,
+                0,
+                (int)gmdate('m', $now),
+                (int)gmdate('d', $now),
+                (int)gmdate('Y', $now)
+            ) + 86400;
+            return [
+                'allowed' => false,
+                'retry' => max(60, $midnight - $now),
+                'message' => 'Kuota PDF harian untuk IP ini sudah habis (' . $dailyLimit . ' chapter/hari). Coba lagi besok.',
+            ];
+        }
+        if ($cooldown > 0 && $last > 0) {
+            $remaining = ($last + $cooldown) - $now;
+            if ($remaining > 0) {
+                return [
+                    'allowed' => false,
+                    'retry' => min($remaining, 3600),
+                    'message' => 'PDF untuk IP ini baru dibuat. Coba lagi dalam ' . $remaining . ' detik.',
+                ];
+            }
+        }
+        return ['allowed' => true, 'retry' => 0, 'message' => ''];
     }
 
     private static function recordPdfIpUse(string $path, string $hash, int $now): void
     {
         $handle = @fopen($path, 'c+');
         if ($handle === false) {
+            error_log('[TOONAMORA] pdf quota: gagal membuka ledger untuk dicatat');
             return;
         }
-        if (@flock($handle, LOCK_EX)) {
-            $raw = (string)stream_get_contents($handle);
-            $data = json_decode($raw, true);
-            if (!is_array($data)) {
-                $data = [];
-            }
-            $data[$hash] = $now;
-            $cutoff = $now - 7 * 86400;
-            foreach ($data as $key => $value) {
-                if (!is_numeric($value) || (int)$value < $cutoff) {
-                    unset($data[$key]);
-                }
-            }
-            if (count($data) > 5000) {
-                arsort($data);
-                $data = array_slice($data, 0, 5000, true);
-            }
-            @ftruncate($handle, 0);
-            @rewind($handle);
-            @fwrite($handle, json_encode($data, JSON_UNESCAPED_SLASHES));
-            @fflush($handle);
-            @flock($handle, LOCK_UN);
+        if (!@flock($handle, LOCK_EX)) {
+            fclose($handle);
+            error_log('[TOONAMORA] pdf quota: gagal mengunci ledger untuk dicatat');
+            return;
         }
+        $raw = (string)stream_get_contents($handle);
+        $data = json_decode($raw, true);
+        if (!is_array($data)) {
+            $data = [];
+        }
+        $day = gmdate('Y-m-d', $now);
+        $entry = $data[$hash] ?? null;
+        $count = 0;
+        if (is_array($entry) && (string)($entry['day'] ?? '') === $day) {
+            $count = (int)($entry['count'] ?? 0);
+        }
+        $data[$hash] = ['day' => $day, 'count' => $count + 1, 'last' => $now];
+        $cutoff = $now - 3 * 86400;
+        foreach ($data as $key => $value) {
+            $last = is_array($value)
+                ? (int)($value['last'] ?? 0)
+                : (is_numeric($value) ? (int)$value : 0);
+            if ($last < $cutoff) {
+                unset($data[$key]);
+            }
+        }
+        if (count($data) > 5000) {
+            uasort($data, static function ($a, $b): int {
+                $la = is_array($a) ? (int)($a['last'] ?? 0) : (is_numeric($a) ? (int)$a : 0);
+                $lb = is_array($b) ? (int)($b['last'] ?? 0) : (is_numeric($b) ? (int)$b : 0);
+                return $la <=> $lb;
+            });
+            $data = array_slice($data, -5000, null, true);
+        }
+        $encoded = json_encode($data, JSON_UNESCAPED_SLASHES);
+        $written = false;
+        if (is_string($encoded) && @ftruncate($handle, 0) && @rewind($handle)) {
+            $written = @fwrite($handle, $encoded) === strlen($encoded) && @fflush($handle);
+        }
+        @flock($handle, LOCK_UN);
         fclose($handle);
+        if (!$written) {
+            error_log('[TOONAMORA] pdf quota: gagal menulis ledger');
+        }
     }
 
     private static function acquirePdfSlot(): void
@@ -987,15 +1219,16 @@ final class Api
         $dir = Config::storageDir('tmp');
         Config::ensureDir($dir);
         $ipHash = hash('sha256', Http::clientIp());
-        $ledgerPath = $dir . '/pdf-ip-cooldown.json';
+        $ledgerPath = $dir . '/pdf-ip-quota.json';
         $now = time();
         $cooldown = self::pdfIpCooldownSeconds();
-        $remaining = self::pdfIpCooldownRemaining($ledgerPath, $ipHash, $cooldown, $now);
-        if ($remaining > 0) {
+        $dailyLimit = self::pdfDailyLimit();
+        $status = self::pdfIpQuotaStatus($ledgerPath, $ipHash, $cooldown, $dailyLimit, $now);
+        if (!$status['allowed']) {
             Http::error(
                 429,
-                'PDF untuk IP ini baru dibuat. Coba lagi dalam ' . $remaining . ' detik.',
-                ['Retry-After' => (string)min($remaining, 3600)]
+                $status['message'],
+                ['Retry-After' => (string)max(1, min($status['retry'], 86400))]
             );
         }
 
@@ -1008,22 +1241,31 @@ final class Api
             @fclose($handle);
             Http::error(429, 'Server sedang membuat PDF lain. Coba lagi sebentar.', ['Retry-After' => '10']);
         }
+        $status = self::pdfIpQuotaStatus($ledgerPath, $ipHash, $cooldown, $dailyLimit, time());
+        if (!$status['allowed']) {
+            @flock($handle, LOCK_UN);
+            @fclose($handle);
+            Http::error(
+                429,
+                $status['message'],
+                ['Retry-After' => (string)max(1, min($status['retry'], 86400))]
+            );
+        }
         self::$pdfLock = $handle;
         self::$pdfSucceeded = false;
         register_shutdown_function(static function () use ($handle, $ledgerPath, $ipHash): void {
-            @flock($handle, LOCK_UN);
-            @fclose($handle);
+            // Catat pemakaian SEBELUM melepas pdf.lock agar request berikutnya
+            // tidak lolos cek kuota sebelum pemakaian ini tersimpan.
             if (self::$pdfSucceeded) {
                 self::recordPdfIpUse($ledgerPath, $ipHash, time());
             }
+            @flock($handle, LOCK_UN);
+            @fclose($handle);
         });
     }
 
     private static function apiDownloadChapter(): void
     {
-        @set_time_limit(0);
-        ignore_user_abort(true);
-
         $url = Http::query('url');
         if ($url === '') {
             Http::error(400, 'Missing query param: url');
@@ -1036,32 +1278,62 @@ final class Api
         if (!is_array($parsed) || empty($parsed['host'])) {
             Http::error(400, 'Invalid URL');
         }
-        $host = strtolower((string)($parsed['host'] ?? ''));
-
+        $url = Util::canonicalChapterUrl($url);
+        $host = strtolower((string)(@parse_url($url, PHP_URL_HOST) ?? ''));
         $isWurmz = in_array($host, ['wurmz.net', 'www.wurmz.net'], true);
         $isCgbum = in_array($host, ['cgbum.com', 'www.cgbum.com'], true);
-        $url = Util::canonicalChapterUrl($url);
 
-        // Slot global baru diambil setelah input valid; percobaan gagal pun dibatasi.
+        $filters = self::filters();
+        // Batasi percobaan PDF (termasuk fetch detail untuk filter) sebelum
+        // menyentuh upstream, tetapi slot global baru diambil setelah input
+        // valid dan filter konten lolos.
         self::enforceUpstreamLimit('pdf_attempt', 15);
+        self::enforceChapterFilters($url, $filters, true);
         self::acquirePdfSlot();
+        @set_time_limit(0);
+        ignore_user_abort(true);
+        if (connection_aborted() !== 0) {
+            exit;
+        }
 
+        $cached = Catalog::readChapterPages($url);
         if ($isWurmz) {
-            try {
-                $chapter = Scrapers::wurmzChapter($url);
-            } catch (Throwable) {
-                Http::error(502, 'Gagal mengambil chapter dari Wurmz');
-                return;
+            if ($cached !== null) {
+                $chapter = ['title' => $cached[0], 'pages' => $cached[1]];
+            } else {
+                try {
+                    $chapter = Scrapers::wurmzChapter($url);
+                } catch (Throwable) {
+                    Http::error(502, 'Gagal mengambil chapter dari Wurmz');
+                    return;
+                }
+                $rawPages = is_array($chapter['pages'] ?? null) ? $chapter['pages'] : [];
+                if ($rawPages !== []) {
+                    try {
+                        Catalog::writeChapterPages($url, (string)($chapter['title'] ?? 'Chapter'), $rawPages);
+                    } catch (Throwable) {
+                    }
+                }
             }
         } elseif ($isCgbum) {
-            try {
-                $chapter = Scrapers::cgbumChapter($url);
-            } catch (Throwable) {
-                Http::error(502, 'Gagal mengambil chapter dari CGBUM');
-                return;
+            if ($cached !== null) {
+                $chapter = ['title' => $cached[0], 'pages' => $cached[1]];
+            } else {
+                try {
+                    $chapter = Scrapers::cgbumChapter($url);
+                } catch (Throwable) {
+                    Http::error(502, 'Gagal mengambil chapter dari CGBUM');
+                    return;
+                }
+                $rawPages = is_array($chapter['pages'] ?? null) ? $chapter['pages'] : [];
+                if ($rawPages !== []) {
+                    try {
+                        Catalog::writeChapterPages($url, (string)($chapter['title'] ?? 'Chapter'), $rawPages);
+                    } catch (Throwable) {
+                    }
+                }
             }
         } else {
-            $cached = Catalog::readChapterPages($url);
             if ($cached === null) {
                 Http::error(404, 'Chapter not found in cache. Please open it in the reader first.');
                 return;
@@ -1084,12 +1356,20 @@ final class Api
         if ($pages === []) {
             Http::error(404, 'No pages to download');
         }
+        if (connection_aborted() !== 0) {
+            exit;
+        }
 
-        $results = ImageProxy::downloadPageResults($pages);
+        $truncated = false;
+        $results = ImageProxy::downloadPageResults($pages, $truncated);
+        if ($truncated) {
+            Http::error(413, 'Ukuran gambar chapter melebihi batas aman PDF.');
+            return;
+        }
         $groups = [];
         $currentBase = null;
         $currentParts = [];
-        foreach ($pages as $index => $url) {
+        foreach ($pages as $index => $pageUrl) {
             $result = $results[$index] ?? null;
             if (!is_array($result) || ($result['status'] ?? '') !== 'image' || !isset($result['bytes'])) {
                 if ($currentParts !== []) {
@@ -1099,7 +1379,7 @@ final class Api
                 $currentBase = null;
                 continue;
             }
-            $identity = self::imagePartIdentity($url);
+            $identity = self::imagePartIdentity($pageUrl);
             if ($identity !== null && $currentParts !== [] && $currentBase === $identity) {
                 $currentParts[] = (string)$result['bytes'];
             } else {
@@ -1116,12 +1396,18 @@ final class Api
         if ($groups === []) {
             Http::error(500, 'No valid images could be downloaded');
         }
+        if (connection_aborted() !== 0) {
+            exit;
+        }
 
         try {
             $pdf = Pdf::buildFromGroups($groups, $title);
         } catch (Throwable $e) {
             self::fail(500, 'Gagal membuat PDF chapter.', $e);
             return;
+        }
+        if (connection_aborted() !== 0) {
+            exit;
         }
 
         $safeTitle = preg_replace('/[^A-Za-z0-9_\- ]/', '', $title) ?? '';
@@ -1169,6 +1455,27 @@ final class Api
         }
         $chapter = ShareCard::truncateText(ShareCard::decodeText(Http::query('chapter')), 48);
         $isChapter = trim($chapter) !== '';
+
+        $detail = Catalog::readDetailExact($selectedSlug);
+        if ($detail === null && $selectedSlug !== $canonicalSlug) {
+            $detail = Catalog::readDetailExact($canonicalSlug);
+        }
+        $filters = self::filters();
+        if ($detail !== null) {
+            $metadata = is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [];
+            if (is_bool($detail['is_adult'] ?? null)) {
+                $metadata['_is_adult'] = $detail['is_adult'] ? '1' : '0';
+            }
+            $reason = Util::isMangaBlocked(
+                is_array($detail['genres'] ?? null) ? $detail['genres'] : [],
+                $metadata,
+                $filters
+            );
+            if ($reason !== null) {
+                Http::error(403, 'Content blocked: ' . $reason);
+            }
+        }
+
         $cacheKey = 'share-card:v12:' . $canonicalSlug . ':' . $selectedSource . ':' . $chapter;
         $cached = ImageCache::read($cacheKey);
         if ($cached !== null) {
@@ -1182,10 +1489,6 @@ final class Api
             Http::error(429, 'Terlalu banyak permintaan.', ['Retry-After' => '600']);
         }
 
-        $detail = Catalog::readDetailExact($selectedSlug);
-        if ($detail === null && $selectedSlug !== $canonicalSlug) {
-            $detail = Catalog::readDetailExact($canonicalSlug);
-        }
         $title = $detail !== null ? ShareCard::decodeText((string)($detail['title'] ?? '')) : '';
         $typeLabel = $detail !== null
             ? Aliases::typeLabel(Aliases::typeFromRow($detail + ['slug' => $selectedSlug]))

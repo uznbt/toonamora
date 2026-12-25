@@ -14,6 +14,7 @@ try {
     Config::load();
     // Halaman SPA wajib membawa header yang sama dengan API (anti-clickjacking, CSP).
     Http::init();
+    Http::maybeHttpsRedirect();
     Http::securityHeaders();
     $uri = (string)($_SERVER['REQUEST_URI'] ?? '/');
     $path = (string)(parse_url($uri, PHP_URL_PATH) ?: '/');
@@ -95,10 +96,12 @@ try {
     if ((int)($meta['status'] ?? 200) !== 200) {
         http_response_code((int)$meta['status']);
     }
-} catch (Throwable) {
+} catch (Throwable $e) {
     // Gagal menyiapkan metadata tidak boleh membuat halaman SPA ikut gagal.
+    error_log('[TOONAMORA] index.php: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
 }
 
+$html = Http::applyCspNonce($html);
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-cache, no-store, must-revalidate');
 header('Pragma: no-cache');

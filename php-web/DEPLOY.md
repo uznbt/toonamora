@@ -45,6 +45,13 @@ Salin `config.example.php` menjadi `storage/config.php`, lalu sesuaikan:
   `https://toonamora.my.id`.
 - `storage_dir`: biarkan kosong agar memakai `./storage`.
 - `image_cache_mb` dan `image_cache_days`: batas cache gambar.
+- `pdf_ip_cooldown_seconds` (default 120) dan `pdf_daily_limit` (default 2):
+  jeda antar-PDF dan kuota harian PDF per IP (UTC). Bisa juga diatur lewat env
+  `TOONAMORA_PDF_IP_COOLDOWN` dan `TOONAMORA_PDF_DAILY_LIMIT`.
+- `trusted_proxies`: daftar IP/CIDR proxy tepercaya untuk `X-Forwarded-Proto`
+  (Cloudflare edge sudah dikenali otomatis lewat `CF-Visitor`).
+- `cors_dev_origins`: origin dev (mis. `http://localhost:5173`) untuk CORS;
+  kosongkan di produksi.
 - `push_public_key`: public key admin push (32 byte base64). Default sudah
   berisi key produksi ToonAmora; samakan dengan key di GitHub Actions pengirim
   notifikasi.
@@ -88,16 +95,16 @@ Opsi tambahan:
    ditolak dan tidak boleh dipakai karena tercatat di log server):
 
    ```sh
-   curl -H 'X-Toonamora-Tool-Token: TOKEN' \
-     'https://domain-anda/tool.php?action=status'
+   curl -X POST -H 'X-Toonamora-Tool-Token: TOKEN' \
+     -d 'action=status' \
+     'https://domain-anda/tool.php'
    curl -X POST -H 'X-Toonamora-Tool-Token: TOKEN' \
      -d 'action=import&max_seconds=90' \
      'https://domain-anda/tool.php'
    ```
 
-   Aksi mutasi (`import`, `maintenance`, `refresh_home`) wajib **POST**;
-   GET hanya boleh untuk `status`. Token juga bisa dikirim di body POST
-   (`token=TOKEN`), bukan di URL.
+   Semua aksi `tool.php` wajib **POST**; GET mengembalikan 405. Token juga
+   bisa dikirim di body POST (`token=TOKEN`), bukan di URL.
 
    Panggil `action=import` berulang sampai respons berisi `"done":true`.
    Default satu panggilan bekerja maksimal 20 detik (bisa `max_seconds=90`).
@@ -169,15 +176,19 @@ curl -X POST -H 'X-Toonamora-Tool-Token: TOKEN' \
 - `GET /api/download_chapter?url=...`:
   - Chapter Komiku diambil dari cache `web_chapter_pages` (buka chapter di
     reader terlebih dahulu agar tersimpan di cache).
-  - Chapter Wurmz/CGBUM diambil langsung dari sumbernya.
+  - Chapter Wurmz/CGBUM diambil dari sumbernya lalu ikut dicache di
+    `web_chapter_pages`; filter konten/usia tetap diterapkan pada detail,
+    chapter, dan PDF.
   - Promo/iklan difilter khusus untuk PDF. Potongan gambar `*_partN`
     digabung vertikal menjadi satu halaman, strip yang terlalu tinggi
     dipotong di celah putih, lebar maksimal 1600 px, JPEG kualitas 90, dan
     output PDF 1.7 dengan metadata serta bookmark chapter. Maksimal 300
-    halaman.
-  - Hanya satu proses PDF global yang boleh berjalan. Per IP juga dibatasi
-    1 PDF aktif dan diberi jeda setelah berhasil (default 120 detik, atur
-    lewat `pdf_ip_cooldown_seconds` di `storage/config.php` atau env
+    halaman dan total unduhan gambar dibatasi 128 MB; unduhan dihentikan bila
+    klien memutus koneksi.
+  - Hanya satu proses PDF global yang boleh berjalan. Per IP dibatasi
+    maksimal **2 chapter PDF per hari** (`pdf_daily_limit`, default 2) dan
+    diberi jeda setelah berhasil (default 120 detik, atur lewat
+    `pdf_ip_cooldown_seconds` di `storage/config.php` atau env
     `TOONAMORA_PDF_IP_COOLDOWN`). Request yang bentrok mendapat HTTP 429 +
     `Retry-After`.
   - Memerlukan ekstensi `gd` dan `curl`; `storage/tmp` harus writable.
@@ -185,8 +196,10 @@ curl -X POST -H 'X-Toonamora-Tool-Token: TOKEN' \
 ## 8. Cloudflare dan cache
 
 Kode sudah siap di belakang Cloudflare: `CF-Connecting-IP` hanya dipercaya
-bila koneksi berasal dari rentang IP edge Cloudflare (untuk rate limit PDF),
-dan endpoint publik mengirim header cache yang sesuai.
+bila koneksi berasal dari rentang IP edge Cloudflare (untuk rate limit dan
+kuota PDF per IP), `CF-Visitor`/`X-Forwarded-Proto` hanya dipercaya dari edge
+Cloudflare atau `trusted_proxies`, dan endpoint publik mengirim header cache
+yang sesuai.
 
 Langkah aktivasi (butuh akses akun Cloudflare + DNS registrar):
 
@@ -220,7 +233,7 @@ Langkah aktivasi (butuh akses akun Cloudflare + DNS registrar):
 5. `/storage/config.php`, `/tools/import_catalog.php`, `/cron/maintenance.php`
    harus **403/404** (tidak bisa diakses publik).
 6. `/tool.php` tanpa token → 404 bila token kosong, 401 JSON bila token
-   salah, dan token lewat query string tidak diterima. Aksi mutasi lewat GET
+   salah, dan token lewat query string tidak diterima. Semua aksi lewat GET
    mengembalikan 405.
 7. Coba daftar web push di browser dan cek `POST /api/push/register`
    berhasil, lalu buka chapter dan uji unduh PDF.

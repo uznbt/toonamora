@@ -27,16 +27,32 @@ final class Http
         $allowed = [
             'https://toonamora.my.id',
             'https://www.toonamora.my.id',
-            'http://localhost:5173',
-            'http://127.0.0.1:5173',
-            'http://localhost:8080',
-            'http://127.0.0.1:8080',
-            'http://localhost:1420',
-            'http://127.0.0.1:1420',
             'http://tauri.localhost',
             'https://tauri.localhost',
             'tauri://localhost',
         ];
+        // Origin dev (Vite/Tauri) hanya diaktifkan lewat konfigurasi/env,
+        // bukan di produksi. Origin desktop Tauri tetap diizinkan.
+        $devOrigins = Config::get('cors_dev_origins', []);
+        if (is_string($devOrigins)) {
+            $devOrigins = array_map('trim', explode(',', $devOrigins));
+        }
+        if (is_array($devOrigins)) {
+            foreach ($devOrigins as $devOrigin) {
+                if (is_string($devOrigin) && trim($devOrigin) !== '') {
+                    $allowed[] = trim($devOrigin);
+                }
+            }
+        }
+        $envDevOrigins = getenv('TOONAMORA_CORS_DEV_ORIGINS');
+        if ($envDevOrigins !== false && trim($envDevOrigins) !== '') {
+            foreach (explode(',', $envDevOrigins) as $devOrigin) {
+                $devOrigin = trim($devOrigin);
+                if ($devOrigin !== '') {
+                    $allowed[] = $devOrigin;
+                }
+            }
+        }
         self::$corsOrigin = in_array($origin, $allowed, true) ? $origin : '';
     }
 
@@ -106,27 +122,105 @@ final class Http
 
     public static function isSecure(): bool
     {
-        $cf = strtolower(self::header('cf-visitor'));
-        if (str_contains($cf, 'https')) {
-            return true;
-        }
-        if (strtolower(self::header('x-forwarded-proto')) === 'https') {
-            return true;
-        }
         $https = (string)($_SERVER['HTTPS'] ?? '');
-        return $https !== '' && strtolower($https) !== 'off';
+        if ($https !== '' && strtolower($https) !== 'off') {
+            return true;
+        }
+        $remote = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+        if ($remote !== '' && self::isCloudflareAddress($remote)) {
+            $cf = strtolower(self::header('cf-visitor'));
+            if (str_contains($cf, 'https')) {
+                return true;
+            }
+        }
+        if ($remote !== '' && self::isTrustedProxy($remote)) {
+            $forwarded = strtolower(trim(explode(',', self::header('x-forwarded-proto'))[0] ?? ''));
+            if ($forwarded === 'https') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static function isTrustedProxy(string $ip): bool
+    {
+        if ($ip === '' || filter_var($ip, FILTER_VALIDATE_IP) === false) {
+            return false;
+        }
+        $configured = Config::get('trusted_proxies', []);
+        if (is_string($configured)) {
+            $configured = array_map('trim', explode(',', $configured));
+        }
+        if (!is_array($configured)) {
+            return false;
+        }
+        $env = getenv('TOONAMORA_TRUSTED_PROXIES');
+        if ($env !== false && trim($env) !== '') {
+            $configured = array_merge($configured, array_map('trim', explode(',', $env)));
+        }
+        foreach ($configured as $entry) {
+            if (!is_string($entry) || trim($entry) === '') {
+                continue;
+            }
+            $entry = trim($entry);
+            if (str_contains($entry, '/')) {
+                if (self::ipInCidr($ip, $entry)) {
+                    return true;
+                }
+                continue;
+            }
+            if (filter_var($entry, FILTER_VALIDATE_IP) !== false && @inet_pton($entry) === @inet_pton($ip)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static function maybeHttpsRedirect(): void
     {
         $host = self::host();
-        $cf = strtolower(self::header('cf-visitor'));
-        if (($host === 'toonamora.my.id' || $host === 'www.toonamora.my.id')
-            && str_contains($cf, '"scheme":"http"')) {
-            $uri = (string)($_SERVER['REQUEST_URI'] ?? '/');
-            header('Location: https://' . $host . $uri, true, 301);
-            exit;
+        if ($host !== 'toonamora.my.id' && $host !== 'www.toonamora.my.id') {
+            return;
         }
+        if (self::isSecure()) {
+            return;
+        }
+        $method = self::method();
+        if ($method !== 'GET' && $method !== 'HEAD') {
+            return;
+        }
+        $uri = (string)($_SERVER['REQUEST_URI'] ?? '/');
+        if ($uri === '' || $uri[0] !== '/') {
+            $uri = '/';
+        }
+        header('Location: https://' . $host . $uri, true, 301);
+        exit;
+    }
+
+    public static function cspNonce(): string
+    {
+        static $nonce = null;
+        if ($nonce === null) {
+            $nonce = base64_encode(random_bytes(16));
+        }
+        return $nonce;
+    }
+
+    /** Tambahkan nonce ke semua tag <script> pada HTML agar inline script tetap jalan tanpa 'unsafe-inline'. */
+    public static function applyCspNonce(string $html): string
+    {
+        $nonce = self::cspNonce();
+        $result = preg_replace_callback(
+            '~<script\b([^>]*)>(.*?)(</script\s*>)~is',
+            static function (array $match) use ($nonce): string {
+                if (preg_match('/\bnonce\s*=/i', $match[1]) === 1) {
+                    return $match[0];
+                }
+                return '<script nonce="' . $nonce . '"' . $match[1] . '>' . $match[2] . $match[3];
+            },
+            $html
+        );
+        return is_string($result) ? $result : $html;
     }
 
     public static function securityHeaders(): void
@@ -135,9 +229,10 @@ final class Http
         header('X-Frame-Options: SAMEORIGIN');
         header('Referrer-Policy: strict-origin-when-cross-origin');
         header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+        $nonce = self::cspNonce();
         header(
             "Content-Security-Policy: default-src 'self'; " .
-            "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://www.gstatic.com; " .
+            "script-src 'self' 'nonce-" . $nonce . "' https://static.cloudflareinsights.com https://www.gstatic.com; " .
             "worker-src 'self'; " .
             "style-src 'self' 'unsafe-inline'; " .
             "img-src 'self' data: blob:; " .

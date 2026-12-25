@@ -121,10 +121,15 @@ final class WebPush
             return 0;
         }
         try {
+            $unique = array_values(array_unique(array_slice($fids, 0, self::MAX_PRUNE_FIDS)));
             Db::begin();
             $removed = 0;
-            foreach (array_slice($fids, 0, self::MAX_PRUNE_FIDS) as $fid) {
-                $removed += Db::execute('DELETE FROM web_push_subscriptions WHERE fid = ?', [$fid]);
+            foreach (array_chunk($unique, 500) as $chunk) {
+                $placeholders = implode(',', array_fill(0, count($chunk), '?'));
+                $removed += Db::execute(
+                    'DELETE FROM web_push_subscriptions WHERE fid IN (' . $placeholders . ')',
+                    $chunk
+                );
             }
             Db::commit();
             return $removed;

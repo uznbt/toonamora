@@ -48,28 +48,28 @@ final class ImageCache
             return 'image/webp';
         }
         if (strlen($bytes) > 12 && substr($bytes, 4, 4) === 'ftyp') {
-            return 'image/avif';
+            $brands = substr($bytes, 8, 24);
+            if (str_contains($brands, 'avif') || str_contains($brands, 'avis')) {
+                return 'image/avif';
+            }
         }
         return null;
     }
 
     private const SAFE_MIMES = [
         'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif',
-        'image/svg+xml', 'image/bmp', 'image/x-icon',
     ];
 
     /**
      * Content-Type dari upstream tidak boleh diteruskan mentah: nilai seperti
      * "image/png, text/html" dibaca browser sebagai HTML (XSS di origin ini).
+     * MIME akhir selalu ditentukan dari magic bytes; SVG dan format lain yang
+     * tidak punya validasi magic ditolak.
      */
     public static function cacheableMime(string $contentType, string $bytes): ?string
     {
         if ($bytes === '') {
             return null;
-        }
-        $mime = strtolower(trim(explode(';', $contentType)[0] ?? ''));
-        if (in_array($mime, self::SAFE_MIMES, true)) {
-            return $mime;
         }
         return self::detectMime($bytes);
     }
@@ -251,14 +251,9 @@ final class ImageCache
         }
     }
 
-    public static function cleanup(): void
+    /** @param callable(string,int,int):void $visitor */
+    private static function walkFiles(string $root, callable $visitor): void
     {
-        $root = Config::imageCacheDir();
-        if (!is_dir($root)) {
-            return;
-        }
-        $files = [];
-        $total = 0;
         $stack = [$root];
         while ($stack !== []) {
             $dir = array_pop($stack);
@@ -280,16 +275,64 @@ final class ImageCache
                 if ($mtime === false || $size === false) {
                     continue;
                 }
-                $files[] = [$full, $mtime, $size];
-                $total += $size;
+                $visitor($full, $mtime, $size);
             }
         }
+    }
+
+    public static function cleanup(): void
+    {
+        $root = Config::imageCacheDir();
+        if (!is_dir($root)) {
+            return;
+        }
         $max = self::maxBytes();
+        $total = 0;
+        $byDay = [];
+        self::walkFiles($root, static function (string $path, int $mtime, int $size) use (&$total, &$byDay): void {
+            $total += $size;
+            $day = intdiv($mtime, 86400);
+            if (!isset($byDay[$day])) {
+                $byDay[$day] = ['bytes' => 0];
+            }
+            $byDay[$day]['bytes'] += $size;
+        });
         if ($total <= $max) {
             return;
         }
-        usort($files, static fn(array $a, array $b): int => $a[1] <=> $b[1]);
-        foreach ($files as [$path, , $size]) {
+        ksort($byDay, SORT_NUMERIC);
+        $remaining = $total - $max;
+        $boundaryDay = null;
+        foreach ($byDay as $day => $stat) {
+            if ($stat['bytes'] < $remaining) {
+                $remaining -= $stat['bytes'];
+                continue;
+            }
+            $boundaryDay = (int)$day;
+            break;
+        }
+        if ($boundaryDay === null) {
+            return;
+        }
+        $boundaryFiles = [];
+        self::walkFiles($root, static function (string $path, int $mtime, int $size) use (
+            &$total,
+            $boundaryDay,
+            &$boundaryFiles
+        ): void {
+            $day = intdiv($mtime, 86400);
+            if ($day < $boundaryDay) {
+                if (@unlink($path)) {
+                    $total -= $size;
+                }
+                return;
+            }
+            if ($day === $boundaryDay) {
+                $boundaryFiles[] = [$path, $mtime, $size];
+            }
+        });
+        usort($boundaryFiles, static fn(array $a, array $b): int => $a[1] <=> $b[1]);
+        foreach ($boundaryFiles as [$path, , $size]) {
             if ($total <= $max) {
                 break;
             }

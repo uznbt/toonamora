@@ -10,6 +10,7 @@ require_once __DIR__ . '/app/bootstrap.php';
 
 Config::load();
 Http::init();
+Http::maybeHttpsRedirect();
 
 function toonamora_tool_respond(int $status, array $payload): void
 {
@@ -30,7 +31,8 @@ if (!is_string($token) || trim($token) === '') {
 }
 
 $method = Http::method();
-if ($method !== 'POST' && $method !== 'GET') {
+if ($method !== 'POST') {
+    header('Allow: POST');
     toonamora_tool_respond(405, ['error' => 'Method Not Allowed']);
 }
 
@@ -45,24 +47,21 @@ if ($input === [] && str_contains(strtolower(Http::header('content-type')), 'app
 // Token sengaja TIDAK diterima lewat $_GET: query string gampang nyangkut
 // di access log server dan riwayat browser. Kirim lewat body POST atau
 // header X-Toonamora-Tool-Token.
-// Rem brute force. Dihitung sebelum token dicek, jadi tebakan yang benar pun
-// tertahan setelah kuota habis. Cukup longgar untuk impor berulang.
-if (!RateLimit::allow('tool', Http::clientIp(), 60, 600)) {
-    header('Retry-After: 600');
-    toonamora_tool_respond(429, ['error' => 'Terlalu banyak permintaan']);
-}
-
 $provided = (string)($input['token'] ?? Http::header('x-toonamora-tool-token'));
-if ($provided === '' || !hash_equals(trim($token), $provided)) {
+$tokenValid = $provided !== '' && hash_equals(trim($token), $provided);
+if (!$tokenValid) {
+    // Rem brute force hanya untuk percobaan token salah, supaya penyerang
+    // tidak bisa menghabiskan kuota dan memblokir admin yang tokennya benar.
+    if (!RateLimit::allow('tool', Http::clientIp(), 60, 600)) {
+        header('Retry-After: 600');
+        toonamora_tool_respond(429, ['error' => 'Terlalu banyak permintaan']);
+    }
     toonamora_tool_respond(401, ['error' => 'Token tidak valid']);
 }
 
-$action = trim((string)($input['action'] ?? $_GET['action'] ?? 'status'));
+$action = trim((string)($input['action'] ?? 'status'));
 if ($action === '' || preg_match('/^[a-z_]+$/', $action) !== 1) {
     toonamora_tool_respond(400, ['error' => 'Aksi tidak valid']);
-}
-if (in_array($action, ['import', 'maintenance', 'refresh_home', 'rebuild_aliases'], true) && $method !== 'POST') {
-    toonamora_tool_respond(405, ['error' => 'Method Not Allowed']);
 }
 
 try {
@@ -100,14 +99,14 @@ try {
         require_once __DIR__ . '/tools/catalog_import_lib.php';
         @set_time_limit(120);
         ignore_user_abort(true);
-        $maxSeconds = (float)($input['max_seconds'] ?? $_GET['max_seconds'] ?? 20);
+        $maxSeconds = (float)($input['max_seconds'] ?? 20);
         if ($maxSeconds <= 0) {
             $maxSeconds = 20.0;
         }
         if ($maxSeconds > 90) {
             $maxSeconds = 90.0;
         }
-        $fresh = (string)($input['fresh'] ?? $_GET['fresh'] ?? '') === '1';
+        $fresh = (string)($input['fresh'] ?? '') === '1';
         $result = toonamora_import_catalog([
             'fresh' => $fresh,
             'max_seconds' => $maxSeconds,
@@ -134,8 +133,8 @@ try {
         require_once __DIR__ . '/tools/build_aliases.php';
         @set_time_limit(120);
         ignore_user_abort(true);
-        $canonical = trim((string)($input['canonical'] ?? $_GET['canonical'] ?? ''));
-        $aliasesRaw = $input['aliases'] ?? $_GET['aliases'] ?? [];
+        $canonical = trim((string)($input['canonical'] ?? ''));
+        $aliasesRaw = $input['aliases'] ?? [];
         $aliases = [];
         if (is_array($aliasesRaw)) {
             foreach ($aliasesRaw as $alias) {
@@ -150,12 +149,10 @@ try {
                 }
             }
         }
-        $noSeed = (string)($input['no_seed'] ?? $_GET['no_seed'] ?? '') === '1';
+        $noSeed = (string)($input['no_seed'] ?? '') === '1';
         $seed = !$noSeed;
         if (isset($input['seed'])) {
             $seed = (string)$input['seed'] === '1';
-        } elseif (isset($_GET['seed'])) {
-            $seed = (string)$_GET['seed'] === '1';
         }
         if ($canonical !== '' && $aliases === []) {
             toonamora_tool_respond(400, ['error' => 'Alias wajib diisi untuk override manual.']);

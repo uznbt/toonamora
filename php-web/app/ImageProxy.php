@@ -8,26 +8,53 @@ final class ImageProxy
     public const RESULT_FAILED = 'failed';
     private const MAX_REDIRECTS = 10;
     private const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+    public const MAX_PDF_TOTAL_BYTES = 128 * 1024 * 1024;
 
     /** Opsi curl: hanya HTTP(S) dan hentikan unduhan raksasa sebelum memori habis. */
-    private static function limits(): array
+    private static function limits(?stdClass $budget = null): array
     {
-        return [
+        $opts = [
             CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
             CURLOPT_NOPROGRESS => false,
-            CURLOPT_PROGRESSFUNCTION => static fn($ch, $total, $done): int =>
-                ($total > self::MAX_IMAGE_BYTES || $done > self::MAX_IMAGE_BYTES) ? 1 : 0,
         ];
+        if ($budget === null) {
+            $opts[CURLOPT_PROGRESSFUNCTION] = static fn($ch, $total, $done): int =>
+                connection_aborted() !== 0 || $total > self::MAX_IMAGE_BYTES || $done > self::MAX_IMAGE_BYTES ? 1 : 0;
+            return $opts;
+        }
+        $opts[CURLOPT_PROGRESSFUNCTION] = static function ($ch, $total, $done) use ($budget): int {
+            if (connection_aborted() !== 0 || $total > self::MAX_IMAGE_BYTES || $done > self::MAX_IMAGE_BYTES) {
+                return 1;
+            }
+            $id = is_object($ch) ? spl_object_id($ch) : (is_resource($ch) ? (int)$ch : 0);
+            $prev = (int)($budget->handles[$id] ?? 0);
+            if ($done > $prev) {
+                $budget->bytes += $done - $prev;
+                $budget->handles[$id] = $done;
+            }
+            if ($budget->bytes > $budget->max) {
+                $budget->exceeded = true;
+                return 1;
+            }
+            return 0;
+        };
+        return $opts;
     }
 
     private static function isAllowedImageUrl(string $url): bool
     {
+        if (preg_match('/[\x00-\x1F\x7F\\\\]/', $url) === 1) {
+            return false;
+        }
         $parts = @parse_url($url);
         if (!is_array($parts)) {
             return false;
         }
         $scheme = strtolower((string)($parts['scheme'] ?? ''));
         if ($scheme !== 'http' && $scheme !== 'https') {
+            return false;
+        }
+        if (!Util::isPlainAuthority($url, $parts)) {
             return false;
         }
         $host = strtolower((string)($parts['host'] ?? ''));
@@ -106,6 +133,13 @@ final class ImageProxy
                 $currentHost = is_array($currentParts)
                     ? strtolower((string)($currentParts['host'] ?? $host))
                     : $host;
+                if (!self::isAllowedImageUrl($currentUrl)) {
+                    return ['status' => self::RESULT_FAILED, 'error' => 'Host gambar tujuan tidak diizinkan'];
+                }
+                $target = Util::resolvePublicTarget($currentUrl);
+                if ($target === null) {
+                    return ['status' => self::RESULT_FAILED, 'error' => 'Alamat gambar tidak publik'];
+                }
                 $contentType = '';
                 $location = '';
                 $ch = curl_init($currentUrl);
@@ -117,6 +151,7 @@ final class ImageProxy
                     CURLOPT_FOLLOWLOCATION => false,
                     CURLOPT_TIMEOUT => $timeout,
                     CURLOPT_CONNECTTIMEOUT => 15,
+                    CURLOPT_RESOLVE => [Util::curlResolveEntry($target)],
                     CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
                     CURLOPT_HTTPHEADER => [
                         'Referer: ' . Util::imageRefererForHost($currentHost),
@@ -136,9 +171,13 @@ final class ImageProxy
                 $body = curl_exec($ch);
                 $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
                 $effectiveUrl = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
+                $primaryIp = (string)curl_getinfo($ch, CURLINFO_PRIMARY_IP);
                 $errno = curl_errno($ch);
                 $error = curl_error($ch);
 
+                if ($errno === 0 && $primaryIp !== '' && !Util::isPublicIp($primaryIp)) {
+                    return ['status' => self::RESULT_FAILED, 'error' => 'Alamat gambar tidak publik'];
+                }
                 if ($errno !== 0 || !is_string($body)) {
                     $lastError = $error !== '' ? $error : 'Upstream tidak merespons';
                     if ($errno === CURLE_OPERATION_TIMEDOUT || $attempt + 1 >= $attempts) {
@@ -211,7 +250,7 @@ final class ImageProxy
             Http::error(400, 'Invalid URL scheme');
         }
         $host = strtolower((string)($parts['host'] ?? ''));
-        if ($host === '' || !Util::isAllowedImageHost($host) || !Util::isPlainAuthority($imgUrl, $parts)) {
+        if (!self::isAllowedImageUrl($imgUrl)) {
             Http::error(403, 'Domain not allowed (SSRF Protection)');
         }
 
@@ -273,22 +312,29 @@ final class ImageProxy
         if (Promo::isPromoImageBytes($body)) {
             return ['status' => 'promo'];
         }
+        if (ImageCache::cacheableMime('', $body) === null) {
+            return ['status' => 'failed'];
+        }
         return ['status' => 'image', 'bytes' => $body];
     }
 
+    private const PDF_CONCURRENCY = 8;
+
     /**
-     * Download up to eight images concurrently for PDF export. Redirect
-     * divalidasi per hop sebelum handle baru dibuat. Hasil dikembalikan dengan
-     * indeks URL asli agar halaman yang terpecah (_part1, _part2, ...) bisa
-     * disatukan kembali oleh pemanggil.
+     * Download images concurrently for PDF export with a sliding window of
+     * eight handles, per-hop redirect validation, DNS pinning, and a total
+     * byte budget. Hasil dikembalikan dengan indeks URL asli agar halaman yang
+     * terpecah (_part1, _part2, ...) bisa disatukan kembali oleh pemanggil.
      *
      * @param array<int,string> $urls
      * @return array<int,array{status:string,bytes?:string}>
      */
-    public static function downloadPageResults(array $urls): array
+    public static function downloadPageResults(array $urls, ?bool &$truncated = null): array
     {
+        $truncated = false;
         $results = [];
-        $tasks = [];
+        $queue = [];
+        $budget = (object)['bytes' => 0, 'max' => self::MAX_PDF_TOTAL_BYTES, 'handles' => [], 'exceeded' => false];
         foreach (array_values($urls) as $index => $url) {
             if (Promo::isPromoUrl($url)) {
                 $results[$index] = ['status' => 'promo'];
@@ -296,6 +342,13 @@ final class ImageProxy
             }
             $cached = ImageCache::read($url);
             if ($cached !== null && !Promo::isPromoImageBytes($cached['bytes'])) {
+                $budget->bytes += strlen($cached['bytes']);
+                if ($budget->bytes > $budget->max) {
+                    $budget->exceeded = true;
+                    $truncated = true;
+                    $results[$index] = ['status' => 'failed'];
+                    continue;
+                }
                 $results[$index] = ['status' => 'image', 'bytes' => $cached['bytes']];
                 continue;
             }
@@ -303,16 +356,33 @@ final class ImageProxy
                 $results[$index] = ['status' => 'failed'];
                 continue;
             }
-            $tasks[$index] = ['url' => $url, 'redirects' => 0];
+            $queue[$index] = ['url' => $url, 'redirects' => 0];
         }
 
         $multi = curl_multi_init();
-        while ($tasks !== []) {
-            $pending = [];
-            $nextTasks = [];
-            $active = 0;
-            foreach ($tasks as $index => $task) {
-                $url = $task['url'];
+        $pending = [];
+        while ($queue !== [] || $pending !== []) {
+            if ($budget->exceeded) {
+                $truncated = true;
+                foreach ($queue as $index => $task) {
+                    $results[$index] = ['status' => 'failed'];
+                }
+                $queue = [];
+            }
+            while (count($pending) < self::PDF_CONCURRENCY && $queue !== []) {
+                $index = array_key_first($queue);
+                $task = $queue[$index];
+                unset($queue[$index]);
+                $url = (string)$task['url'];
+                if (!self::isAllowedImageUrl($url)) {
+                    $results[$index] = ['status' => 'failed'];
+                    continue;
+                }
+                $target = Util::resolvePublicTarget($url);
+                if ($target === null) {
+                    $results[$index] = ['status' => 'failed'];
+                    continue;
+                }
                 $state = new stdClass();
                 $state->location = '';
                 $ch = curl_init($url);
@@ -322,12 +392,13 @@ final class ImageProxy
                 }
                 $parts = @parse_url($url);
                 $host = is_array($parts) ? strtolower((string)($parts['host'] ?? '')) : '';
-                curl_setopt_array($ch, self::limits() + [
+                curl_setopt_array($ch, self::limits($budget) + [
                     CURLOPT_RETURNTRANSFER => true,
                     CURLOPT_FOLLOWLOCATION => false,
                     CURLOPT_MAXREDIRS => 0,
                     CURLOPT_TIMEOUT => 20,
                     CURLOPT_CONNECTTIMEOUT => 10,
+                    CURLOPT_RESOLVE => [Util::curlResolveEntry($target)],
                     CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
                     CURLOPT_HTTPHEADER => [
                         'Referer: ' . Util::imageRefererForHost($host),
@@ -342,72 +413,80 @@ final class ImageProxy
                     },
                 ]);
                 curl_multi_add_handle($multi, $ch);
-                $pending[(int)$ch] = [
+                $pending[spl_object_id($ch)] = [
+                    'handle' => $ch,
                     'index' => $index,
                     'url' => $url,
-                    'redirects' => $task['redirects'],
+                    'redirects' => (int)$task['redirects'],
                     'state' => $state,
                 ];
-                $active++;
             }
-
-            if ($active > 0) {
-                do {
-                    curl_multi_exec($multi, $running);
-                    while ($info = curl_multi_info_read($multi)) {
-                        $ch = $info['handle'];
-                        $id = (int)$ch;
-                        $entry = $pending[$id] ?? null;
-                        unset($pending[$id]);
-                        $active = max(0, $active - 1);
-                        $errno = (int)$info['result'];
-                        $http = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-                        $effective = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
-                        $body = curl_multi_getcontent($ch);
-                        curl_multi_remove_handle($multi, $ch);
-                        if ($entry === null) {
-                            continue;
-                        }
-                        $index = $entry['index'];
-                        $location = (string)$entry['state']->location;
-                        if ($errno === 0 && $http >= 300 && $http < 400 && $location !== '') {
-                            $redirects = $entry['redirects'] + 1;
-                            $next = $redirects <= self::MAX_REDIRECTS
-                                ? self::redirectTarget($entry['url'], $location)
-                                : null;
-                            if ($next === null) {
-                                $results[$index] = ['status' => 'failed'];
-                            } else {
-                                $nextTasks[$index] = ['url' => $next, 'redirects' => $redirects];
-                            }
-                            continue;
-                        }
+            if ($pending === []) {
+                continue;
+            }
+            do {
+                $mrc = curl_multi_exec($multi, $running);
+            } while ($mrc === CURLM_CALL_MULTI_PERFORM);
+            while (($info = curl_multi_info_read($multi)) !== false) {
+                $ch = $info['handle'];
+                $id = spl_object_id($ch);
+                $entry = $pending[$id] ?? null;
+                unset($pending[$id], $budget->handles[$id]);
+                $errno = (int)$info['result'];
+                $http = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+                $effective = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
+                $primaryIp = (string)curl_getinfo($ch, CURLINFO_PRIMARY_IP);
+                $body = curl_multi_getcontent($ch);
+                curl_multi_remove_handle($multi, $ch);
+                if ($entry === null) {
+                    continue;
+                }
+                $index = (int)$entry['index'];
+                $location = (string)$entry['state']->location;
+                if ($errno === 0 && $http >= 300 && $http < 400 && $location !== '') {
+                    $redirects = (int)$entry['redirects'] + 1;
+                    $next = $redirects <= self::MAX_REDIRECTS
+                        ? self::redirectTarget((string)$entry['url'], $location)
+                        : null;
+                    if ($next === null) {
+                        $results[$index] = ['status' => 'failed'];
+                    } else {
+                        $queue[$index] = ['url' => $next, 'redirects' => $redirects];
+                    }
+                    continue;
+                }
+                $result = ['status' => 'failed'];
+                $ipBlocked = $primaryIp !== '' && !Util::isPublicIp($primaryIp);
+                $valid = $errno === 0 && !$ipBlocked && is_string($body)
+                    && $http >= 200 && $http < 300 && $body !== '';
+                if ($valid) {
+                    if ($effective === '') {
+                        $effective = (string)$entry['url'];
+                    }
+                    if (Promo::isPromoUrl($effective)) {
+                        $result = ['status' => 'promo'];
+                    } elseif (!self::isAllowedImageUrl($effective)) {
                         $result = ['status' => 'failed'];
-                        $valid = $errno === 0 && is_string($body) && $http >= 200 && $http < 300 && $body !== '';
-                        if ($valid) {
-                            if ($effective === '') {
-                                $effective = $entry['url'];
-                            }
-                            if (Promo::isPromoUrl($effective)) {
-                                $result = ['status' => 'promo'];
-                            } elseif (!self::isAllowedImageUrl($effective)) {
-                                $result = ['status' => 'failed'];
-                            } elseif (Promo::isPromoImageBytes($body)) {
-                                $result = ['status' => 'promo'];
-                            } else {
-                                $result = ['status' => 'image', 'bytes' => $body];
-                            }
-                        }
-                        $results[$index] = $result;
+                    } elseif (Promo::isPromoImageBytes($body)) {
+                        $result = ['status' => 'promo'];
+                    } elseif (ImageCache::cacheableMime('', $body) === null) {
+                        $result = ['status' => 'failed'];
+                    } else {
+                        $result = ['status' => 'image', 'bytes' => $body];
                     }
-                    if ($running > 0 && $active > 0) {
-                        curl_multi_select($multi, 0.2);
-                    }
-                } while ($running > 0 || $active > 0);
+                }
+                $results[$index] = $result;
             }
-            $tasks = $nextTasks;
+            if ($budget->exceeded) {
+                $truncated = true;
+            }
+            if ($pending !== [] && $running > 0) {
+                if (curl_multi_select($multi, 0.2) === -1) {
+                    usleep(10000);
+                }
+            }
         }
-
+        curl_multi_close($multi);
         ksort($results, SORT_NUMERIC);
         return $results;
     }
@@ -438,14 +517,6 @@ final class ImageProxy
             'ETag' => $etag,
             'X-Content-Type-Options' => 'nosniff',
         ];
-        // SVG boleh berisi <script>. Host sumbernya memang sudah dibatasi
-        // allow-list, tapi kalau salah satu host itu suatu saat kecolongan
-        // konten jahat, header ini mencegah script itu jalan ketika URL
-        // proxy dibuka langsung (navigasi dokumen), bukan lewat <img>.
-        if (stripos($contentType, 'image/svg+xml') === 0) {
-            $headers['Content-Security-Policy'] = "script-src 'none'; sandbox";
-            $headers['Content-Disposition'] = 'inline; filename="image.svg"';
-        }
         $ifNoneMatch = trim(Http::header('if-none-match'));
         if ($ifNoneMatch !== '') {
             foreach (explode(',', $ifNoneMatch) as $candidate) {

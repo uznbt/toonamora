@@ -30,6 +30,13 @@ final class Scrapers
     /** @return array{status:int,body:string,url:string,errno:int,error:string} */
     private static function httpRequest(string $method, string $url, array $opts = []): array
     {
+        if (!Util::isAllowedChapterUrl($url)) {
+            return ['status' => 0, 'body' => '', 'url' => $url, 'errno' => -1, 'error' => 'blocked url'];
+        }
+        $target = Util::resolvePublicTarget($url);
+        if ($target === null) {
+            return ['status' => 0, 'body' => '', 'url' => $url, 'errno' => -1, 'error' => 'blocked internal address'];
+        }
         $ch = curl_init($url);
         if ($ch === false) {
             return ['status' => 0, 'body' => '', 'url' => $url, 'errno' => -1, 'error' => 'curl init failed'];
@@ -59,6 +66,7 @@ final class Scrapers
             // Redirect diikuti manual supaya tiap tujuan divalidasi SEBELUM dihubungi.
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_RESOLVE => [Util::curlResolveEntry($target)],
             CURLOPT_TIMEOUT => (int)($opts['timeout'] ?? 20),
             CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_HTTPHEADER => $headers,
@@ -84,7 +92,12 @@ final class Scrapers
                 return ['status' => 0, 'body' => '', 'url' => $current, 'errno' => -1, 'error' => 'blocked redirect'];
             }
             $current = $next;
+            $nextTarget = Util::resolvePublicTarget($current);
+            if ($nextTarget === null) {
+                return ['status' => 0, 'body' => '', 'url' => $current, 'errno' => -1, 'error' => 'blocked internal address'];
+            }
             curl_setopt($ch, CURLOPT_URL, $current);
+            curl_setopt($ch, CURLOPT_RESOLVE, [Util::curlResolveEntry($nextTarget)]);
         }
         $effective = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
         $errno = curl_errno($ch);
@@ -92,7 +105,7 @@ final class Scrapers
         // Upstream yang dibajak bisa redirect ke jaringan internal; jangan
         // pernah pakai respons yang datang dari IP privat/loopback.
         $ip = (string)curl_getinfo($ch, CURLINFO_PRIMARY_IP);
-        if ($ip !== '' && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+        if ($ip !== '' && !Util::isPublicIp($ip)) {
             return ['status' => 0, 'body' => '', 'url' => $url, 'errno' => -1, 'error' => 'blocked internal address'];
         }
         return [
@@ -401,6 +414,9 @@ final class Scrapers
             if ($fresh['metadata'] === []) {
                 $fresh['metadata'] = $existing['metadata'];
             }
+            if ($fresh['is_adult'] === null && is_bool($existing['is_adult'] ?? null)) {
+                $fresh['is_adult'] = $existing['is_adult'];
+            }
         }
         Freshness::stampFetched($fresh, Freshness::now());
         // Judul BARU hanya disimpan bila slug-nya persis kanonik. Tanpa ini siapa pun
@@ -443,15 +459,45 @@ final class Scrapers
         if ($dbRow !== null && ($completed || !Freshness::refreshDue($dbRow, $now))) {
             $detail = $dbRow;
         } else {
-            $fetched = self::komikuFetchAndMerge($slug, $timeout ?? 20);
-            if ($fetched === null) {
+            $lock = Freshness::acquireLock('komiku-detail:' . $slug);
+            if ($lock === null) {
                 if ($dbRow !== null) {
                     $detail = $dbRow;
                 } else {
-                    throw new ScraperException(503, ['error' => 'Gagal mengambil data dari Komiku dan tidak ada cache.']);
+                    // Request lain sedang mengambil slug baru; tunggu hasilnya sebentar.
+                    for ($i = 0; $i < 10; $i++) {
+                        usleep(200000);
+                        Catalog::forgetDetail($slug);
+                        $dbRow = Catalog::readDetailExact($slug);
+                        if ($dbRow !== null) {
+                            break;
+                        }
+                    }
+                    if ($dbRow !== null) {
+                        $detail = $dbRow;
+                    } else {
+                        $fetched = self::komikuFetchAndMerge($slug, $timeout ?? 20);
+                        if ($fetched === null) {
+                            throw new ScraperException(503, ['error' => 'Gagal mengambil data dari Komiku dan tidak ada cache.']);
+                        }
+                        $detail = $fetched;
+                    }
                 }
             } else {
-                $detail = $fetched;
+                try {
+                    $fetched = self::komikuFetchAndMerge($slug, $timeout ?? 20);
+                } finally {
+                    Freshness::releaseLock($lock);
+                }
+                if ($fetched === null) {
+                    if ($dbRow !== null) {
+                        $detail = $dbRow;
+                    } else {
+                        throw new ScraperException(503, ['error' => 'Gagal mengambil data dari Komiku dan tidak ada cache.']);
+                    }
+                } else {
+                    $detail = $fetched;
+                }
             }
         }
         $reason = Util::isMangaBlocked($detail['genres'], $detail['metadata'], $filters);
@@ -542,8 +588,35 @@ final class Scrapers
         ], true);
     }
 
+    private static function isAllowedImageUrl(string $url): bool
+    {
+        if (preg_match('/[\x00-\x1F\x7F\\\\]/', $url) === 1) {
+            return false;
+        }
+        $parts = @parse_url($url);
+        if (!is_array($parts)) {
+            return false;
+        }
+        $scheme = strtolower((string)($parts['scheme'] ?? ''));
+        if ($scheme !== 'http' && $scheme !== 'https') {
+            return false;
+        }
+        if (!Util::isPlainAuthority($url, $parts)) {
+            return false;
+        }
+        $host = strtolower((string)($parts['host'] ?? ''));
+        return $host !== '' && Util::isAllowedImageHost($host);
+    }
+
     private static function headHandle(string $url, int $timeout)
     {
+        if (!self::isAllowedImageUrl($url)) {
+            return null;
+        }
+        $target = Util::resolvePublicTarget($url);
+        if ($target === null) {
+            return null;
+        }
         $ch = curl_init($url);
         if ($ch === false) {
             return null;
@@ -551,8 +624,9 @@ final class Scrapers
         curl_setopt_array($ch, [
             CURLOPT_NOBODY => true,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS => 3,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_RESOLVE => [Util::curlResolveEntry($target)],
             CURLOPT_TIMEOUT => $timeout,
             CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_USERAGENT => self::KOMIKU_UA,
@@ -582,7 +656,10 @@ final class Scrapers
                 }
                 curl_exec($ch);
                 $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-                $results[$url] = curl_errno($ch) === 0 && $status >= 200 && $status < 300;
+                $primaryIp = (string)curl_getinfo($ch, CURLINFO_PRIMARY_IP);
+                $results[$url] = curl_errno($ch) === 0
+                    && $status >= 200 && $status < 300
+                    && ($primaryIp === '' || Util::isPublicIp($primaryIp));
             }
             return $results;
         }
@@ -638,9 +715,11 @@ final class Scrapers
                     $url = $active[$id]['url'] ?? '';
                     $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
                     $errno = curl_errno($ch);
+                    $primaryIp = (string)curl_getinfo($ch, CURLINFO_PRIMARY_IP);
                     if ($url !== '') {
-                        $ok = $errno === 0 && $status >= 200 && $status < 300;
-                        $retryable = $errno !== 0 || $status === 429 || $status >= 500;
+                        $ipBlocked = $primaryIp !== '' && !Util::isPublicIp($primaryIp);
+                        $ok = $errno === 0 && $status >= 200 && $status < 300 && !$ipBlocked;
+                        $retryable = !$ipBlocked && ($errno !== 0 || $status === 429 || $status >= 500);
                         if (!$ok && $retryable && $pass === 0) {
                             unset($results[$url]);
                             $retry[] = $url;
@@ -1005,11 +1084,20 @@ final class Scrapers
             $latestDate = $updated;
         }
         $firstLabel = $chapters !== [] ? (string)$chapters[0]['label'] : '';
+        $isAdult = false;
+        foreach ($genres as $genre) {
+            if (in_array(strtolower(trim((string)$genre)), self::ADULT_GENRES, true)) {
+                $isAdult = true;
+                break;
+            }
+        }
         $metadata = [
             'Tipe:' => $itemType,
             'Status:' => $status,
             'Author:' => $author,
             'Genre:' => implode(', ', $genres),
+            'Rating:' => $isAdult ? '18+' : '',
+            '_is_adult' => $isAdult ? '1' : '0',
             '_source' => 'wurmz',
             '_chapter_count' => (string)count($chapters),
             '_latest_chapter' => $firstLabel,
@@ -1027,7 +1115,7 @@ final class Scrapers
             'source_label' => 'Wurmz',
             'external_url' => self::WURMZ_BASE . '/detail/' . $sourceSlug,
             'reader_external' => false,
-            'is_adult' => false,
+            'is_adult' => $isAdult,
         ];
     }
 
@@ -1141,6 +1229,7 @@ final class Scrapers
                 'Tipe:' => self::capitalize($typeRaw !== '' ? $typeRaw : 'manga'),
                 'Genre:' => implode(', ', $genres),
                 'Rating:' => $isAdult ? '18+' : '',
+                '_is_adult' => $isAdult ? '1' : '0',
                 '_source' => 'cgbum',
             ],
             'source' => 'cgbum',
@@ -1163,7 +1252,8 @@ final class Scrapers
         if ($chapter === '' && $detail['chapters'] !== []) {
             $chapter = (string)($detail['chapters'][0]['label'] ?? '');
         }
-        $isAdult = str_contains((string)($metadata['Rating:'] ?? $metadata['Rating'] ?? ''), '18+');
+        $isAdult = (bool)($detail['is_adult'] ?? false)
+            || str_contains((string)($metadata['Rating:'] ?? $metadata['Rating'] ?? ''), '18+');
         return [
             'title' => $detail['title'],
             'cover' => $detail['cover'],
@@ -1393,6 +1483,7 @@ final class Scrapers
             'Author:' => $author,
             'Genre:' => implode(', ', $genres),
             'Rating:' => $isAdult ? '18+' : '',
+            '_is_adult' => $isAdult ? '1' : '0',
             '_source' => 'cgbum',
             '_chapter_count' => (string)$episodeCount,
             '_latest_chapter' => $firstLabel,

@@ -6,6 +6,48 @@ require_once __DIR__ . '/Config.php';
 final class Db
 {
     private static ?PDO $pdo = null;
+    private const META_CACHE_TTL = 45;
+    /** @var array<string,bool> */
+    private static array $tableCache = [];
+    private static ?bool $catalogReadyCache = null;
+
+    private static function metaCachePath(): string
+    {
+        return Config::storageDir('cache/db-meta-cache.json');
+    }
+
+    /** @return array<string,mixed> */
+    private static function readMetaCache(): array
+    {
+        $path = self::metaCachePath();
+        if (!is_file($path)) {
+            return [];
+        }
+        $raw = @file_get_contents($path);
+        if (!is_string($raw) || $raw === '') {
+            return [];
+        }
+        $decoded = json_decode($raw, true);
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    /** @param array<string,mixed> $data */
+    private static function writeMetaCache(array $data): void
+    {
+        $path = self::metaCachePath();
+        $dir = dirname($path);
+        if (!Config::ensureDir($dir)) {
+            return;
+        }
+        $temp = $path . '.tmp-' . getmypid() . '-' . bin2hex(random_bytes(4));
+        if (@file_put_contents($temp, Util::jsonEncode($data), LOCK_EX) === false) {
+            @unlink($temp);
+            return;
+        }
+        if (!@rename($temp, $path)) {
+            @unlink($temp);
+        }
+    }
 
     public static function pdo(): PDO
     {
@@ -52,6 +94,8 @@ final class Db
     public static function setPdo(?PDO $pdo): void
     {
         self::$pdo = $pdo;
+        self::$tableCache = [];
+        self::$catalogReadyCache = null;
     }
 
     public static function query(string $sql, array $params = []): PDOStatement
@@ -113,6 +157,16 @@ final class Db
 
     public static function tableExists(string $table): bool
     {
+        if (array_key_exists($table, self::$tableCache)) {
+            return self::$tableCache[$table];
+        }
+        $now = time();
+        $cache = self::readMetaCache();
+        $tables = is_array($cache['tables'] ?? null) ? $cache['tables'] : [];
+        $cached = $tables[$table] ?? null;
+        if (is_array($cached) && (int)($cached['expires'] ?? 0) > $now) {
+            return self::$tableCache[$table] = (bool)($cached['value'] ?? false);
+        }
         try {
             $count = (int)self::value(
                 'SELECT COUNT(*) FROM information_schema.tables
@@ -120,22 +174,41 @@ final class Db
                 [$table],
                 0
             );
-            return $count > 0;
+            $exists = $count > 0;
         } catch (Throwable) {
-            return false;
+            return self::$tableCache[$table] = false;
         }
+        self::$tableCache[$table] = $exists;
+        $tables[$table] = ['value' => $exists, 'expires' => $now + self::META_CACHE_TTL];
+        $cache['tables'] = $tables;
+        self::writeMetaCache($cache);
+        return $exists;
     }
 
     public static function catalogReady(): bool
     {
+        if (self::$catalogReadyCache !== null) {
+            return self::$catalogReadyCache;
+        }
+        $now = time();
+        $cache = self::readMetaCache();
+        $cached = $cache['catalog_ready'] ?? null;
+        if (is_array($cached) && (int)($cached['expires'] ?? 0) > $now) {
+            return self::$catalogReadyCache = (bool)($cached['value'] ?? false);
+        }
         try {
             if (!self::tableExists('web_manga_detail')) {
-                return false;
+                return self::$catalogReadyCache = false;
             }
-            $count = (int)self::value('SELECT COUNT(*) FROM web_manga_detail', [], 0);
-            return $count > 0;
+            $row = self::value('SELECT 1 FROM web_manga_detail LIMIT 1', [], null);
+            $ready = $row !== null;
         } catch (Throwable) {
-            return false;
+            return self::$catalogReadyCache = false;
         }
+        self::$catalogReadyCache = $ready;
+        $cache = self::readMetaCache();
+        $cache['catalog_ready'] = ['value' => $ready, 'expires' => $now + self::META_CACHE_TTL];
+        self::writeMetaCache($cache);
+        return $ready;
     }
 }

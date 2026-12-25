@@ -62,6 +62,9 @@ final class Util
 
     public static function isAllowedChapterUrl(string $raw): bool
     {
+        if (preg_match('/[\x00-\x1F\x7F]/', $raw) === 1 || str_contains($raw, '\\')) {
+            return false;
+        }
         $parts = @parse_url($raw);
         if (!is_array($parts)) {
             return false;
@@ -87,11 +90,208 @@ final class Util
     public static function canonicalChapterUrl(string $url): string
     {
         $parts = @parse_url($url);
-        $host = strtolower((string)($parts['host'] ?? ''));
-        if (!preg_match('/(^|\.)komiku\.(org|co\.id|id|to)$/', $host)) {
+        if (!is_array($parts)) {
             return $url;
         }
-        return strtolower((string)$parts['scheme']) . '://' . $host . ($parts['path'] ?? '/');
+        $host = strtolower((string)($parts['host'] ?? ''));
+        $scheme = strtolower((string)($parts['scheme'] ?? 'https'));
+        $path = (string)($parts['path'] ?? '/');
+        $isKomiku = preg_match('/(^|\.)komiku\.(org|co\.id|id|to)$/', $host) === 1;
+        $isExternal = in_array($host, ['wurmz.net', 'www.wurmz.net', 'cgbum.com', 'www.cgbum.com'], true);
+        if (!$isKomiku && !$isExternal) {
+            return $url;
+        }
+        $segments = [];
+        foreach (explode('/', $path) as $rawSegment) {
+            if ($rawSegment === '') {
+                continue;
+            }
+            $segment = rawurldecode($rawSegment);
+            if ($segment === '' || $segment === '.') {
+                continue;
+            }
+            if ($segment === '..') {
+                array_pop($segments);
+                continue;
+            }
+            if (preg_match('/[\x00-\x1F\x7F\\\\]/', $segment) === 1) {
+                return $url;
+            }
+            $segments[] = rawurlencode($segment);
+        }
+        $normalized = '/' . implode('/', $segments);
+        if ($isExternal) {
+            $host = preg_replace('/^www\./', '', $host) ?? $host;
+            return 'https://' . $host . rtrim($normalized, '/');
+        }
+        return $scheme . '://' . $host . $normalized;
+    }
+
+    /**
+     * Tolak IP privat, loopback, link-local, CGNAT, multicast, dokumentasi,
+     * dan IPv4-mapped IPv6 yang mengarah ke rentang tersebut.
+     */
+    public static function isPublicIp(string $ip): bool
+    {
+        $ip = trim($ip, '[]');
+        if ($ip === '' || filter_var($ip, FILTER_VALIDATE_IP) === false) {
+            return false;
+        }
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+            return false;
+        }
+        $packed = @inet_pton($ip);
+        if ($packed === false) {
+            return false;
+        }
+        if (strlen($packed) === 4) {
+            $n = unpack('N', $packed)[1] ?? 0;
+            if (($n & 0xFF000000) === 0x00000000) { // 0.0.0.0/8
+                return false;
+            }
+            if (($n & 0xFF000000) === 0x7F000000) { // 127.0.0.0/8
+                return false;
+            }
+            if (($n & 0xFFFF0000) === 0xA9FE0000) { // 169.254.0.0/16
+                return false;
+            }
+            if (($n & 0xFFC00000) === 0x64400000) { // 100.64.0.0/10
+                return false;
+            }
+            if (($n & 0xFFFFFF00) === 0xC0000000) { // 192.0.0.0/24
+                return false;
+            }
+            if (($n & 0xFFFFFF00) === 0xC0000200) { // 192.0.2.0/24
+                return false;
+            }
+            if (($n & 0xFFFFFF00) === 0xC0586300) { // 192.88.99.0/24
+                return false;
+            }
+            if (($n & 0xFFFE0000) === 0xC6120000) { // 198.18.0.0/15
+                return false;
+            }
+            if (($n & 0xFFFFFF00) === 0xC6336400) { // 198.51.100.0/24
+                return false;
+            }
+            if (($n & 0xFFFFFF00) === 0xCB007100) { // 203.0.113.0/24
+                return false;
+            }
+            if (($n & 0xF0000000) === 0xE0000000) { // 224.0.0.0/4 multicast
+                return false;
+            }
+            if (($n & 0xF0000000) === 0xF0000000) { // 240.0.0.0/4 reserved + broadcast
+                return false;
+            }
+            return true;
+        }
+        if (strlen($packed) === 16) {
+            if (substr($packed, 0, 10) === str_repeat("\0", 10)
+                && substr($packed, 10, 2) === "\xff\xff") {
+                $mapped = @inet_ntop(substr($packed, 12, 4));
+                return is_string($mapped) && self::isPublicIp($mapped);
+            }
+            // IPv4-compatible (::/96) termasuk :: dan ::1 sudah usang dan
+            // berbahaya untuk SSRF; tolak seluruh blok.
+            if (substr($packed, 0, 12) === str_repeat("\0", 12)) {
+                return false;
+            }
+            // NAT64 64:ff9b::/96.
+            if (substr($packed, 0, 12) === "\x00\x64\xff\x9b" . str_repeat("\0", 8)) {
+                return false;
+            }
+            $first = ord($packed[0]);
+            $second = ord($packed[1]);
+            if (($first & 0xFE) === 0xFC) { // fc00::/7 unique local
+                return false;
+            }
+            if ($first === 0xFE && ($second & 0xC0) !== 0x00) { // fe80::/10 + fec0::/10
+                return false;
+            }
+            if ($first === 0xFF) { // ff00::/8 multicast
+                return false;
+            }
+            if (substr($packed, 0, 4) === "\x20\x01\x0d\xb8") { // 2001:db8::/32
+                return false;
+            }
+            if (substr($packed, 0, 4) === "\x20\x01\x00\x00") { // 2001::/32 Teredo
+                return false;
+            }
+            if (substr($packed, 0, 2) === "\x20\x02") { // 2002::/16 6to4
+                return false;
+            }
+            if (substr($packed, 0, 8) === "\x01\x00" . str_repeat("\0", 6)) { // 100::/64 discard-only
+                return false;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /** @return array{host:string,port:int,ip:string}|null */
+    public static function resolvePublicTarget(string $url): ?array
+    {
+        $parts = @parse_url($url);
+        if (!is_array($parts)) {
+            return null;
+        }
+        $scheme = strtolower((string)($parts['scheme'] ?? ''));
+        if ($scheme !== 'http' && $scheme !== 'https') {
+            return null;
+        }
+        if (!self::isPlainAuthority($url, $parts)) {
+            return null;
+        }
+        $host = strtolower((string)($parts['host'] ?? ''));
+        if ($host === '') {
+            return null;
+        }
+        $port = isset($parts['port']) ? (int)$parts['port'] : ($scheme === 'https' ? 443 : 80);
+        if (!in_array($port, [80, 443], true)) {
+            return null;
+        }
+        $ips = [];
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            $ips[] = $host;
+        } else {
+            $v4 = @gethostbynamel($host);
+            if (is_array($v4)) {
+                foreach ($v4 as $ip) {
+                    if (is_string($ip) && $ip !== '') {
+                        $ips[] = $ip;
+                    }
+                }
+            }
+            if (function_exists('dns_get_record') && defined('DNS_AAAA')) {
+                $aaaa = @dns_get_record($host, DNS_AAAA);
+                if (is_array($aaaa)) {
+                    foreach ($aaaa as $record) {
+                        if (is_array($record) && isset($record['ipv6']) && is_string($record['ipv6'])) {
+                            $ips[] = $record['ipv6'];
+                        }
+                    }
+                }
+            }
+        }
+        $ips = array_values(array_unique($ips));
+        if ($ips === []) {
+            return null;
+        }
+        foreach ($ips as $ip) {
+            if (!self::isPublicIp($ip)) {
+                return null;
+            }
+        }
+        return ['host' => $host, 'port' => $port, 'ip' => $ips[0]];
+    }
+
+    /** @param array{host:string,port:int,ip:string} $target */
+    public static function curlResolveEntry(array $target): string
+    {
+        $ip = (string)($target['ip'] ?? '');
+        if (str_contains($ip, ':')) {
+            $ip = '[' . trim($ip, '[]') . ']';
+        }
+        return (string)$target['host'] . ':' . (int)$target['port'] . ':' . $ip;
     }
 
     public static function hostMatches(string $host, array $suffixes): bool
@@ -414,6 +614,13 @@ final class Util
 
     public static function isMangaBlocked(array $genres, array $metadata, array $filters): ?string
     {
+        $adultRaw = strtolower(trim((string)($metadata['_is_adult'] ?? '')));
+        $isAdult = in_array($adultRaw, ['1', 'true', 'yes'], true);
+        if ($isAdult) {
+            if ((int)($filters['age'] ?? 99) < 18 || in_array('adult', $filters['blocked'] ?? [], true)) {
+                return 'Konten 18+ diblokir';
+            }
+        }
         foreach ($genres as $genre) {
             $key = self::normalizeGenreKey((string)$genre);
             foreach ($filters['blocked'] as $blocked) {

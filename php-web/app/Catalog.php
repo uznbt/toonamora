@@ -8,6 +8,75 @@ final class Catalog
     private static array $genreIndexCache = [];
     /** @var array<int,array<string,mixed>>|null */
     private static ?array $searchDocs = null;
+    /** @var array<string,array<string,mixed>|null> */
+    private static array $detailMemo = [];
+
+    /** @return array<string,mixed>|null */
+    public static function readDetailExact(string $slug): ?array
+    {
+        if (array_key_exists($slug, self::$detailMemo)) {
+            return self::$detailMemo[$slug];
+        }
+        try {
+            $row = Db::one(
+                'SELECT slug, title, cover, `desc`, genres, chapters, metadata, source, external_url, manga_type
+                 FROM web_manga_detail WHERE slug = ? LIMIT 1',
+                [$slug]
+            );
+        } catch (Throwable) {
+            return self::$detailMemo[$slug] = null;
+        }
+        if ($row === null) {
+            return self::$detailMemo[$slug] = null;
+        }
+        $source = trim((string)($row['source'] ?? ''));
+        if ($source === '') {
+            if (str_starts_with($slug, 'wurmz~')) {
+                $source = 'wurmz';
+            } elseif (str_starts_with($slug, 'cgbum~')) {
+                $source = 'cgbum';
+            } else {
+                $source = 'komiku';
+            }
+        }
+        $sourceLabel = match ($source) {
+            'wurmz' => 'Wurmz',
+            'cgbum' => 'CGBUM',
+            default => 'Komiku',
+        };
+        $genres = json_decode((string)($row['genres'] ?? ''), true);
+        $metadata = Models::parseMetadata((string)($row['metadata'] ?? ''));
+        $isAdult = null;
+        if (array_key_exists('_is_adult', $metadata)) {
+            $adultRaw = strtolower(trim((string)$metadata['_is_adult']));
+            $isAdult = in_array($adultRaw, ['1', 'true', 'yes'], true);
+        }
+        return self::$detailMemo[$slug] = [
+            'slug' => (string)($row['slug'] ?? $slug),
+            'manga_type' => (string)($row['manga_type'] ?? ''),
+            'title' => (string)($row['title'] ?? ''),
+            'cover' => (string)($row['cover'] ?? ''),
+            'desc' => (string)($row['desc'] ?? ''),
+            'genres' => is_array($genres) ? array_values(array_map('strval', $genres)) : [],
+            'chapters' => Models::decodeChapters((string)($row['chapters'] ?? '')),
+            'metadata' => $metadata,
+            'source' => $source,
+            'source_label' => $sourceLabel,
+            'external_url' => (string)($row['external_url'] ?? ''),
+            'reader_external' => false,
+            'is_adult' => $isAdult,
+        ];
+    }
+
+    public static function forgetDetail(string $slug): void
+    {
+        unset(self::$detailMemo[$slug]);
+    }
+
+    public static function clearDetailMemo(): void
+    {
+        self::$detailMemo = [];
+    }
 
     public static function tableExists(string $table): bool
     {
@@ -168,54 +237,6 @@ final class Catalog
         return self::readDetailExact($canonical);
     }
 
-    /** @return array<string,mixed>|null */
-    public static function readDetailExact(string $slug): ?array
-    {
-        try {
-            $row = Db::one(
-                'SELECT slug, title, cover, `desc`, genres, chapters, metadata, source, external_url, manga_type
-                 FROM web_manga_detail WHERE slug = ? LIMIT 1',
-                [$slug]
-            );
-        } catch (Throwable) {
-            return null;
-        }
-        if ($row === null) {
-            return null;
-        }
-        $source = trim((string)($row['source'] ?? ''));
-        if ($source === '') {
-            if (str_starts_with($slug, 'wurmz~')) {
-                $source = 'wurmz';
-            } elseif (str_starts_with($slug, 'cgbum~')) {
-                $source = 'cgbum';
-            } else {
-                $source = 'komiku';
-            }
-        }
-        $sourceLabel = match ($source) {
-            'wurmz' => 'Wurmz',
-            'cgbum' => 'CGBUM',
-            default => 'Komiku',
-        };
-        $genres = json_decode((string)($row['genres'] ?? ''), true);
-        return [
-            'slug' => (string)($row['slug'] ?? $slug),
-            'manga_type' => (string)($row['manga_type'] ?? ''),
-            'title' => (string)($row['title'] ?? ''),
-            'cover' => (string)($row['cover'] ?? ''),
-            'desc' => (string)($row['desc'] ?? ''),
-            'genres' => is_array($genres) ? array_values(array_map('strval', $genres)) : [],
-            'chapters' => Models::decodeChapters((string)($row['chapters'] ?? '')),
-            'metadata' => Models::parseMetadata((string)($row['metadata'] ?? '')),
-            'source' => $source,
-            'source_label' => $sourceLabel,
-            'external_url' => (string)($row['external_url'] ?? ''),
-            'reader_external' => false,
-            'is_adult' => null,
-        ];
-    }
-
     /** @return array{0:string,1:string,2:string,3:string,4:int} */
     public static function indexColumns(array $detail): array
     {
@@ -245,6 +266,9 @@ final class Catalog
         $genres = is_array($detail['genres'] ?? null) ? array_values(array_map('strval', $detail['genres'])) : [];
         $chapters = is_array($detail['chapters'] ?? null) ? array_values($detail['chapters']) : [];
         $metadata = is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [];
+        if (is_bool($detail['is_adult'] ?? null)) {
+            $metadata['_is_adult'] = $detail['is_adult'] ? '1' : '0';
+        }
         $source = trim((string)($detail['source'] ?? ''));
         if ($source === '') {
             if (str_starts_with($slug, 'wurmz~')) {
@@ -327,6 +351,7 @@ final class Catalog
         } catch (Throwable $e) {
             throw new RuntimeException('gagal menyimpan detail: ' . $e->getMessage(), 0, $e);
         }
+        self::forgetDetail($slug);
         self::invalidateSearchCache();
     }
 

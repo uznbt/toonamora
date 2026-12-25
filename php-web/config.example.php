@@ -27,6 +27,17 @@ return [
     // Slot PDF global tetap 1 proses agar shared hosting tidak terbebani.
     'pdf_ip_cooldown_seconds' => 120,
 
+    // Kuota harian unduh PDF per IP (UTC). Default 2 chapter per hari.
+    // Setel 0 hanya bila ingin menonaktifkan kuota harian.
+    'pdf_daily_limit' => 2,
+
+    // Proxy tepercaya (IP/CIDR) yang boleh mengirim X-Forwarded-Proto.
+    // Cloudflare edge sudah dikenali otomatis lewat CF-Visitor.
+    'trusted_proxies' => [],
+
+    // Origin dev (mis. http://localhost:5173) untuk CORS; kosongkan di produksi.
+    'cors_dev_origins' => [],
+
     // Opsional: ganti public key admin push (base64 32 byte).
     'push_public_key' => 'uHNhd0f7dnhdPgztxRy//e0VKOetdqKxJwOeQkalZeo=',
 
