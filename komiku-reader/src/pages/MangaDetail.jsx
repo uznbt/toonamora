@@ -34,6 +34,13 @@ const chapterPath = (url) => {
   return parts[parts.length - 1];
 };
 
+const mangaTypeLabel = (manga) => {
+  const rawType = String(manga?.metadata?.['Tipe:'] || manga?.type || 'manga').toLowerCase();
+  if (rawType.includes('manhwa')) return 'Manhwa';
+  if (rawType.includes('manhua')) return 'Manhua';
+  return 'Manga';
+};
+
 const chapterTitle = (chapter) => {
   const label = cleanChapterLabel(chapter?.label || '');
   if (!label) return 'Chapter';
@@ -818,10 +825,7 @@ export default function MangaDetail() {
   useEffect(() => {
     if (!manga || mangaLoadedSlug !== slug || error || blockedGenre) return;
     const title = String(manga.title || slug).trim() || slug;
-    const rawType = String(manga.metadata?.['Tipe:'] || manga.type || 'manga').toLowerCase();
-    const typeLabel = rawType.includes('manhwa')
-      ? 'Manhwa'
-      : rawType.includes('manhua') ? 'Manhua' : 'Manga';
+    const typeLabel = mangaTypeLabel(manga);
     const canonicalPath = `/manga/${encodePathSegment(slug)}`;
     const canonical = `${SITE_URL}${canonicalPath}`;
     const description = excerpt(manga.desc || '')
@@ -1024,7 +1028,8 @@ export default function MangaDetail() {
       ? 'Selesai — baca ulang'
       : `Lanjutkan ${cleanChapterLabel(continueChapter?.label) || 'chapter terakhir'}`;
 
-  const typeLabel = manga.metadata?.['Tipe:'] || manga.type || 'Manga';
+  const typeLabel = mangaTypeLabel(manga);
+  const typeLabelLower = typeLabel.toLowerCase();
   const sourceName = manga.sourceLabel || sourceLabelFor(manga.source) || 'Komiku';
   const metadataEntries = Object.entries(manga.metadata || {}).filter(([key]) => !key.startsWith('_'));
   let splitIndex = metadataEntries.findIndex(([key]) => key.replace(/:+$/, '').toLowerCase() === 'cara baca');
@@ -1070,8 +1075,8 @@ export default function MangaDetail() {
             type="button"
             onClick={handleShare}
             className="detail-share"
-            title="Bagikan manga"
-            aria-label="Bagikan manga"
+            title={`Bagikan ${typeLabelLower}`}
+            aria-label={`Bagikan ${typeLabelLower}`}
           >
             <Share2 aria-hidden="true" />
           </button>
@@ -1258,7 +1263,7 @@ export default function MangaDetail() {
           {similarLoading ? (
             <div className="detail-panel-note">
               <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
-              <p>Mencari manga serupa...</p>
+              <p>Mencari {typeLabelLower} serupa...</p>
             </div>
           ) : similarError ? (
             <div className="detail-panel-note is-error"><p>Gagal memuat rekomendasi.</p></div>
@@ -1512,7 +1517,7 @@ export default function MangaDetail() {
               ))}
             </div>
           ) : (
-            <div className="detail-panel-note"><p>Belum ada rekomendasi untuk manga ini.</p></div>
+            <div className="detail-panel-note"><p>Belum ada rekomendasi untuk {typeLabelLower} ini.</p></div>
           )}
         </section>
       )}

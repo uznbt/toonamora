@@ -1082,7 +1082,7 @@ final class Api
         }
         $chapter = ShareCard::truncateText(ShareCard::decodeText(Http::query('chapter')), 48);
         $isChapter = trim($chapter) !== '';
-        $cacheKey = 'share-card:v10:' . $slug . ':' . $chapter;
+        $cacheKey = 'share-card:v11:' . $slug . ':' . $chapter;
         $cached = ImageCache::read($cacheKey);
         if ($cached !== null) {
             self::sendShareImage($cached['bytes'], $cached['content_type']);
@@ -1091,6 +1091,9 @@ final class Api
 
         $detail = Catalog::readDetail($slug);
         $title = $detail !== null ? ShareCard::decodeText((string)($detail['title'] ?? '')) : '';
+        $typeLabel = $detail !== null && is_array($detail['metadata'] ?? null)
+            ? ShareCard::typeLabelFromMetadata($detail['metadata'])
+            : 'Manga';
         $coverUrl = $detail !== null ? self::shareCoverUrl((string)($detail['cover'] ?? '')) : null;
         $coverBytes = null;
         if ($coverUrl !== null) {
@@ -1146,7 +1149,7 @@ final class Api
         if (!is_string($logoBytes) || $logoBytes === '') {
             $logoBytes = null;
         }
-        $rendered = ShareCard::render($coverBytes, $logoBytes, $title, $subtitle, $isChapter);
+        $rendered = ShareCard::render($coverBytes, $logoBytes, $title, $subtitle, $isChapter, $typeLabel);
         if ($rendered === null) {
             self::fallbackShareImage();
             return;

@@ -44,12 +44,25 @@ final class ShareCard
         return $truncated . '…';
     }
 
+    public static function typeLabelFromMetadata(array $metadata): string
+    {
+        $raw = strtolower(trim((string)($metadata['Tipe:'] ?? $metadata['Tipe'] ?? $metadata['Type:'] ?? '')));
+        if (str_contains($raw, 'manhwa')) {
+            return 'Manhwa';
+        }
+        if (str_contains($raw, 'manhua')) {
+            return 'Manhua';
+        }
+        return 'Manga';
+    }
+
     public static function render(
         string $coverBytes,
         ?string $logoBytes,
         string $title,
         ?string $subtitle,
-        bool $isChapter
+        bool $isChapter,
+        string $typeLabel = 'Manga'
     ): ?string {
         if (
             !function_exists('imagecreatetruecolor')
@@ -78,7 +91,7 @@ final class ShareCard
         self::applyShadow($canvas, $coverLeft, $coverTop, $drawWidth, $drawHeight);
         self::applyCover($canvas, $cover, $coverLeft, $coverTop, $drawWidth, $drawHeight);
         self::applyLogo($canvas, $logoBytes);
-        self::drawTextLayer($canvas, $title, $subtitle, $isChapter, $coverLeft);
+        self::drawTextLayer($canvas, $title, $subtitle, $isChapter, $coverLeft, $typeLabel);
 
         ob_start();
         $encoded = imagejpeg($canvas, null, self::JPEG_QUALITY);
@@ -475,13 +488,15 @@ final class ShareCard
         string $title,
         ?string $subtitle,
         bool $isChapter,
-        int $coverLeft
+        int $coverLeft,
+        string $typeLabel
     ): void {
         $orange = imagecolorallocate($canvas, 241, 90, 59);
         $white = imagecolorallocate($canvas, 246, 246, 248);
         $muted = imagecolorallocate($canvas, 170, 170, 178);
 
-        $kicker = $isChapter ? 'BACA CHAPTER' : 'BACA MANGA';
+        $normalizedType = trim($typeLabel) === '' ? 'Manga' : trim($typeLabel);
+        $kicker = $isChapter ? 'BACA CHAPTER' : 'BACA ' . strtoupper($normalizedType);
         self::drawText($canvas, $orange, $kicker, 20.0, 74.0, 206.0, 3.2);
 
         $maxWidth = min((float)($coverLeft - 72 - 28), 660.0);

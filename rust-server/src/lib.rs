@@ -20,7 +20,7 @@ pub mod update;
 pub mod util;
 pub mod web_push;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::SocketAddr;
 use std::path::{Path as FsPath, PathBuf};
 use std::time::Duration;
@@ -2369,12 +2369,29 @@ fn logo_layer(bytes: &[u8], target_width: u32) -> Option<image::RgbaImage> {
     ))
 }
 
+fn manga_type_label(metadata: &BTreeMap<String, String>) -> &'static str {
+    let raw = metadata
+        .get("Tipe:")
+        .or_else(|| metadata.get("Tipe"))
+        .or_else(|| metadata.get("Type:"))
+        .map(|value| value.trim().to_lowercase())
+        .unwrap_or_default();
+    if raw.contains("manhwa") {
+        "Manhwa"
+    } else if raw.contains("manhua") {
+        "Manhua"
+    } else {
+        "Manga"
+    }
+}
+
 fn render_share_card(
     cover_bytes: &[u8],
     logo: Option<&[u8]>,
     title: &str,
     subtitle: Option<&str>,
     is_chapter: bool,
+    manga_type: &str,
 ) -> Option<Vec<u8>> {
     let cover = image::load_from_memory(cover_bytes).ok()?;
     let background = cover
@@ -2458,11 +2475,11 @@ fn render_share_card(
         let white = [246, 246, 248, 255];
         let muted = [170, 170, 178, 255];
         let kicker = if is_chapter {
-            "BACA CHAPTER"
+            "BACA CHAPTER".to_string()
         } else {
-            "BACA MANGA"
+            format!("BACA {}", manga_type.trim().to_uppercase())
         };
-        draw_text(&mut canvas, &font, kicker, 20.0, 74.0, 206.0, orange, 3.2);
+        draw_text(&mut canvas, &font, &kicker, 20.0, 74.0, 206.0, orange, 3.2);
 
         let max_width = ((cover_left - 72 - 28) as f32).min(660.0);
         let (title_size, lines) = fit_title(&font, title, max_width);
@@ -2551,8 +2568,8 @@ async fn api_share_image(Query(params): Query<HashMap<String, String>>) -> Respo
     }
     let chapter = truncate_text(&decode_text(&param(&params, "chapter")), 48);
     let is_chapter = !chapter.trim().is_empty();
-    // v10 drops share cards rendered from a promo cover in older builds.
-    let cache_key = format!("share-card:v10:{slug}:{chapter}");
+    // v11 regenerates cards cached with the old hardcoded "BACA MANGA" kicker.
+    let cache_key = format!("share-card:v11:{slug}:{chapter}");
     if let Some(cached) = image_cache::read(&cache_key).await {
         return image_response(cached.bytes, &cached.content_type);
     }
@@ -2562,6 +2579,10 @@ async fn api_share_image(Query(params): Query<HashMap<String, String>>) -> Respo
         .as_ref()
         .map(|detail| decode_text(&detail.title))
         .unwrap_or_default();
+    let manga_type = detail
+        .as_ref()
+        .map(|detail| manga_type_label(&detail.metadata))
+        .unwrap_or("Manga");
     let cover_url = detail
         .as_ref()
         .map(|detail| detail.cover.trim().to_string())
@@ -2615,6 +2636,7 @@ async fn api_share_image(Query(params): Query<HashMap<String, String>>) -> Respo
             &title,
             subtitle.as_deref(),
             is_chapter,
+            manga_type,
         )
     })
     .await
@@ -2774,10 +2796,14 @@ fn share_meta_for_path(raw_path: &str) -> Option<ShareMeta> {
     }
 
     let site = site_url();
-    let image_base = format!("{site}/api/share_image?slug={}", urlencoding::encode(slug));
+    let image_base = format!(
+        "{site}/api/share_image?slug={}&v=2",
+        urlencoding::encode(slug)
+    );
     let url = format!("{site}{}", raw_path.trim_end_matches('/'));
     let image_alt = format!("Sampul {manga_title}");
     let synopsis = truncate_text(&decode_text(&detail.desc), 165);
+    let type_label = manga_type_label(&detail.metadata);
 
     if section == "manga" {
         let description = if synopsis.is_empty() {
@@ -2786,7 +2812,7 @@ fn share_meta_for_path(raw_path: &str) -> Option<ShareMeta> {
             synopsis
         };
         return Some(ShareMeta {
-            title: format!("{manga_title} — Baca Manga di ToonAmora"),
+            title: format!("{manga_title} — Baca {type_label} di ToonAmora"),
             description,
             url,
             image: image_base,
@@ -4159,7 +4185,7 @@ mod tests {
         external_detail_from_value, freshness, is_local_request, is_loopback_request,
         is_tunnel_proxy_request, normalized_chapter_url, offline_json, parse_byte_range,
         proxify_pages, query_token, read_offline_tile_manifest, request_has_app_token,
-        safe_dist_path, serve_catchall, token_matches, util,
+        manga_type_label, safe_dist_path, serve_catchall, token_matches, util,
     };
     use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
     use serde_json::json;
@@ -4319,6 +4345,19 @@ mod tests {
                 "{raw}"
             );
         }
+    }
+
+    #[test]
+    fn share_card_type_label_follows_metadata() {
+        let mut metadata = std::collections::BTreeMap::new();
+        metadata.insert("Tipe:".to_string(), "Manhwa".to_string());
+        assert_eq!(manga_type_label(&metadata), "Manhwa");
+        metadata.insert("Tipe:".to_string(), "Manhua".to_string());
+        assert_eq!(manga_type_label(&metadata), "Manhua");
+        metadata.insert("Tipe:".to_string(), "Manga".to_string());
+        assert_eq!(manga_type_label(&metadata), "Manga");
+        metadata.clear();
+        assert_eq!(manga_type_label(&metadata), "Manga");
     }
 
     #[test]

@@ -193,7 +193,7 @@ final class Seo
             );
         } catch (Throwable) {
             return [
-                'title' => 'Baca Manga — ToonAmora',
+                'title' => 'Baca Manga, Manhwa, Manhua — ToonAmora',
                 'description' => self::DEFAULT_DESCRIPTION,
                 'canonical' => $canonical,
                 'robots' => self::DEFAULT_ROBOTS,
@@ -214,8 +214,10 @@ final class Seo
         if ($description === '') {
             $description = 'Baca ' . $title . ' bahasa Indonesia gratis di ToonAmora.';
         }
-        $pageTitle = $title . ' — Baca Manga di ToonAmora';
-        $shareImage = $base . '/api/share_image?slug=' . rawurlencode($slug);
+        $metadata = Models::parseMetadata((string)($row['metadata'] ?? ''));
+        $typeLabel = ShareCard::typeLabelFromMetadata($metadata);
+        $pageTitle = $title . ' — Baca ' . $typeLabel . ' di ToonAmora';
+        $shareImage = $base . '/api/share_image?slug=' . rawurlencode($slug) . '&v=2';
         $genreRaw = json_decode((string)($row['genres'] ?? ''), true);
         $genres = [];
         if (is_array($genreRaw)) {
@@ -311,7 +313,7 @@ final class Seo
             if ($label === null) {
                 $label = self::guessedChapterLabel($chapterSegment);
             }
-            $shareImage = $base . '/api/share_image?slug=' . rawurlencode($slug);
+            $shareImage = $base . '/api/share_image?slug=' . rawurlencode($slug) . '&v=2';
             if ($label !== null) {
                 $pageTitle = $title . ' ' . $label . ' — ToonAmora';
                 $description = 'Baca ' . $title . ' ' . $label . ' bahasa Indonesia gratis di ToonAmora.';
