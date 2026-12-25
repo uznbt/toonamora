@@ -154,10 +154,9 @@ class NodeService : Service() {
     var allowTunnel = true
     when (intent?.action) {
       ACTION_STOP -> {
-        // Stop this session only. Keep-alive is on by default, so writing
-        // keep_alive=false here left users without the notification on every
-        // later launch with no way to turn it back on while the token stayed
-        // locked. A permanent opt-out is only the switch in Settings.
+        // Stop this session only. The permanent choice is the switch in
+        // Settings; a stopped session is restored the next time the app opens
+        // if the user opted in to keep-alive or enabled the mirror.
         getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
           .edit()
           .putBoolean(NodeProtocol.PREF_NODE_ENABLED, false)
@@ -640,15 +639,15 @@ class NodeService : Service() {
     fun isActive(): Boolean = active
 
     /**
-     * The reader survives the task being swiped even when the mirror has
-     * never been configured, so keep-alive is on by default. Only the switch
-     * in Settings can opt out. Older builds stored false from the notification
-     * stop action without this marker; ignore that stale value.
+     * Keep-alive is opt-in from Settings. Fresh installs and users who never
+     * touched the switch must not get a foreground notification. The explicit
+     * marker also ignores stale values written by older builds that enabled
+     * keep-alive automatically.
      */
     fun keepAliveEnabled(context: Context): Boolean {
       val prefs = context.getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
-      if (!prefs.getBoolean(NodeProtocol.PREF_KEEP_ALIVE_EXPLICIT, false)) return true
-      return prefs.getBoolean(NodeProtocol.PREF_KEEP_ALIVE, true)
+      if (!prefs.getBoolean(NodeProtocol.PREF_KEEP_ALIVE_EXPLICIT, false)) return false
+      return prefs.getBoolean(NodeProtocol.PREF_KEEP_ALIVE, false)
     }
 
     /** True when Android hides the service notification by permission or channel. */
@@ -678,11 +677,11 @@ class NodeService : Service() {
     }
 
     fun start(context: Context) {
-      if (!keepAliveEnabled(context) &&
-        !context.getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
-          .getBoolean(NodeProtocol.PREF_NODE_ENABLED, false)
-      ) {
-        return
+      if (!keepAliveEnabled(context)) {
+        val prefs = context.getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(NodeProtocol.PREF_NODE_ENABLED, false)) return
+        TokenVault.restore(context)
+        if (!TokenVault.isUnlocked() || !NodeManifest.installed(context)) return
       }
       val intent = Intent(context, NodeService::class.java)
       startForegroundSafely(context, intent)
@@ -732,16 +731,9 @@ class NodeService : Service() {
 
     fun setTunnel(context: Context, enabled: Boolean) {
       val prefs = context.getSharedPreferences(NodeProtocol.PREFS, Context.MODE_PRIVATE)
-      val effectiveKeepAlive = keepAliveEnabled(context)
-      val editor = prefs.edit()
-      if (!prefs.contains(NodeProtocol.PREF_KEEP_ALIVE)) {
-        // Turning the mirror on is a strong signal that this user wants the
-        // process to survive. Persist that choice so turning the mirror off
-        // later does not silently disable the keep-alive service.
-        editor.putBoolean(NodeProtocol.PREF_KEEP_ALIVE, effectiveKeepAlive || enabled)
-      }
-      editor.putBoolean(NodeProtocol.PREF_NODE_ENABLED, enabled)
-      editor.apply()
+      prefs.edit()
+        .putBoolean(NodeProtocol.PREF_NODE_ENABLED, enabled)
+        .apply()
 
       val intent = Intent(context, NodeService::class.java).apply {
         action = if (enabled) ACTION_TUNNEL_ON else ACTION_TUNNEL_OFF

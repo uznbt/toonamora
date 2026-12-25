@@ -17,12 +17,12 @@ internal object NodeProtocol {
   const val PREFS = "toonamora_tunnel"
   const val PREF_NODE_ENABLED = "node_enabled"
   const val PREF_PENDING_START = "pending_start"
-  // The reader keeps its process alive with a foreground service even when the
+  // Opt-in foreground service that keeps the reader process alive when the
   // tunnel is off. The task card always stays in Recent Apps.
   const val PREF_KEEP_ALIVE = "keep_alive"
-  // Only the switch in Settings writes this marker. Builds before 1.0.46 also
-  // wrote keep_alive=false from the notification stop action, which must not
-  // disable the default-on keep-alive forever.
+  // Only the switch in Settings writes this marker. Older builds enabled or
+  // disabled keep_alive automatically, so values without this marker are
+  // ignored and keep-alive stays off until the user turns it on.
   const val PREF_KEEP_ALIVE_EXPLICIT = "keep_alive_explicit"
 
   const val MSG_START = 1

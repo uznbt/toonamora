@@ -999,7 +999,7 @@ export default function Settings({ layout = 'mobile' }) {
       icon: RefreshCw,
     });
   }
-  if (nodeStatus.platform === 'android' && nodeStatus.unlocked && background.supported) {
+  if (nodeStatus.platform === 'android' && background.supported) {
     aplikasiItems.push({
       key: 'latar-belakang',
       label: 'Latar belakang',

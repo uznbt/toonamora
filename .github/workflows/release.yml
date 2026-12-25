@@ -789,12 +789,14 @@ jobs:
           - Setelah token tunnel dimasukkan sekali, token disegel lewat
             Android Keystore sehingga tidak perlu dimasukkan ulang setelah
             update atau restart.
-          - Aplikasi memakai foreground service dengan notifikasi permanen,
-            jadi tetap hidup setelah keluar atau di-swipe dari Recent Apps.
-            Nyala otomatis secara default dan bisa dimatikan di
-            Pengaturan > Latar belakang. Tombol "Matikan sementara" di
-            notifikasi kini hanya menghentikan sesi itu; notifikasi kembali
-            saat aplikasi dibuka lagi. Pengaturan juga menandai bila
+          - Aplikasi memakai foreground service dengan notifikasi permanen
+            hanya saat mirror aktif atau saat sakelar "Tetap berjalan di
+            latar belakang" dinyalakan. Layanan mati secara default sehingga
+            tidak ada notifikasi saat aplikasi baru dibuka. Pengaturan >
+            Latar belakang tersedia di Android tanpa perlu token tunnel dan
+            memuat sakelar tersebut. Tombol "Matikan sementara" di notifikasi
+            hanya menghentikan sesi itu; notifikasi kembali saat aplikasi
+            dibuka lagi bila layanan diaktifkan. Pengaturan juga menandai bila
             notifikasi diblokir agar bisa diizinkan.
           - Notifikasi layanan dipulihkan otomatis setelah HP reboot, setelah
             aplikasi diperbarui, dan bila Android menutupnya. Layanan memakai

@@ -214,9 +214,9 @@ open class MainActivity : TauriActivity() {
   }
 
   /**
-   * The keep-alive foreground service is independent from the tunnel. It is
-   * on by default so the reader process and loopback server survive leaving
-   * the app or swiping it away. The switch in Settings can turn it off.
+   * The keep-alive foreground service is independent from the tunnel and
+   * opt-in from Settings. With both off, opening the app leaves no service or
+   * persistent notification running.
    */
   private fun maybeStartKeepAlive() {
     // start() is a no-op when both keep-alive and the mirror are off. Calling
@@ -813,9 +813,8 @@ open class MainActivity : TauriActivity() {
             .remove(NodeProtocol.PREF_PENDING_START)
             .apply()
           // Locking the token stops the tunnel. The keep-alive service is a
-          // separate switch, so the reader can still survive in background.
-          // setTunnel persists the current keep-alive choice before clearing
-          // node_enabled.
+          // separate opt-in switch, so it only stays on when the user enabled
+          // it in Settings.
           TokenVault.lock(this@MainActivity)
           NodeService.setTunnel(this@MainActivity, false)
           return JSONObject().put("ok", true).toString()

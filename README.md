@@ -48,7 +48,7 @@
 | 🔄 | **Pembaruan terverifikasi** | Unduhan APK bisa dilanjutkan, dicek SHA-256, lalu dipasang dari cache lokal. |
 | 🎨 | **UI terpisah dari APK** | Perubahan tampilan dirilis lewat `ui-data` (zip + SHA-256) dan dipasang otomatis tanpa membangun ulang APK. |
 | 🌐 | **Mirror opsional** | Bagikan rak bacaan lewat Cloudflare Tunnel langsung dari HP atau desktop. |
-| 🔋 | **Tetap hidup** | Foreground service menjaga aplikasi Android tetap berjalan setelah keluar atau di-swipe dari Recent Apps. Bisa dimatikan di Pengaturan. |
+| 🔋 | **Tetap hidup** | Foreground service opsional menjaga aplikasi Android tetap berjalan setelah keluar atau di-swipe dari Recent Apps. Bisa dinyalakan di Pengaturan. |
 
 ## Katalog
 
@@ -250,8 +250,10 @@ publik.
   reboot, setelah aplikasi diperbarui, dan bila Android menutupnya; saat kartu
   di-swipe, notifikasi dipasang ulang cepat selama beberapa detik dan memakai
   flag anti-hapus agar jedanya sekecil mungkin. Tunnel sendiri tetap menunggu
-  aplikasi dibuka. Mode ini menyala otomatis sejak awal dan bisa dimatikan di
-  **Pengaturan → Latar belakang** (muncul setelah token tunnel dimasukkan).
+  aplikasi dibuka. Layanan latar belakang mati secara default dan bisa
+  dinyalakan di **Pengaturan → Latar belakang**; menu itu tersedia di Android
+  tanpa harus memasukkan token tunnel. Selama mirror aktif, layanan tetap
+  berjalan agar tunnel tidak ikut mati.
   Pengaturan juga menyediakan tombol langsung ke Autostart serta panduan untuk
   MIUI/HyperOS, ColorOS/realme UI, Funtouch OS, OxygenOS, dan EMUI: aktifkan
   Autostart, pilih baterai tanpa batasan, lalu kunci kartu ToonAmora di Recent
