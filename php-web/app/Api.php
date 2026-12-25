@@ -759,7 +759,7 @@ final class Api
                 Http::error(504, 'Waktu habis mengambil detail dari ' . $label);
                 return;
             }
-            Http::error(502, 'Gagal mengambil detail dari ' . $label);
+            Http::error(503, 'Gagal mengambil detail dari ' . $label, ['Retry-After' => '2']);
             return;
         } catch (Throwable $e) {
             Freshness::releaseLock($lock);
@@ -767,7 +767,7 @@ final class Api
                 self::respondExternalDetail($cached, $filters, $selection);
                 return;
             }
-            Http::error(502, 'Gagal mengambil detail dari ' . $label);
+            Http::error(503, 'Gagal mengambil detail dari ' . $label, ['Retry-After' => '2']);
             return;
         }
         Freshness::releaseLock($lock);
@@ -889,6 +889,11 @@ final class Api
         } else {
             $mangaSlug = $komikuSlug !== '' ? $komikuSlug : Scrapers::extractKomikuMangaSlug($url);
             if ($mangaSlug === '') {
+                if ($fetchMissing) {
+                    Http::error(503, 'Gagal memverifikasi konten chapter. Coba lagi sebentar.', [
+                        'Retry-After' => '2',
+                    ]);
+                }
                 return;
             }
             $detail = Catalog::readDetail($mangaSlug);
@@ -919,7 +924,9 @@ final class Api
             }
             if ($detail === null) {
                 if ($fetchMissing) {
-                    Http::error(502, 'Gagal memverifikasi konten chapter. Coba lagi sebentar.');
+                    Http::error(503, 'Gagal memverifikasi konten chapter. Coba lagi sebentar.', [
+                        'Retry-After' => '2',
+                    ]);
                 }
                 return;
             }
@@ -955,7 +962,9 @@ final class Api
         }
         if ($detail === null) {
             if ($fetchMissing) {
-                Http::error(502, 'Gagal memverifikasi konten chapter. Coba lagi sebentar.');
+                Http::error(503, 'Gagal memverifikasi konten chapter. Coba lagi sebentar.', [
+                    'Retry-After' => '2',
+                ]);
             }
             return;
         }
@@ -1004,7 +1013,7 @@ final class Api
                 try {
                     $data = Scrapers::wurmzChapter($url);
                 } catch (Throwable) {
-                    Http::error(502, 'Gagal mengambil chapter dari Wurmz');
+                    Http::error(503, 'Gagal mengambil chapter dari Wurmz', ['Retry-After' => '2']);
                     return;
                 }
                 $title = (string)($data['title'] ?? 'Chapter');
@@ -1018,7 +1027,7 @@ final class Api
             }
             $pages = self::proxifyPages(is_array($rawPages) ? $rawPages : []);
             if ($pages === []) {
-                Http::error(502, 'Chapter Wurmz tidak punya halaman yang bisa ditampilkan');
+                Http::error(503, 'Chapter Wurmz tidak punya halaman yang bisa ditampilkan', ['Retry-After' => '2']);
                 return;
             }
             Http::ok([
@@ -1040,11 +1049,11 @@ final class Api
                 try {
                     $data = Scrapers::cgbumChapter($url);
                 } catch (Throwable) {
-                    Http::json(502, [
+                    Http::json(503, [
                         'error' => 'Gagal mengambil chapter dari CGBUM',
                         'readerExternal' => true,
                         'externalUrl' => $url,
-                    ]);
+                    ], ['Retry-After' => '2']);
                     return;
                 }
                 $title = (string)($data['title'] ?? 'Chapter');
@@ -1346,7 +1355,7 @@ final class Api
                 try {
                     $chapter = Scrapers::wurmzChapter($url);
                 } catch (Throwable) {
-                    Http::error(502, 'Gagal mengambil chapter dari Wurmz');
+                    Http::error(503, 'Gagal mengambil chapter dari Wurmz', ['Retry-After' => '2']);
                     return;
                 }
                 $rawPages = is_array($chapter['pages'] ?? null) ? $chapter['pages'] : [];
@@ -1364,7 +1373,7 @@ final class Api
                 try {
                     $chapter = Scrapers::cgbumChapter($url);
                 } catch (Throwable) {
-                    Http::error(502, 'Gagal mengambil chapter dari CGBUM');
+                    Http::error(503, 'Gagal mengambil chapter dari CGBUM', ['Retry-After' => '2']);
                     return;
                 }
                 $rawPages = is_array($chapter['pages'] ?? null) ? $chapter['pages'] : [];

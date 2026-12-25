@@ -535,6 +535,7 @@ final class Scrapers
         }
         $html = $res['body'];
         $mangaSlug = self::komikuChapterMangaSlugFromHtml($html);
+        self::writeCachedKomikuMangaSlug($url, $mangaSlug);
         $title = 'Chapter';
         if (preg_match('/<title>([^<]+)<\/title>/', $html, $m)) {
             $candidate = trim(str_replace(' - Komiku', '', $m[1]));
@@ -592,8 +593,59 @@ final class Scrapers
         return '';
     }
 
+    private const KOMIKU_SLUG_CACHE_TTL = 604800;
+
+    private static function komikuSlugCachePath(string $url): string
+    {
+        return Config::storageDir('cache') . '/komiku-slugs/' . sha1($url) . '.txt';
+    }
+
+    private static function readCachedKomikuMangaSlug(string $url): string
+    {
+        $path = self::komikuSlugCachePath($url);
+        if (!is_file($path)) {
+            return '';
+        }
+        $mtime = @filemtime($path);
+        if ($mtime === false || time() - $mtime > self::KOMIKU_SLUG_CACHE_TTL) {
+            return '';
+        }
+        $slug = trim((string)@file_get_contents($path));
+        return preg_match('/^[A-Za-z0-9._~%-]+$/', $slug) === 1 ? $slug : '';
+    }
+
+    private static function writeCachedKomikuMangaSlug(string $url, string $slug): void
+    {
+        if (preg_match('/^[A-Za-z0-9._~%-]+$/', $slug) !== 1) {
+            return;
+        }
+        $dir = Config::storageDir('cache') . '/komiku-slugs';
+        if (!Config::ensureDir($dir)) {
+            return;
+        }
+        @file_put_contents($dir . '/' . sha1($url) . '.txt', $slug, LOCK_EX);
+        if (random_int(1, 100) !== 1) {
+            return;
+        }
+        $cutoff = time() - self::KOMIKU_SLUG_CACHE_TTL;
+        foreach ((array)@scandir($dir) as $file) {
+            if (!is_string($file) || $file === '.' || $file === '..') {
+                continue;
+            }
+            $path = $dir . '/' . $file;
+            $mtime = @filemtime($path);
+            if ($mtime !== false && $mtime < $cutoff) {
+                @unlink($path);
+            }
+        }
+    }
+
     public static function komikuChapterMangaSlug(string $url, int $timeout = 8): string
     {
+        $cached = self::readCachedKomikuMangaSlug($url);
+        if ($cached !== '') {
+            return $cached;
+        }
         $res = self::httpRequest('GET', $url, [
             'user_agent' => self::KOMIKU_UA,
             'timeout' => $timeout,
@@ -602,7 +654,9 @@ final class Scrapers
         if ($res['errno'] !== 0 || $res['status'] < 200 || $res['status'] >= 300 || $res['body'] === '') {
             return '';
         }
-        return self::komikuChapterMangaSlugFromHtml($res['body']);
+        $slug = self::komikuChapterMangaSlugFromHtml($res['body']);
+        self::writeCachedKomikuMangaSlug($url, $slug);
+        return $slug;
     }
 
     private static function isKomikuChapterHost(string $host): bool
@@ -973,7 +1027,7 @@ final class Scrapers
 
     public static function wurmzSlug(string $sourceSlug): string
     {
-        return 'wurmz~' . str_replace('/', '~', $sourceSlug);
+        return 'wurmz~' . ltrim($sourceSlug, '/');
     }
 
     /** @return array<string,mixed> */

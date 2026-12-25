@@ -6,6 +6,7 @@ final class Util
     public const WURMZ_IMAGE_HOST_SUFFIXES = [
         'wurmz.net', 'uqni.net', 'img00.org', 'img01.org', 'img02.org',
         'cdn.kiryuu.io', 'hwg.imgsvr.my.id', 'img.klikcdn.com',
+        'kiru.kyut.dev', 'srvr1.bid-cdn.cloud', 'blogger.googleusercontent.com',
     ];
 
     public const ALLOWED_IMAGE_HOST_SUFFIXES = [
@@ -276,12 +277,31 @@ final class Util
         if ($ips === []) {
             return null;
         }
+        $public = [];
         foreach ($ips as $ip) {
-            if (!self::isPublicIp($ip)) {
+            if (self::isPublicIp($ip)) {
+                $public[] = $ip;
+                continue;
+            }
+            // Cloudflare bisa mengembalikan AAAA NAT64 (64:ff9b::/96) untuk
+            // host yang tetap punya A publik; abaikan record translasi itu,
+            // tetapi tolak host yang punya IP privat/reserved sungguhan.
+            if (!self::isNat64WellKnownIp($ip)) {
                 return null;
             }
         }
-        return ['host' => $host, 'port' => $port, 'ip' => $ips[0]];
+        if ($public === []) {
+            return null;
+        }
+        return ['host' => $host, 'port' => $port, 'ip' => $public[0]];
+    }
+
+    private static function isNat64WellKnownIp(string $ip): bool
+    {
+        $packed = @inet_pton(trim($ip, '[]'));
+        return is_string($packed)
+            && strlen($packed) === 16
+            && substr($packed, 0, 12) === "\x00\x64\xff\x9b\x00\x00\x00\x00\x00\x00\x00\x00";
     }
 
     /** @param array{host:string,port:int,ip:string} $target */
