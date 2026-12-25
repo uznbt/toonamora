@@ -286,7 +286,15 @@
   font-size: 0.55rem;
   font-weight: 700;
   letter-spacing: 0.04em;
+  text-decoration: none;
   text-transform: uppercase;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+a.detail-genre:hover,
+a.detail-genre:focus-visible {
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
 }
 
 .detail-synopsis h2 {
@@ -561,6 +569,7 @@ button.chapter-link {
 .chapter-link.is-selected { border-color: var(--ui-accent); color: var(--ui-accent); }
 
 .chapter-check {
+  position: relative;
   display: inline-flex;
   width: 1.05rem;
   height: 1.05rem;
@@ -570,6 +579,13 @@ button.chapter-link {
   border: 1px solid var(--ui-line);
   border-radius: 50%;
   color: var(--ui-accent);
+  touch-action: none;
+}
+
+.chapter-check::after {
+  content: "";
+  position: absolute;
+  inset: -0.7rem;
 }
 
 .chapter-check svg { width: 0.7rem; height: 0.7rem; }

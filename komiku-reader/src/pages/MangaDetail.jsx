@@ -147,6 +147,7 @@ export default function MangaDetail() {
   const lastPickerKeyRef = useRef('');
   const selectModeRef = useRef(selectMode);
   const visibleChapterUrlsRef = useRef([]);
+  const selectedChaptersRef = useRef(new Set());
   const fetchedSelectionRef = useRef('');
 
   const [previewData, setPreviewData] = useState(null);
@@ -185,11 +186,15 @@ export default function MangaDetail() {
   }, [selectMode]);
 
   useEffect(() => {
-    const LONG_PRESS_MS = 380;
-    const MOVE_CANCEL_PX = 8;
-    const DRAG_THRESHOLD_PX = 5;
+    selectedChaptersRef.current = selectedChapters;
+  }, [selectedChapters]);
 
-    let timer = 0;
+  useEffect(() => {
+    const DRAG_THRESHOLD_PX = 8;
+    const CIRCLE_DRAG_PX = 12;
+    const LONG_PRESS_MS = 450;
+
+    let longPressTimer = 0;
     let scrollFrame = 0;
     let suppressClick = false;
     let suppressTimer = 0;
@@ -202,9 +207,10 @@ export default function MangaDetail() {
       scrollFrame = 0;
     };
 
-    const clearPressTimer = () => {
-      if (timer) window.clearTimeout(timer);
-      timer = 0;
+    const clearLongPress = () => {
+      if (!longPressTimer) return;
+      window.clearTimeout(longPressTimer);
+      longPressTimer = 0;
     };
 
     const clearSuppressSoon = () => {
@@ -215,7 +221,17 @@ export default function MangaDetail() {
       }, 320);
     };
 
-    const applyRange = (fromUrl, toUrl, intent) => {
+    const toggleUrl = (url) => {
+      if (!url) return;
+      setSelectedChapters((prev) => {
+        const next = new Set(prev);
+        if (next.has(url)) next.delete(url);
+        else next.add(url);
+        return next;
+      });
+    };
+
+    const applyRange = (baseSelection, fromUrl, toUrl, intent) => {
       const urls = visibleChapterUrlsRef.current;
       const toIndex = urls.indexOf(toUrl);
       if (toIndex === -1) return;
@@ -223,22 +239,16 @@ export default function MangaDetail() {
       const start = Math.min(fromIndex === -1 ? toIndex : fromIndex, toIndex);
       const end = Math.max(fromIndex === -1 ? toIndex : fromIndex, toIndex);
       setSelectedChapters((prev) => {
-        const next = new Set(prev);
-        let changed = false;
+        const next = new Set(baseSelection);
         for (let i = start; i <= end; i += 1) {
           const url = urls[i];
-          const has = next.has(url);
-          if (intent === 'select') {
-            if (!has) {
-              next.add(url);
-              changed = true;
-            }
-          } else if (has) {
-            next.delete(url);
-            changed = true;
-          }
+          if (intent === 'select') next.add(url);
+          else next.delete(url);
         }
-        return changed ? next : prev;
+        if (next.size === prev.size && [...next].every((url) => prev.has(url))) {
+          return prev;
+        }
+        return next;
       });
     };
 
@@ -254,9 +264,8 @@ export default function MangaDetail() {
       if (!link) return;
       const url = link.getAttribute('data-chapter-url');
       if (!url || url === gesture.lastUrl) return;
-      const fromUrl = gesture.lastUrl || gesture.startUrl;
       gesture.lastUrl = url;
-      applyRange(fromUrl, url, gesture.intent);
+      applyRange(gesture.baseSelection, gesture.startUrl, url, gesture.intent);
     };
 
     const edgeSpeed = (y) => {
@@ -289,24 +298,44 @@ export default function MangaDetail() {
       }
     };
 
-    const startDrag = (intent) => {
+    const startDrag = () => {
       if (!gesture) return;
-      clearPressTimer();
+      clearLongPress();
+      const enteringSelect = !gesture.inSelect;
       gesture.mode = 'drag';
-      gesture.intent = intent;
+      gesture.intent = gesture.startSelected ? 'deselect' : 'select';
       gesture.lastUrl = '';
       suppressClick = true;
+      if (enteringSelect) {
+        gesture.inSelect = true;
+        selectModeRef.current = true;
+        setSelectMode(true);
+        setQueueNote('');
+      }
       try {
         navigator.vibrate?.(8);
       } catch {}
+      applyRange(gesture.baseSelection, gesture.startUrl, gesture.startUrl, gesture.intent);
       applyAt(pointer.x, pointer.y);
       updateAutoScroll();
     };
 
     const cancelGesture = () => {
-      clearPressTimer();
+      clearLongPress();
       stopScroll();
       gesture = null;
+    };
+
+    const completePendingTap = () => {
+      if (!gesture || gesture.mode !== 'pending' || gesture.pointerType === 'mouse' || !gesture.inSelect) {
+        return false;
+      }
+      const url = gesture.startUrl;
+      cancelGesture();
+      suppressClick = true;
+      clearSuppressSoon();
+      toggleUrl(url);
+      return true;
     };
 
     const onPointerDown = (event) => {
@@ -319,71 +348,66 @@ export default function MangaDetail() {
       pointer.x = event.clientX;
       pointer.y = event.clientY;
       const inSelect = selectModeRef.current;
+      const pointerType = event.pointerType || 'mouse';
+      const startUrl = link.getAttribute('data-chapter-url');
+      const startSelected = link.classList.contains('is-selected');
+      const isCircle = Boolean(event.target?.closest?.('.chapter-check'));
       gesture = {
         pointerId: event.pointerId,
-        pointerType: event.pointerType || 'mouse',
+        pointerType,
         startX: event.clientX,
         startY: event.clientY,
-        startUrl: link.getAttribute('data-chapter-url'),
-        startSelected: link.classList.contains('is-selected'),
+        startUrl,
+        startSelected,
+        baseSelection: new Set(selectedChaptersRef.current),
         inSelect,
         mode: 'pending',
         intent: 'select',
         lastUrl: '',
       };
-      if (gesture.pointerType === 'mouse') {
+      if (pointerType === 'mouse') {
         if (!inSelect) gesture.mode = 'cancelled';
         return;
       }
-      if (!inSelect && gesture.pointerType !== 'mouse') {
-        timer = window.setTimeout(() => {
-          timer = 0;
-          if (!gesture || gesture.mode !== 'pending') return;
-          gesture.mode = 'drag';
-          gesture.intent = 'select';
-          gesture.lastUrl = gesture.startUrl;
-          suppressClick = true;
-          try {
-            navigator.vibrate?.(8);
-          } catch {}
-          selectModeRef.current = true;
-          setSelectMode(true);
-          setSelectedChapters(new Set([gesture.startUrl]));
-          setQueueNote('');
-          updateAutoScroll();
-        }, LONG_PRESS_MS);
+      if (inSelect && isCircle) {
+        suppressClick = true;
+        clearSuppressSoon();
+        toggleUrl(startUrl);
+        gesture.mode = 'circle';
+        gesture.intent = startSelected ? 'deselect' : 'select';
+        return;
       }
+      const pointerId = event.pointerId;
+      longPressTimer = window.setTimeout(() => {
+        longPressTimer = 0;
+        if (!gesture || gesture.pointerId !== pointerId || gesture.mode !== 'pending') return;
+        startDrag();
+      }, LONG_PRESS_MS);
     };
 
     const onPointerMove = (event) => {
       if (!gesture || event.pointerId !== gesture.pointerId) return;
       pointer.x = event.clientX;
       pointer.y = event.clientY;
-      if (gesture.mode === 'pending') {
-        const dx = event.clientX - gesture.startX;
-        const dy = event.clientY - gesture.startY;
-        const dist = Math.hypot(dx, dy);
-        if (gesture.inSelect) {
-          if (dist < DRAG_THRESHOLD_PX) return;
-          startDrag(gesture.startSelected ? 'deselect' : 'select');
-          return;
-        }
-        if (gesture.pointerType === 'mouse') return;
-        if (dist > MOVE_CANCEL_PX) {
-          clearPressTimer();
-          gesture.mode = 'cancelled';
-        }
-        return;
-      }
       if (gesture.mode === 'drag') {
         if (gesture.pointerType === 'mouse') event.preventDefault();
         applyAt(event.clientX, event.clientY);
         updateAutoScroll();
+        return;
       }
+      const dist = Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY);
+      if (gesture.mode === 'circle') {
+        if (dist >= CIRCLE_DRAG_PX) startDrag();
+        return;
+      }
+      if (gesture.mode !== 'pending' || dist < DRAG_THRESHOLD_PX) return;
+      if (gesture.pointerType === 'mouse') startDrag();
+      else cancelGesture();
     };
 
     const onPointerUp = (event) => {
       if (!gesture || event.pointerId !== gesture.pointerId) return;
+      if (completePendingTap()) return;
       if (gesture.mode === 'drag' && suppressClick) clearSuppressSoon();
       cancelGesture();
     };
@@ -398,41 +422,40 @@ export default function MangaDetail() {
 
     const onTouchMove = (event) => {
       if (!gesture || gesture.pointerType === 'mouse') return;
-      if (gesture.mode === 'drag') {
+      const touch = event.touches?.[0];
+      if (!touch) return;
+      pointer.x = touch.clientX;
+      pointer.y = touch.clientY;
+      if (gesture.mode === 'circle' || gesture.mode === 'drag') {
         if (event.cancelable) event.preventDefault();
-        const touch = event.touches?.[0];
-        if (touch) {
-          pointer.x = touch.clientX;
-          pointer.y = touch.clientY;
-          applyAt(touch.clientX, touch.clientY);
-          updateAutoScroll();
-        }
+      }
+      if (gesture.mode === 'drag') {
+        applyAt(touch.clientX, touch.clientY);
+        updateAutoScroll();
         return;
       }
-      if (gesture.mode === 'pending') {
-        const touch = event.touches?.[0];
-        if (!touch) return;
-        const dist = Math.hypot(touch.clientX - gesture.startX, touch.clientY - gesture.startY);
-        if (gesture.inSelect) {
-          if (dist < DRAG_THRESHOLD_PX) return;
-          if (event.cancelable) event.preventDefault();
-          pointer.x = touch.clientX;
-          pointer.y = touch.clientY;
-          startDrag(gesture.startSelected ? 'deselect' : 'select');
-          return;
-        }
-        if (dist > MOVE_CANCEL_PX) {
-          clearPressTimer();
-          gesture.mode = 'cancelled';
-        }
+      const dist = Math.hypot(touch.clientX - gesture.startX, touch.clientY - gesture.startY);
+      if (gesture.mode === 'circle') {
+        if (dist >= CIRCLE_DRAG_PX) startDrag();
+        return;
       }
+      if (gesture.mode === 'pending' && dist >= DRAG_THRESHOLD_PX) cancelGesture();
     };
 
     const onTouchEnd = (event) => {
       if (!gesture || gesture.pointerType === 'mouse') return;
       if (event.touches && event.touches.length > 0) return;
-      if (gesture.mode === 'drag' && suppressClick) clearSuppressSoon();
+      if (event.type === 'touchcancel') {
+        cancelGesture();
+        return;
+      }
+      if (completePendingTap()) return;
+      if (gesture.mode === 'drag') clearSuppressSoon();
       cancelGesture();
+    };
+
+    const onScroll = () => {
+      if (gesture && gesture.mode === 'pending') cancelGesture();
     };
 
     const onContextMenu = (event) => {
@@ -463,6 +486,7 @@ export default function MangaDetail() {
     document.addEventListener('touchmove', onTouchMove, { passive: false, capture: true });
     document.addEventListener('touchend', onTouchEnd, true);
     document.addEventListener('touchcancel', onTouchEnd, true);
+    document.addEventListener('scroll', onScroll, true);
     document.addEventListener('contextmenu', onContextMenu);
     document.addEventListener('click', onClickCapture, true);
     document.addEventListener('dragstart', onDragStart);
@@ -477,6 +501,7 @@ export default function MangaDetail() {
       document.removeEventListener('touchmove', onTouchMove, true);
       document.removeEventListener('touchend', onTouchEnd, true);
       document.removeEventListener('touchcancel', onTouchEnd, true);
+      document.removeEventListener('scroll', onScroll, true);
       document.removeEventListener('contextmenu', onContextMenu);
       document.removeEventListener('click', onClickCapture, true);
       document.removeEventListener('dragstart', onDragStart);
@@ -1253,9 +1278,22 @@ export default function MangaDetail() {
 
           {manga.genres?.length > 0 && (
             <div className="detail-genres" aria-label="Genre">
-              {manga.genres.map(genre => (
-                <span key={genre} className="detail-genre">{genre}</span>
-              ))}
+              {manga.genres.map(genre => {
+                const genreSlug = normalizeGenreKey(genre);
+                if (!genreSlug) {
+                  return <span key={genre} className="detail-genre">{genre}</span>;
+                }
+                return (
+                  <Link
+                    key={genre}
+                    to={`/pustaka?genre=${encodeURIComponent(genreSlug)}`}
+                    className="detail-genre"
+                    title={`Lihat genre ${genre} di Pustaka`}
+                  >
+                    {genre}
+                  </Link>
+                );
+              })}
             </div>
           )}
 
