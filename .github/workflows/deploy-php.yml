@@ -1,0 +1,39 @@
+name: Deploy PHP
+
+# Upload kode PHP web reader ke cPanel lewat UAPI Fileman. Frontend dan data
+# runtime (storage/config.php, cache, katalog) tidak disentuh workflow ini.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: toonamora-deploy-php
+  cancel-in-progress: false
+
+jobs:
+  deploy-php:
+    name: Deploy PHP ke cPanel
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          lfs: false
+
+      - name: Siapkan Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Sinkronkan PHP ke cPanel
+        env:
+          CPANEL_HOST: ${{ secrets.CPANEL_HOST }}
+          CPANEL_USER: ${{ secrets.CPANEL_USER }}
+          CPANEL_API_TOKEN: ${{ secrets.CPANEL_API_TOKEN }}
+          PHP_SRC_DIR: php-web
+          REMOTE_PHP_DIR: /home/omnitoon/public_html
+        run: node .github/scripts/deploy-php.mjs
