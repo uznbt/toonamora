@@ -22,9 +22,10 @@ pub mod util;
 pub mod web_push;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::path::{Path as FsPath, PathBuf};
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
 use axum::body::Body;
@@ -3569,12 +3570,98 @@ async fn api_ui_status() -> Response {
     ok(ui_sync::status_json())
 }
 
+// Samakan perlindungan endpoint push Rust dengan PHP: maksimal 20 request
+// per IP per 10 menit untuk masing-masing endpoint. Rate limiter ini bersifat
+// in-memory dan dibatasi jumlah bucket agar tidak tumbuh tanpa batas.
+const PUSH_RATE_LIMIT: usize = 20;
+const PUSH_RATE_WINDOW: Duration = Duration::from_secs(600);
+const PUSH_RATE_BUCKET_LIMIT: usize = 8192;
+static PUSH_RATE_WINDOWS: Lazy<Mutex<HashMap<String, Vec<Instant>>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
+
+/// Samakan pengelompokan IPv6 dengan PHP: satu pelanggan /64 dihitung sebagai
+/// satu klien, sedangkan alamat IPv4-mapped diperlakukan sebagai IPv4.
+fn rate_limit_ip_key(ip: IpAddr) -> String {
+    match ip {
+        IpAddr::V4(v4) => v4.to_string(),
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return v4.to_string();
+            }
+            let segments = v6.segments();
+            Ipv6Addr::new(segments[0], segments[1], segments[2], segments[3], 0, 0, 0, 0)
+                .to_string()
+        }
+    }
+}
+
+fn push_client_ip(peer: SocketAddr, headers: &HeaderMap) -> String {
+    // Cloudflare Tunnel meneruskan request ke origin loopback dengan Host
+    // publik. Hanya percayai CF-Connecting-IP pada kondisi itu; request lokal
+    // biasa dan request yang di-bind ke interface publik memakai IP peer TCP.
+    let proxied = peer.ip().is_loopback()
+        && headers.contains_key("cf-ray")
+        && host_header(headers).is_some_and(|host| !host_is_loopback(host));
+    let ip = if proxied {
+        headers
+            .get("cf-connecting-ip")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.trim().parse::<IpAddr>().ok())
+            .unwrap_or(peer.ip())
+    } else {
+        peer.ip()
+    };
+    rate_limit_ip_key(ip)
+}
+
+fn allow_push_request(peer: SocketAddr, headers: &HeaderMap, endpoint: &str) -> bool {
+    let key = format!("{endpoint}:{}", push_client_ip(peer, headers));
+    let now = Instant::now();
+    let mut windows = PUSH_RATE_WINDOWS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+    // Bersihkan bucket kedaluwarsa pada setiap request.
+    windows.retain(|_, requests| {
+        requests.retain(|at| now.saturating_duration_since(*at) < PUSH_RATE_WINDOW);
+        !requests.is_empty()
+    });
+
+    // Fail closed jika tabel bucket mencapai batas, supaya alamat IP acak
+    // tidak dapat membuat penggunaan memori tumbuh tanpa batas.
+    if !windows.contains_key(&key) && windows.len() >= PUSH_RATE_BUCKET_LIMIT {
+        return false;
+    }
+    let requests = windows.entry(key).or_default();
+    if requests.len() >= PUSH_RATE_LIMIT {
+        return false;
+    }
+    requests.push(now);
+    true
+}
+
+fn push_rate_limited() -> Response {
+    let mut response = error(
+        StatusCode::TOO_MANY_REQUESTS,
+        "Terlalu banyak permintaan. Coba lagi beberapa menit lagi.",
+    );
+    response
+        .headers_mut()
+        .insert(header::RETRY_AFTER, HeaderValue::from_static("600"));
+    response
+}
+
 /// Browser web push registration: stores the FID and desired topic list. An
 /// empty list removes the subscription so a device with every category off is
 /// not woken by pushes.
 async fn api_push_register(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     payload: Result<Json<Value>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
+    if !allow_push_request(peer, &headers, "push_register") {
+        return push_rate_limited();
+    }
     let body = match payload {
         Ok(Json(value)) => value,
         Err(_) => return error(StatusCode::BAD_REQUEST, "JSON tidak valid"),
@@ -3599,8 +3686,13 @@ async fn api_push_register(
 }
 
 async fn api_push_unregister(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     payload: Result<Json<Value>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
+    if !allow_push_request(peer, &headers, "push_unregister") {
+        return push_rate_limited();
+    }
     let body = match payload {
         Ok(Json(value)) => value,
         Err(_) => return error(StatusCode::BAD_REQUEST, "JSON tidak valid"),
@@ -4641,15 +4733,15 @@ pub async fn shutdown_signal() {
 mod tests {
     use super::{
         IMAGE_DOWNLOAD_ATTEMPTS, IMAGE_DOWNLOAD_TIMEOUT, IMAGE_PROXY_ATTEMPTS,
-        IMAGE_PROXY_TIMEOUT, apply_csp_nonce, app_bootstrap_response, build_offline_tile_manifest,
-        collect_allowed_pages, csp_header_value, csp_nonce, db, external_detail_from_value,
-        freshness, is_local_request, is_loopback_request, is_tunnel_proxy_request,
-        normalized_chapter_url, offline_json, parse_byte_range, proxify_pages, query_token,
-        read_offline_tile_manifest, redirect_image_target, request_has_app_token,
-        manga_type_label, safe_dist_path, serve_catchall, token_matches, util,
-        validate_image_url,
+        IMAGE_PROXY_TIMEOUT, allow_push_request, apply_csp_nonce, app_bootstrap_response,
+        build_offline_tile_manifest, collect_allowed_pages, csp_header_value, csp_nonce, db,
+        external_detail_from_value, freshness, is_local_request, is_loopback_request,
+        is_tunnel_proxy_request, manga_type_label, normalized_chapter_url, offline_json,
+        parse_byte_range, proxify_pages, push_client_ip, query_token, rate_limit_ip_key,
+        read_offline_tile_manifest, redirect_image_target, request_has_app_token, safe_dist_path,
+        serve_catchall, token_matches, util, validate_image_url,
     };
-    use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+    use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
     use serde_json::json;
     use std::net::SocketAddr;
     use std::path::PathBuf;
@@ -5184,5 +5276,63 @@ mod tests {
             Some("/api/offline_image?manga_slug=manga&chapter_slug=chapter-1-abcd1234&filename=003.jpg")
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn push_rate_limit_allows_twenty_then_blocks_per_endpoint() {
+        let peer: SocketAddr = "203.0.113.10:1234".parse().unwrap();
+        let headers = HeaderMap::new();
+        for _ in 0..20 {
+            assert!(allow_push_request(peer, &headers, "test_push_a"));
+        }
+        assert!(!allow_push_request(peer, &headers, "test_push_a"));
+        assert!(allow_push_request(peer, &headers, "test_push_b"));
+
+        let other: SocketAddr = "203.0.113.11:1234".parse().unwrap();
+        assert!(allow_push_request(other, &headers, "test_push_a"));
+    }
+
+    #[test]
+    fn push_rate_limit_groups_ipv6_per_64() {
+        let first: SocketAddr = "[2001:db8:1:2::1]:1234".parse().unwrap();
+        let same_network: SocketAddr = "[2001:db8:1:2::2]:1234".parse().unwrap();
+        let other_network: SocketAddr = "[2001:db8:1:3::1]:1234".parse().unwrap();
+        let headers = HeaderMap::new();
+
+        for _ in 0..20 {
+            assert!(allow_push_request(first, &headers, "test_push_v6"));
+        }
+        assert!(!allow_push_request(same_network, &headers, "test_push_v6"));
+        assert!(allow_push_request(other_network, &headers, "test_push_v6"));
+        assert_eq!(
+            rate_limit_ip_key("::ffff:203.0.113.9".parse().unwrap()),
+            "203.0.113.9"
+        );
+    }
+
+    #[test]
+    fn push_client_ip_trusts_cf_header_only_for_proxied_host() {
+        let peer: SocketAddr = "127.0.0.1:5000".parse().unwrap();
+        let mut proxied = headers("toonamora.my.id");
+        proxied.insert(
+            HeaderName::from_static("cf-ray"),
+            HeaderValue::from_static("abc"),
+        );
+        proxied.insert(
+            HeaderName::from_static("cf-connecting-ip"),
+            HeaderValue::from_static("198.51.100.7"),
+        );
+        assert_eq!(push_client_ip(peer, &proxied), "198.51.100.7");
+
+        let mut local = headers("127.0.0.1:47821");
+        local.insert(
+            HeaderName::from_static("cf-ray"),
+            HeaderValue::from_static("abc"),
+        );
+        local.insert(
+            HeaderName::from_static("cf-connecting-ip"),
+            HeaderValue::from_static("198.51.100.7"),
+        );
+        assert_eq!(push_client_ip(peer, &local), "127.0.0.1");
     }
 }
