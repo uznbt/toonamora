@@ -403,11 +403,32 @@ final class Scrapers
             }
         }
         Freshness::stampFetched($fresh, Freshness::now());
+        // Judul BARU hanya disimpan bila slug-nya persis kanonik. Tanpa ini siapa pun
+        // bisa membuat duplikat katalog lewat variasi huruf besar atau %xx.
+        if ($existing === null && !self::isStorableNewSlug($slug, $res['url'], $fresh)) {
+            return $fresh;
+        }
         try {
             Catalog::writeDetail($slug, $fresh);
         } catch (Throwable) {
         }
         return $fresh;
+    }
+
+    private static function isStorableNewSlug(string $slug, string $effectiveUrl, array $detail): bool
+    {
+        if ($detail['chapters'] === []) {
+            return false;
+        }
+        // %xx yang mengodekan karakter ASCII biasa = alias dari slug lain.
+        preg_match_all('/%([0-9A-Fa-f]{2})/', $slug, $m);
+        foreach ($m[1] as $hex) {
+            if (preg_match('/[A-Za-z0-9._~-]/', chr((int)hexdec($hex)))) {
+                return false;
+            }
+        }
+        $path = (string)(parse_url($effectiveUrl, PHP_URL_PATH) ?: '');
+        return rtrim($path, '/') === '/manga/' . $slug;
     }
 
     /** @return array<string,mixed> */
