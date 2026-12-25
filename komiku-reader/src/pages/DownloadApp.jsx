@@ -309,26 +309,18 @@ function DownloadPage() {
         </div>
 
         {desktopHero ? (
-          <figure className="dl-qr-panel" aria-labelledby="download-qr-title">
+          <figure className="dl-qr-panel">
             <div className="dl-qr-code">
               <img
-                src="/download/qr-android.png"
-                width="592"
-                height="592"
-                alt="QR untuk mengunduh APK Android ToonAmora di toonamora.my.id/apk"
+                src="/download/qr-android.png?v=2"
+                width="464"
+                height="464"
+                alt="QR untuk mengunduh APK Android ToonAmora"
                 fetchPriority="high"
                 decoding="async"
               />
             </div>
-            <figcaption className="dl-qr-copy">
-              <p className="kicker">Android lewat QR</p>
-              <h2 id="download-qr-title" className="dl-qr-title">Scan dari HP Android.</h2>
-              <p className="dl-qr-text">
-                Arsitektur perangkat dicek otomatis. APK 64-bit atau 32-bit yang
-                cocok langsung diunduh tanpa membuka halaman ini.
-              </p>
-              <p className="dl-qr-url">toonamora.my.id/apk</p>
-            </figcaption>
+            <figcaption className="dl-qr-caption">Scan untuk unduh di Android.</figcaption>
           </figure>
         ) : (
           <figure className="dl-hero-visual">
