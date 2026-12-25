@@ -4324,6 +4324,7 @@ html.reader-chrome-hidden .window-drag-strip { pointer-events: none; }
   border: 1px solid var(--ui-line);
   border-radius: 50%;
   color: var(--ui-accent);
+  touch-action: none;
 }
 
 .manga-picker-check::after {

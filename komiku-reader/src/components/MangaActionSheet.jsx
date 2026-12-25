@@ -101,7 +101,7 @@ export default function MangaActionSheet({ manga, onClose }) {
   useEffect(() => {
     if (!pickerOpen) return undefined;
     const DRAG_THRESHOLD_PX = 8;
-    const CIRCLE_CANCEL_PX = 14;
+    const CIRCLE_DRAG_PX = 12;
     const LONG_PRESS_MS = 450;
 
     let scrollFrame = 0;
@@ -139,7 +139,17 @@ export default function MangaActionSheet({ manga, onClose }) {
       });
     };
 
-    const applyRange = (fromUrl, toUrl, intent) => {
+    const readSelectedUrls = () => new Set(
+      Array.from(
+        document.querySelectorAll(
+          '.manga-picker-list .manga-picker-row.is-selected[data-chapter-url]',
+        ),
+      )
+        .map((row) => row.getAttribute('data-chapter-url'))
+        .filter(Boolean),
+    );
+
+    const applyRange = (baseSelection, fromUrl, toUrl, intent) => {
       const urls = visiblePickerUrlsRef.current;
       const toIndex = urls.indexOf(toUrl);
       if (toIndex === -1) return;
@@ -147,22 +157,16 @@ export default function MangaActionSheet({ manga, onClose }) {
       const start = Math.min(fromIndex === -1 ? toIndex : fromIndex, toIndex);
       const end = Math.max(fromIndex === -1 ? toIndex : fromIndex, toIndex);
       setSelectedChapters((prev) => {
-        const next = new Set(prev);
-        let changed = false;
+        const next = new Set(baseSelection);
         for (let i = start; i <= end; i += 1) {
           const url = urls[i];
-          const has = next.has(url);
-          if (intent === 'select') {
-            if (!has) {
-              next.add(url);
-              changed = true;
-            }
-          } else if (has) {
-            next.delete(url);
-            changed = true;
-          }
+          if (intent === 'select') next.add(url);
+          else next.delete(url);
         }
-        return changed ? next : prev;
+        if (next.size === prev.size && [...next].every((url) => prev.has(url))) {
+          return prev;
+        }
+        return next;
       });
     };
 
@@ -178,9 +182,8 @@ export default function MangaActionSheet({ manga, onClose }) {
       if (!row) return;
       const url = row.getAttribute('data-chapter-url');
       if (!url || url === gesture.lastUrl) return;
-      const fromUrl = gesture.lastUrl || gesture.startUrl;
       gesture.lastUrl = url;
-      applyRange(fromUrl, url, gesture.intent);
+      applyRange(gesture.baseSelection, gesture.startUrl, url, gesture.intent);
     };
 
     const edgeSpeed = (y) => {
@@ -254,20 +257,24 @@ export default function MangaActionSheet({ manga, onClose }) {
       pointer.x = event.clientX;
       pointer.y = event.clientY;
       const pointerType = event.pointerType || 'mouse';
+      const startUrl = row.getAttribute('data-chapter-url');
+      const startSelected = row.classList.contains('is-selected');
+      const baseSelection = readSelectedUrls();
       const isCircle = Boolean(event.target?.closest?.('.manga-picker-check'));
       if (pointerType !== 'mouse' && isCircle) {
         suppressClick = true;
         clearSuppressSoon();
-        toggleUrl(row.getAttribute('data-chapter-url'));
+        toggleUrl(startUrl);
         gesture = {
           pointerId: event.pointerId,
           pointerType,
           startX: event.clientX,
           startY: event.clientY,
-          startUrl: row.getAttribute('data-chapter-url'),
-          startSelected: row.classList.contains('is-selected'),
+          startUrl,
+          startSelected,
+          baseSelection,
           mode: 'circle',
-          intent: 'select',
+          intent: startSelected ? 'deselect' : 'select',
           lastUrl: '',
         };
         return;
@@ -277,8 +284,9 @@ export default function MangaActionSheet({ manga, onClose }) {
         pointerType,
         startX: event.clientX,
         startY: event.clientY,
-        startUrl: row.getAttribute('data-chapter-url'),
-        startSelected: row.classList.contains('is-selected'),
+        startUrl,
+        startSelected,
+        baseSelection,
         mode: 'pending',
         intent: 'select',
         lastUrl: '',
@@ -305,10 +313,7 @@ export default function MangaActionSheet({ manga, onClose }) {
       }
       const dist = Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY);
       if (gesture.mode === 'circle') {
-        if (dist >= CIRCLE_CANCEL_PX) {
-          toggleUrl(gesture.startUrl);
-          cancelGesture();
-        }
+        if (dist >= CIRCLE_DRAG_PX) startDrag();
         return;
       }
       if (dist < DRAG_THRESHOLD_PX) return;
@@ -335,18 +340,17 @@ export default function MangaActionSheet({ manga, onClose }) {
       if (!touch) return;
       pointer.x = touch.clientX;
       pointer.y = touch.clientY;
-      if (gesture.mode === 'drag') {
+      if (gesture.mode === 'circle' || gesture.mode === 'drag') {
         if (event.cancelable) event.preventDefault();
+      }
+      if (gesture.mode === 'drag') {
         applyAt(touch.clientX, touch.clientY);
         updateAutoScroll();
         return;
       }
       const dist = Math.hypot(touch.clientX - gesture.startX, touch.clientY - gesture.startY);
       if (gesture.mode === 'circle') {
-        if (dist >= CIRCLE_CANCEL_PX) {
-          toggleUrl(gesture.startUrl);
-          cancelGesture();
-        }
+        if (dist >= CIRCLE_DRAG_PX) startDrag();
         return;
       }
       if (dist >= DRAG_THRESHOLD_PX) cancelGesture();
