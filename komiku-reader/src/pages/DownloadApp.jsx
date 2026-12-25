@@ -13,6 +13,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import RailDiamond from '../components/RailDiamond';
+import useMediaQuery from '../lib/useMediaQuery';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import {
   LINUX_DISTROS,
@@ -169,6 +170,7 @@ function DownloadPage() {
   const location = useLocation();
   const releases = useReleases();
   const deviceProfile = useDeviceProfile();
+  const desktopHero = useMediaQuery('(min-width: 960px)');
   const [linuxDistroPref, setLinuxDistroPref] = useState(() => readStoredLinuxDistro());
   const platforms = useMemo(() => {
     const raw = releases.data?.platforms;
@@ -306,30 +308,54 @@ function DownloadPage() {
           </div>
         </div>
 
-        <figure className="dl-hero-visual">
-          <div className="dl-shot-stage">
-            <div className="dl-shot dl-shot-desktop">
+        {desktopHero ? (
+          <figure className="dl-qr-panel" aria-labelledby="download-qr-title">
+            <div className="dl-qr-code">
               <img
-                src="/download/shot-desktop.webp"
-                width="1428"
-                height="896"
-                alt="Beranda ToonAmora di desktop: pilihan hari ini, pembaruan chapter, dan peringkat mingguan."
+                src="/download/qr-android.png"
+                width="592"
+                height="592"
+                alt="QR untuk mengunduh APK Android ToonAmora di toonamora.my.id/apk"
                 fetchPriority="high"
                 decoding="async"
               />
             </div>
-            <div className="dl-shot dl-shot-mobile">
-              <img
-                src="/download/shot-mobile.webp"
-                width="378"
-                height="840"
-                alt="Beranda ToonAmora di Android dengan pilihan hari ini dan daftar pembaruan."
-                loading="lazy"
-                decoding="async"
-              />
+            <figcaption className="dl-qr-copy">
+              <p className="kicker">Android lewat QR</p>
+              <h2 id="download-qr-title" className="dl-qr-title">Scan dari HP Android.</h2>
+              <p className="dl-qr-text">
+                Arsitektur perangkat dicek otomatis. APK 64-bit atau 32-bit yang
+                cocok langsung diunduh tanpa membuka halaman ini.
+              </p>
+              <p className="dl-qr-url">toonamora.my.id/apk</p>
+            </figcaption>
+          </figure>
+        ) : (
+          <figure className="dl-hero-visual">
+            <div className="dl-shot-stage">
+              <div className="dl-shot dl-shot-desktop">
+                <img
+                  src="/download/shot-desktop.webp"
+                  width="1428"
+                  height="896"
+                  alt="Beranda ToonAmora di desktop: pilihan hari ini, pembaruan chapter, dan peringkat mingguan."
+                  fetchPriority="high"
+                  decoding="async"
+                />
+              </div>
+              <div className="dl-shot dl-shot-mobile">
+                <img
+                  src="/download/shot-mobile.webp"
+                  width="378"
+                  height="840"
+                  alt="Beranda ToonAmora di Android dengan pilihan hari ini dan daftar pembaruan."
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
             </div>
-          </div>
-        </figure>
+          </figure>
+        )}
       </section>
 
       <div className="dl-stats" role="list" aria-label="Ringkasan rilis">

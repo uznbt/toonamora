@@ -35,6 +35,9 @@ AddDefaultCharset UTF-8
     # API PHP.
     RewriteRule ^api(?:/.*)?$ api.php [QSA,L]
 
+    # Jalur unduh langsung APK Android untuk QR statis.
+    RewriteRule ^apk/?$ apk.php [QSA,L]
+
     # Sitemap dinamis: indeks dan sitemap anak.
     RewriteRule ^sitemap-manga-([0-9]+)\.xml$ /sitemap-katalog-$1.xml [R=301,L]
     RewriteRule ^sitemap\.xml$ sitemap.php?part=index [QSA,L]

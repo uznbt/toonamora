@@ -18,6 +18,7 @@ import MangaTileSkeleton from './components/MangaTileSkeleton';
 import AgeGate from './components/AgeGate';
 import ReaderLoadingSkeleton from './components/ReaderLoadingSkeleton';
 import AuthLoadingSkeleton from './components/auth/AuthLoadingSkeleton';
+import DownloadLoadingSkeleton from './components/DownloadLoadingSkeleton';
 
 // Lazy load pages agar tidak berat di HP saat pertama kali buka
 const Home = lazy(() => import('./pages/Home'));
@@ -226,8 +227,10 @@ export default function App() {
       ? <ReaderLoadingSkeleton slug={readerSlug} source={readerSource} />
       : isAuthPage
         ? <AuthLoadingSkeleton />
-        : <PageLoader />
-  ), [isReaderPage, isAuthPage, readerSlug, readerSource]);
+        : isDownloadPage
+          ? <DownloadLoadingSkeleton />
+          : <PageLoader />
+  ), [isReaderPage, isAuthPage, isDownloadPage, readerSlug, readerSource]);
 
   const mangaCacheValue = useMemo(() => ({
     homeCache,

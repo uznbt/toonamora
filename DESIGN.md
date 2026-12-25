@@ -4,7 +4,7 @@ Dokumen ini adalah sumber arah visual untuk ToonAmora. Filter antislop dipakai d
 
 Sumber utama:
 
-- `komiku-reader/src/index.css`: token tema, tipografi dasar, tombol, tile, pengaturan, pager, rail, bottom nav, motion, reduced motion, scrollbar, serta kelas lintas halaman dan fallback loading (`.reader-main`, `.reader-loading-*`, `.reader-toast`, `.tunnel-note`, `.downloads-progress`, `.library-empty`).
+- `komiku-reader/src/index.css`: token tema, tipografi dasar, tombol, tile, pengaturan, pager, rail, bottom nav, motion, reduced motion, scrollbar, serta kelas lintas halaman dan fallback loading (`.reader-main`, `.reader-loading-*`, `.reader-toast`, `.tunnel-note`, `.downloads-progress`, `.dl-page-loading-*`, `.library-empty`).
 - `komiku-reader/src/HomeLayout.css` dan `HomeMobile.css`: hero, front page desktop, kepadatan dan urutan section mobile.
 - `komiku-reader/src/AuthShared.css` dan `Auth.css`: showcase auth, kartu kaca, form, akun.
 - `komiku-reader/src/Catalog.css`: splash catalog pertama kali.
@@ -427,6 +427,7 @@ Pustaka adalah halaman indeks, bukan feed kedua.
 ## Pencarian, catalog, unduhan, dan halaman status
 
 - **Catalog first-run** (`CatalogGate`): halaman splash logo saja, latar `--ui-bg`, logo lebar `clamp(4.5rem, 11vw, 6rem)` dengan drop-shadow aksen. Error memakai teks `--ui-danger` dan tombol aksen min-height 2.75rem radius 8 px. Spinner tombol 0.95s.
+- **Aplikasi unduh** (`/download`): hero dua kolom mulai 960 px. Kolom kanan desktop berisi panel QR statis `/download/qr-android.png` (latar putih di kedua tema, judul, salinan, dan URL `toonamora.my.id/apk`); di bawah 960 px kolom itu kembali menampilkan tangkapan layar aplikasi. Fallback lazy route memakai kerangka `.dl-page-loading-*` di `index.css` dengan lebar, padding, hero, statistik, dan kartu yang sejajar halaman unduh, bukan kerangka beranda.
 - **Unduhan**: `.downloads-main` maks 1320 px, padding 1.5rem 1rem 7rem (2rem 1.5rem 5rem mulai 768 px). Header border bawah, sub 0.86rem line-height 1.65. Empty state memakai ikon aksen 1.6rem, judul Bricolage 1.35rem, salinan 0.86rem, dan tombol aksi. Progress unduhan 0.32rem radius pil dengan isian aksen (indeterminate 1.2s). Toast reader untuk umpan balik offline.
 - **404**: kolom maks 760 px, kicker "Jalan buntu", angka "404." raksasa warna aksen, h1 "Halaman tidak ditemukan", salinan 0.9rem, dua tombol: "Kembali ke beranda" dan "Cari komik".
 - **Age gate**: overlay penuh latar `--ui-bg`, ponsel satu kolom, mulai 860 px dua kolom dengan gap 5rem. Display raksasa `clamp(5rem, 20vw, 11rem)` dengan titik aksen, lede 0.9rem, form dengan border atas 2 px teks utama, input angka Bricolage 2.6rem bergaris bawah, tombol nonaktif menjadi outline muted. Kartu unduh aplikasi radius 12 px.

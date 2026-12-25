@@ -81,6 +81,52 @@ final class Releases
         }
     }
 
+    /**
+     * Pilih APK Android terbaru untuk arsitektur yang diminta. Kalau paket
+     * khusus arsitektur tidak tersedia, paket universal dipakai supaya
+     * perangkat lama tetap mendapat berkas yang bisa dipasang.
+     *
+     * @param string $arch arm64, arm32, x86_64, atau universal
+     * @return array<string,mixed>|null
+     */
+    public static function androidDownload(string $arch): ?array
+    {
+        $release = self::latest();
+        $arch = strtolower(trim($arch));
+        $patterns = match ($arch) {
+            'arm64' => ['/ToonAmora-arm64-v8a\.apk$/i', '/ToonAmora-universal\.apk$/i'],
+            'arm32' => ['/ToonAmora-armeabi-v7a\.apk$/i', '/ToonAmora-universal\.apk$/i'],
+            'x86_64' => ['/ToonAmora-x86_64\.apk$/i', '/ToonAmora-universal\.apk$/i'],
+            default => ['/ToonAmora-universal\.apk$/i'],
+        };
+
+        foreach (($release['platforms'] ?? []) as $platform) {
+            if (!is_array($platform) || ($platform['id'] ?? '') !== 'android') {
+                continue;
+            }
+            $files = is_array($platform['files'] ?? null) ? $platform['files'] : [];
+            foreach ($patterns as $pattern) {
+                foreach ($files as $file) {
+                    if (is_array($file) && preg_match($pattern, (string)($file['name'] ?? '')) === 1 && !empty($file['url'])) {
+                        return $file;
+                    }
+                }
+            }
+            foreach ($files as $file) {
+                if (is_array($file) && !empty($file['url']) && !empty($file['primary'])) {
+                    return $file;
+                }
+            }
+            foreach ($files as $file) {
+                if (is_array($file) && !empty($file['url'])) {
+                    return $file;
+                }
+            }
+        }
+
+        return null;
+    }
+
     /** @return array{data:array<string,mixed>,mtime:int}|null */
     private static function readCache(string $path): ?array
     {
