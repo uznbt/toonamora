@@ -1,4 +1,3 @@
-#[cfg(not(target_os = "android"))]
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::Mutex;
