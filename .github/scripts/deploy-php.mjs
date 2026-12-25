@@ -69,7 +69,7 @@ async function cpanelFileman(fn, params = {}, init = {}) {
 }
 
 async function listDir(remoteDir) {
-  const data = await cpanelFileman('list_files', { dir: remoteDir, include_hidden: '1' });
+  const data = await cpanelFileman('list_files', { dir: remoteDir, show_hidden: '1' });
   return Array.isArray(data) ? data : [];
 }
 
@@ -96,7 +96,8 @@ async function uploadBatch(remoteDir, entries) {
 function shouldSkip(rel) {
   if (rel === 'frontend' || rel.startsWith('frontend/')) return true;
   if (rel === 'DEPLOY.md' || rel === 'config.example.php') return true;
-  if (rel === 'storage' || rel.startsWith('storage/')) return rel !== 'storage/.htaccess';
+  if (rel === 'storage') return false;
+  if (rel.startsWith('storage/')) return rel !== 'storage/.htaccess';
   return false;
 }
 
