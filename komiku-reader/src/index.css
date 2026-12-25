@@ -4314,6 +4314,7 @@ html.reader-chrome-hidden .window-drag-strip { pointer-events: none; }
 }
 
 .manga-picker-check {
+  position: relative;
   display: inline-flex;
   width: 1.05rem;
   height: 1.05rem;
@@ -4323,6 +4324,12 @@ html.reader-chrome-hidden .window-drag-strip { pointer-events: none; }
   border: 1px solid var(--ui-line);
   border-radius: 50%;
   color: var(--ui-accent);
+}
+
+.manga-picker-check::after {
+  content: "";
+  position: absolute;
+  inset: -0.7rem;
 }
 
 .manga-picker-check svg { width: 0.7rem; height: 0.7rem; }

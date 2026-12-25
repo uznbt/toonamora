@@ -64,6 +64,7 @@ export default function MangaActionSheet({ manga, onClose }) {
   const pickerRequestRef = useRef(0);
   const pickerListRef = useRef(null);
   const visiblePickerUrlsRef = useRef([]);
+  const lastPointerTypeRef = useRef('mouse');
 
   useEffect(() => () => {
     pickerRequestRef.current += 1;
@@ -99,12 +100,14 @@ export default function MangaActionSheet({ manga, onClose }) {
 
   useEffect(() => {
     if (!pickerOpen) return undefined;
-    const DRAG_THRESHOLD_PX = 5;
+    const DRAG_THRESHOLD_PX = 8;
+    const LONG_PRESS_MS = 450;
 
     let scrollFrame = 0;
     let suppressClick = false;
     let suppressTimer = 0;
-    let lastPointerType = '';
+    let longPressTimer = 0;
+    let lastListScrollAt = 0;
     let gesture = null;
     const pointer = { x: 0, y: 0 };
 
@@ -113,12 +116,27 @@ export default function MangaActionSheet({ manga, onClose }) {
       scrollFrame = 0;
     };
 
+    const clearLongPress = () => {
+      if (!longPressTimer) return;
+      window.clearTimeout(longPressTimer);
+      longPressTimer = 0;
+    };
+
     const clearSuppressSoon = () => {
       if (suppressTimer) window.clearTimeout(suppressTimer);
       suppressTimer = window.setTimeout(() => {
         suppressClick = false;
         suppressTimer = 0;
       }, 320);
+    };
+
+    const toggleUrl = (url) => {
+      setSelectedChapters((prev) => {
+        const next = new Set(prev);
+        if (next.has(url)) next.delete(url);
+        else next.add(url);
+        return next;
+      });
     };
 
     const applyRange = (fromUrl, toUrl, intent) => {
@@ -208,6 +226,7 @@ export default function MangaActionSheet({ manga, onClose }) {
 
     const startDrag = () => {
       if (!gesture) return;
+      clearLongPress();
       gesture.mode = 'drag';
       gesture.intent = gesture.startSelected ? 'deselect' : 'select';
       gesture.lastUrl = '';
@@ -220,8 +239,20 @@ export default function MangaActionSheet({ manga, onClose }) {
     };
 
     const cancelGesture = () => {
+      clearLongPress();
       stopScroll();
       gesture = null;
+    };
+
+    const finishCircleTap = () => {
+      if (!gesture || gesture.mode !== 'circle') return;
+      const url = gesture.startUrl;
+      const recentScroll = performance.now() - lastListScrollAt < 120;
+      cancelGesture();
+      if (recentScroll) return;
+      suppressClick = true;
+      clearSuppressSoon();
+      toggleUrl(url);
     };
 
     const onPointerDown = (event) => {
@@ -229,43 +260,56 @@ export default function MangaActionSheet({ manga, onClose }) {
       if (event.pointerType !== 'mouse' && event.isPrimary === false) return;
       const row = event.target?.closest?.('.manga-picker-list .manga-picker-row[data-chapter-url]');
       if (!row || row.disabled) return;
-      lastPointerType = event.pointerType || 'mouse';
+      lastPointerTypeRef.current = event.pointerType || 'mouse';
       cancelGesture();
       pointer.x = event.clientX;
       pointer.y = event.clientY;
+      const pointerType = event.pointerType || 'mouse';
+      const isCircle = Boolean(event.target?.closest?.('.manga-picker-check'));
       gesture = {
         pointerId: event.pointerId,
-        pointerType: event.pointerType || 'mouse',
+        pointerType,
         startX: event.clientX,
         startY: event.clientY,
         startUrl: row.getAttribute('data-chapter-url'),
         startSelected: row.classList.contains('is-selected'),
-        mode: 'pending',
+        mode: pointerType !== 'mouse' && isCircle ? 'circle' : 'pending',
         intent: 'select',
         lastUrl: '',
       };
+      if (pointerType !== 'mouse' && !isCircle) {
+        const pointerId = event.pointerId;
+        longPressTimer = window.setTimeout(() => {
+          longPressTimer = 0;
+          if (!gesture || gesture.pointerId !== pointerId || gesture.mode !== 'pending') return;
+          startDrag();
+        }, LONG_PRESS_MS);
+      }
     };
 
     const onPointerMove = (event) => {
       if (!gesture || event.pointerId !== gesture.pointerId) return;
       pointer.x = event.clientX;
       pointer.y = event.clientY;
-      if (gesture.mode === 'pending') {
-        const dist = Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY);
-        if (dist < DRAG_THRESHOLD_PX) return;
-        if (gesture.pointerType === 'mouse') event.preventDefault();
-        startDrag();
-        return;
-      }
       if (gesture.mode === 'drag') {
         if (gesture.pointerType === 'mouse') event.preventDefault();
         applyAt(event.clientX, event.clientY);
         updateAutoScroll();
+        return;
       }
+      const dist = Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY);
+      if (dist < DRAG_THRESHOLD_PX) return;
+      if (gesture.pointerType === 'mouse') startDrag();
+      else cancelGesture();
     };
 
     const onPointerUp = (event) => {
       if (!gesture || event.pointerId !== gesture.pointerId) return;
+      clearLongPress();
+      if (gesture.mode === 'circle') {
+        finishCircleTap();
+        return;
+      }
       if (gesture.mode === 'drag' && suppressClick) clearSuppressSoon();
       cancelGesture();
     };
@@ -278,38 +322,39 @@ export default function MangaActionSheet({ manga, onClose }) {
 
     const onTouchMove = (event) => {
       if (!gesture || gesture.pointerType === 'mouse') return;
+      const touch = event.touches?.[0];
+      if (!touch) return;
+      pointer.x = touch.clientX;
+      pointer.y = touch.clientY;
       if (gesture.mode === 'drag') {
         if (event.cancelable) event.preventDefault();
-        const touch = event.touches?.[0];
-        if (touch) {
-          pointer.x = touch.clientX;
-          pointer.y = touch.clientY;
-          applyAt(touch.clientX, touch.clientY);
-          updateAutoScroll();
-        }
+        applyAt(touch.clientX, touch.clientY);
+        updateAutoScroll();
         return;
       }
-      if (gesture.mode === 'pending') {
-        const touch = event.touches?.[0];
-        if (!touch) return;
-        const dist = Math.hypot(touch.clientX - gesture.startX, touch.clientY - gesture.startY);
-        if (dist < DRAG_THRESHOLD_PX) return;
-        if (event.cancelable) event.preventDefault();
-        pointer.x = touch.clientX;
-        pointer.y = touch.clientY;
-        startDrag();
-      }
+      const dist = Math.hypot(touch.clientX - gesture.startX, touch.clientY - gesture.startY);
+      if (dist >= DRAG_THRESHOLD_PX) cancelGesture();
     };
 
     const onTouchEnd = (event) => {
       if (!gesture || gesture.pointerType === 'mouse') return;
       if (event.touches && event.touches.length > 0) return;
-      if (gesture.mode === 'drag' && suppressClick) clearSuppressSoon();
+      if (gesture.mode === 'circle') {
+        finishCircleTap();
+        return;
+      }
+      if (gesture.mode === 'drag') clearSuppressSoon();
       cancelGesture();
     };
 
+    const onListScroll = (event) => {
+      if (!pickerListRef.current || event.target !== pickerListRef.current) return;
+      lastListScrollAt = performance.now();
+      if (gesture && (gesture.mode === 'pending' || gesture.mode === 'circle')) cancelGesture();
+    };
+
     const onContextMenu = (event) => {
-      if (lastPointerType !== 'touch' && lastPointerType !== 'pen') return;
+      if (lastPointerTypeRef.current !== 'touch' && lastPointerTypeRef.current !== 'pen') return;
       if (event.target?.closest?.('.manga-picker-row')) event.preventDefault();
     };
 
@@ -336,6 +381,7 @@ export default function MangaActionSheet({ manga, onClose }) {
     document.addEventListener('touchmove', onTouchMove, { passive: false, capture: true });
     document.addEventListener('touchend', onTouchEnd, true);
     document.addEventListener('touchcancel', onTouchEnd, true);
+    document.addEventListener('scroll', onListScroll, true);
     document.addEventListener('contextmenu', onContextMenu);
     document.addEventListener('click', onClickCapture, true);
     document.addEventListener('dragstart', onDragStart);
@@ -350,6 +396,7 @@ export default function MangaActionSheet({ manga, onClose }) {
       document.removeEventListener('touchmove', onTouchMove, true);
       document.removeEventListener('touchend', onTouchEnd, true);
       document.removeEventListener('touchcancel', onTouchEnd, true);
+      document.removeEventListener('scroll', onListScroll, true);
       document.removeEventListener('contextmenu', onContextMenu);
       document.removeEventListener('click', onClickCapture, true);
       document.removeEventListener('dragstart', onDragStart);
@@ -636,7 +683,10 @@ export default function MangaActionSheet({ manga, onClose }) {
                       aria-pressed={selected}
                       data-chapter-url={chapter.url}
                       draggable={false}
-                      onClick={() => togglePickerChapter(chapter.url)}
+                      onClick={(event) => {
+                        if (event.detail !== 0 && lastPointerTypeRef.current !== 'mouse') return;
+                        togglePickerChapter(chapter.url);
+                      }}
                       disabled={Boolean(busy)}
                     >
                       <span className="manga-picker-row-label">
