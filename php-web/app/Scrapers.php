@@ -56,10 +56,9 @@ final class Scrapers
         }
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS => 10,
+            // Redirect diikuti manual supaya tiap tujuan divalidasi SEBELUM dihubungi.
+            CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-            CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
             CURLOPT_TIMEOUT => (int)($opts['timeout'] ?? 20),
             CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_HTTPHEADER => $headers,
@@ -73,8 +72,20 @@ final class Scrapers
                 curl_setopt($ch, CURLOPT_COOKIEFILE, $jar);
             }
         }
-        $body = curl_exec($ch);
-        $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $current = $url;
+        for ($hop = 0; ; $hop++) {
+            $body = curl_exec($ch);
+            $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            $next = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+            if ($method !== 'GET' || $status < 300 || $status >= 400 || $next === '') {
+                break;
+            }
+            if ($hop >= 10 || !Util::isAllowedChapterUrl($next)) {
+                return ['status' => 0, 'body' => '', 'url' => $current, 'errno' => -1, 'error' => 'blocked redirect'];
+            }
+            $current = $next;
+            curl_setopt($ch, CURLOPT_URL, $current);
+        }
         $effective = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
         $errno = curl_errno($ch);
         $error = curl_error($ch);

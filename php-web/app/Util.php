@@ -71,7 +71,16 @@ final class Util
             return false;
         }
         $host = strtolower((string)($parts['host'] ?? ''));
-        return $host !== '' && self::hostMatches($host, self::ALLOWED_CHAPTER_HOST_SUFFIXES);
+        return $host !== '' && self::isPlainAuthority($raw, $parts)
+            && self::hostMatches($host, self::ALLOWED_CHAPTER_HOST_SUFFIXES);
+    }
+
+    /** Tolak user:pass@, port aneh, backslash, dan karakter kontrol (celah beda-parser). */
+    public static function isPlainAuthority(string $raw, array $parts): bool
+    {
+        return !isset($parts['user']) && !isset($parts['pass'])
+            && (!isset($parts['port']) || in_array($parts['port'], [80, 443], true))
+            && preg_match('~^https?://[^/?#]*[\\\\\x00-\x20]~i', $raw) !== 1;
     }
 
     public static function hostMatches(string $host, array $suffixes): bool
