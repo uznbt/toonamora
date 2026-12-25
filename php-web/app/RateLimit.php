@@ -17,6 +17,11 @@ final class RateLimit
         Config::ensureDir($dir);
         $safeBucket = preg_replace('/[^a-z0-9_-]/', '', strtolower($bucket)) ?? 'default';
         $path = $dir . '/ratelimit-' . $safeBucket . '.json';
+        // Satu pelanggan IPv6 biasanya punya seluruh /64: hitung sebagai satu klien.
+        $packed = @inet_pton($ip);
+        if ($packed !== false && strlen($packed) === 16 && !str_starts_with($packed, str_repeat("\0", 10) . "\xff\xff")) {
+            $ip = bin2hex(substr($packed, 0, 8));
+        }
         $key = hash('sha256', $ip);
         $now = time();
 

@@ -650,6 +650,9 @@ final class Api
         }
         $filters = self::filters();
         $hasDbRow = Catalog::readDetailExact($slug) !== null;
+        if (!$hasDbRow) {
+            self::enforceUpstreamLimit('manga_unknown', 30);
+        }
 
         if ($source === 'wurmz') {
             self::apiExternalManga($slug, 'wurmz', $filters, $hasDbRow, $selection);
@@ -811,6 +814,16 @@ final class Api
 
     // ---------------------------------------------------------------- chapter
 
+    /** Batasi request per IP yang memaksa server mengambil data dari luar. */
+    private static function enforceUpstreamLimit(string $bucket, int $max, int $window = 600): void
+    {
+        if (!RateLimit::allow($bucket, Http::clientIp(), $max, $window)) {
+            Http::error(429, 'Terlalu banyak permintaan. Coba lagi beberapa menit lagi.', [
+                'Retry-After' => (string)$window,
+            ]);
+        }
+    }
+
     private static function apiChapter(): void
     {
         $url = Http::query('url');
@@ -826,6 +839,11 @@ final class Api
             Http::error(400, 'Invalid URL');
         }
         $host = strtolower((string)($parsed['host'] ?? ''));
+        $url = Util::canonicalChapterUrl($url);
+        // Chapter Komiku yang sudah ada di cache tidak dihitung.
+        if (Catalog::readChapterPages($url) === null) {
+            self::enforceUpstreamLimit('chapter_fetch', 120);
+        }
 
         if (in_array($host, ['wurmz.net', 'www.wurmz.net'], true)) {
             try {

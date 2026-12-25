@@ -83,6 +83,17 @@ final class Util
             && preg_match('~^https?://[^/?#]*[\\\\\x00-\x20]~i', $raw) !== 1;
     }
 
+    /** Komiku memakai URL berbasis path; query/fragment hanya dipakai untuk mengakali cache. */
+    public static function canonicalChapterUrl(string $url): string
+    {
+        $parts = @parse_url($url);
+        $host = strtolower((string)($parts['host'] ?? ''));
+        if (!preg_match('/(^|\.)komiku\.(org|co\.id|id|to)$/', $host)) {
+            return $url;
+        }
+        return strtolower((string)$parts['scheme']) . '://' . $host . ($parts['path'] ?? '/');
+    }
+
     public static function hostMatches(string $host, array $suffixes): bool
     {
         $host = strtolower(trim($host));
