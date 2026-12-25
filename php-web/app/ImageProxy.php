@@ -7,6 +7,18 @@ final class ImageProxy
     public const RESULT_PROMO = 'promo';
     public const RESULT_FAILED = 'failed';
     private const MAX_REDIRECTS = 10;
+    private const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+
+    /** Opsi curl: hanya HTTP(S) dan hentikan unduhan raksasa sebelum memori habis. */
+    private static function limits(): array
+    {
+        return [
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_NOPROGRESS => false,
+            CURLOPT_PROGRESSFUNCTION => static fn($ch, $total, $done): int =>
+                ($total > self::MAX_IMAGE_BYTES || $done > self::MAX_IMAGE_BYTES) ? 1 : 0,
+        ];
+    }
 
     private static function isAllowedImageUrl(string $url): bool
     {
@@ -100,7 +112,7 @@ final class ImageProxy
                 if ($ch === false) {
                     return ['status' => self::RESULT_FAILED, 'error' => 'Gagal memulai permintaan gambar'];
                 }
-                curl_setopt_array($ch, [
+                curl_setopt_array($ch, self::limits() + [
                     CURLOPT_RETURNTRANSFER => true,
                     CURLOPT_FOLLOWLOCATION => false,
                     CURLOPT_TIMEOUT => $timeout,
@@ -199,13 +211,18 @@ final class ImageProxy
             Http::error(400, 'Invalid URL scheme');
         }
         $host = strtolower((string)($parts['host'] ?? ''));
-        if ($host === '' || !Util::isAllowedImageHost($host)) {
+        if ($host === '' || !Util::isAllowedImageHost($host) || !Util::isPlainAuthority($imgUrl, $parts)) {
             Http::error(403, 'Domain not allowed (SSRF Protection)');
         }
 
         $cached = ImageCache::read($imgUrl);
         if ($cached !== null) {
             self::send($cached['bytes'], $cached['content_type']);
+        }
+
+        // Hanya cache miss yang dihitung; batasnya longgar untuk pembaca normal.
+        if (!RateLimit::allow('proxy_miss', Http::clientIp(), 1500, 600)) {
+            Http::error(429, 'Terlalu banyak permintaan.', ['Retry-After' => '600']);
         }
 
         $remote = self::fetchRemoteImage($imgUrl, $host);
@@ -305,7 +322,7 @@ final class ImageProxy
                 }
                 $parts = @parse_url($url);
                 $host = is_array($parts) ? strtolower((string)($parts['host'] ?? '')) : '';
-                curl_setopt_array($ch, [
+                curl_setopt_array($ch, self::limits() + [
                     CURLOPT_RETURNTRANSFER => true,
                     CURLOPT_FOLLOWLOCATION => false,
                     CURLOPT_MAXREDIRS => 0,

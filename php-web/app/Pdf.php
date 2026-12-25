@@ -66,6 +66,11 @@ final class Pdf
                 if (!is_string($bytes) || $bytes === '') {
                     continue;
                 }
+                // Cek dimensi dulu: berkas kecil bisa mengembang jadi ratusan MB di memori.
+                $size = @getimagesizefromstring($bytes);
+                if ($size !== false && $size[0] * $size[1] > 40_000_000) {
+                    continue;
+                }
                 $image = @imagecreatefromstring($bytes);
                 if ($image === false) {
                     continue;

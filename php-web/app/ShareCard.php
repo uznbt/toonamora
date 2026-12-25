@@ -108,6 +108,11 @@ final class ShareCard
         if ($bytes === '') {
             return null;
         }
+        // Cek dimensi dulu: berkas kecil bisa mengembang jadi ratusan MB di memori.
+        $size = @getimagesizefromstring($bytes);
+        if ($size !== false && $size[0] * $size[1] > 40_000_000) {
+            return null;
+        }
         $image = @imagecreatefromstring($bytes);
         if ($image === false) {
             return null;
