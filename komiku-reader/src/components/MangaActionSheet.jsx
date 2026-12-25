@@ -101,13 +101,13 @@ export default function MangaActionSheet({ manga, onClose }) {
   useEffect(() => {
     if (!pickerOpen) return undefined;
     const DRAG_THRESHOLD_PX = 8;
+    const CIRCLE_CANCEL_PX = 14;
     const LONG_PRESS_MS = 450;
 
     let scrollFrame = 0;
     let suppressClick = false;
     let suppressTimer = 0;
     let longPressTimer = 0;
-    let lastListScrollAt = 0;
     let gesture = null;
     const pointer = { x: 0, y: 0 };
 
@@ -244,17 +244,6 @@ export default function MangaActionSheet({ manga, onClose }) {
       gesture = null;
     };
 
-    const finishCircleTap = () => {
-      if (!gesture || gesture.mode !== 'circle') return;
-      const url = gesture.startUrl;
-      const recentScroll = performance.now() - lastListScrollAt < 120;
-      cancelGesture();
-      if (recentScroll) return;
-      suppressClick = true;
-      clearSuppressSoon();
-      toggleUrl(url);
-    };
-
     const onPointerDown = (event) => {
       if (event.pointerType === 'mouse' && event.button !== 0) return;
       if (event.pointerType !== 'mouse' && event.isPrimary === false) return;
@@ -266,6 +255,23 @@ export default function MangaActionSheet({ manga, onClose }) {
       pointer.y = event.clientY;
       const pointerType = event.pointerType || 'mouse';
       const isCircle = Boolean(event.target?.closest?.('.manga-picker-check'));
+      if (pointerType !== 'mouse' && isCircle) {
+        suppressClick = true;
+        clearSuppressSoon();
+        toggleUrl(row.getAttribute('data-chapter-url'));
+        gesture = {
+          pointerId: event.pointerId,
+          pointerType,
+          startX: event.clientX,
+          startY: event.clientY,
+          startUrl: row.getAttribute('data-chapter-url'),
+          startSelected: row.classList.contains('is-selected'),
+          mode: 'circle',
+          intent: 'select',
+          lastUrl: '',
+        };
+        return;
+      }
       gesture = {
         pointerId: event.pointerId,
         pointerType,
@@ -273,11 +279,11 @@ export default function MangaActionSheet({ manga, onClose }) {
         startY: event.clientY,
         startUrl: row.getAttribute('data-chapter-url'),
         startSelected: row.classList.contains('is-selected'),
-        mode: pointerType !== 'mouse' && isCircle ? 'circle' : 'pending',
+        mode: 'pending',
         intent: 'select',
         lastUrl: '',
       };
-      if (pointerType !== 'mouse' && !isCircle) {
+      if (pointerType !== 'mouse') {
         const pointerId = event.pointerId;
         longPressTimer = window.setTimeout(() => {
           longPressTimer = 0;
@@ -298,6 +304,13 @@ export default function MangaActionSheet({ manga, onClose }) {
         return;
       }
       const dist = Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY);
+      if (gesture.mode === 'circle') {
+        if (dist >= CIRCLE_CANCEL_PX) {
+          toggleUrl(gesture.startUrl);
+          cancelGesture();
+        }
+        return;
+      }
       if (dist < DRAG_THRESHOLD_PX) return;
       if (gesture.pointerType === 'mouse') startDrag();
       else cancelGesture();
@@ -306,10 +319,6 @@ export default function MangaActionSheet({ manga, onClose }) {
     const onPointerUp = (event) => {
       if (!gesture || event.pointerId !== gesture.pointerId) return;
       clearLongPress();
-      if (gesture.mode === 'circle') {
-        finishCircleTap();
-        return;
-      }
       if (gesture.mode === 'drag' && suppressClick) clearSuppressSoon();
       cancelGesture();
     };
@@ -333,24 +342,26 @@ export default function MangaActionSheet({ manga, onClose }) {
         return;
       }
       const dist = Math.hypot(touch.clientX - gesture.startX, touch.clientY - gesture.startY);
+      if (gesture.mode === 'circle') {
+        if (dist >= CIRCLE_CANCEL_PX) {
+          toggleUrl(gesture.startUrl);
+          cancelGesture();
+        }
+        return;
+      }
       if (dist >= DRAG_THRESHOLD_PX) cancelGesture();
     };
 
     const onTouchEnd = (event) => {
       if (!gesture || gesture.pointerType === 'mouse') return;
       if (event.touches && event.touches.length > 0) return;
-      if (gesture.mode === 'circle') {
-        finishCircleTap();
-        return;
-      }
       if (gesture.mode === 'drag') clearSuppressSoon();
       cancelGesture();
     };
 
     const onListScroll = (event) => {
       if (!pickerListRef.current || event.target !== pickerListRef.current) return;
-      lastListScrollAt = performance.now();
-      if (gesture && (gesture.mode === 'pending' || gesture.mode === 'circle')) cancelGesture();
+      if (gesture && gesture.mode === 'pending') cancelGesture();
     };
 
     const onContextMenu = (event) => {
