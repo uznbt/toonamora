@@ -1236,11 +1236,7 @@ html.light .footer-wordmark .footer-light { display: none; }
   display: flex;
   align-items: center;
   gap: 0.65rem;
-  border-bottom: 2px solid var(--ui-text);
-  padding-bottom: 0.35rem;
-  transition: border-color 0.15s ease;
 }
-.search-line:focus-within { border-color: var(--ui-accent); }
 .search-line input {
   width: 100%;
   min-width: 0;
