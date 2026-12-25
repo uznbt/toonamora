@@ -427,6 +427,8 @@ export default function Reader() {
     ? selectedSourceFor(mangaInfo)
     : (requestedSource || '');
   const primarySource = mangaInfo ? primarySourceFor(mangaInfo) : '';
+  const effectiveRequestedSource = requestedSource || primarySource || 'komiku';
+  const sourceMatchesRoute = !mangaInfo || effectiveRequestedSource === selectedSource;
   const slug = canonicalSlug;
   const goBackToDetail = useReaderBack(slug, {
     type: canonicalType,
@@ -1672,7 +1674,7 @@ export default function Reader() {
 
   // Samakan URL reader ke slug kanonik, sumber non-primary, dan mode antrean.
   useEffect(() => {
-    if (!mangaInfo || detailLoading) return;
+    if (!mangaInfo || detailLoading || !sourceMatchesRoute) return;
     if (!resolvedChapterUrl) return;
     const target = buildReaderPath(slug, resolvedChapterUrl, {
       source: selectedSource,
@@ -1685,6 +1687,7 @@ export default function Reader() {
   }, [
     mangaInfo,
     detailLoading,
+    sourceMatchesRoute,
     resolvedChapterUrl,
     slug,
     selectedSource,

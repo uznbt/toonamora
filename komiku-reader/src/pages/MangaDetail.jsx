@@ -165,10 +165,13 @@ export default function MangaDetail() {
   const selectedSource = manga ? selectedSourceFor(manga) : '';
   const primarySource = manga ? primarySourceFor(manga) : '';
   const sourceSlug = manga ? normalizeRouteSlug(manga.source_slug || '') : '';
+  // Tanpa `sumber`, URL mengarah ke sumber primary. Jangan anggap data sumber
+  // lain sudah cocok, agar sinkronisasi URL tidak mengembalikan pilihan lama.
+  const effectiveRequestedSource = requestedSource || primarySource || 'komiku';
   const routeMatchesManga = Boolean(manga) && (
     slug === activeCanonicalSlug
     || (sourceSlug && slug === sourceSlug)
-  ) && (!requestedSource || requestedSource === selectedSource);
+  ) && effectiveRequestedSource === selectedSource;
   const detailReady = Boolean(manga && (mangaLoadedKey === routeKey || routeMatchesManga));
 
   useEffect(() => {
