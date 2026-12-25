@@ -360,7 +360,6 @@ export default function SearchMobile() {
             <div className="mb-2">
               <div className="section-head">
                 <div>
-                  <p className="kicker">Dipilih untukmu</p>
                   <h2>Rekomendasi Untukmu</h2>
                 </div>
                 <span className="section-count">Berdasarkan minat</span>
@@ -384,7 +383,6 @@ export default function SearchMobile() {
               <div key={sidx}>
                 <div className="section-head">
                   <div>
-                    <p className="kicker">Dari katalog</p>
                     <h2>{section.title}</h2>
                   </div>
                   {section.externalUrl ? (

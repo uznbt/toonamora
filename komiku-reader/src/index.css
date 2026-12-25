@@ -1366,6 +1366,78 @@ html.light .footer-wordmark .footer-light { display: none; }
   }
 }
 
+@media (max-width: 1023px) {
+  .search-main .genre-index-section .genre-index { gap: 0.55rem; }
+}
+
+/* Di desktop, indeks genre Cari tampil sebagai daftar baris bernomor. */
+@media (min-width: 1024px) {
+  .search-main .genre-index-section .genre-index {
+    grid-template-columns: 1fr;
+    gap: 0;
+    border-top: 1px solid var(--ui-line-soft);
+  }
+
+  .search-main .genre-index-section .genre-card {
+    display: grid;
+    grid-template-columns: 2.1rem minmax(0, 1fr) auto;
+    gap: 0.6rem;
+    min-height: 2.6rem;
+    padding: 0.55rem 0;
+    border: 0;
+    border-bottom: 1px solid var(--ui-line-soft);
+    border-radius: 0;
+    background: transparent;
+    isolation: auto;
+  }
+
+  .search-main .genre-index-section .genre-card::before,
+  .search-main .genre-index-section .genre-card-art {
+    display: none;
+  }
+
+  .search-main .genre-index-section .genre-card-no {
+    display: block;
+    color: var(--ui-muted);
+    font-size: 0.62rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .search-main .genre-index-section .genre-card-name {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ui-text);
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1.45;
+    text-overflow: ellipsis;
+    text-shadow: none;
+    text-transform: none;
+    white-space: nowrap;
+  }
+
+  .search-main .genre-index-section .genre-card-count {
+    display: block;
+    color: var(--ui-muted);
+    font-size: 0.66rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .search-main .genre-index-section .genre-card:hover {
+    border-color: transparent;
+    border-bottom-color: var(--ui-accent);
+    background: transparent;
+  }
+
+  .search-main .genre-index-section .genre-card:hover .genre-card-name {
+    color: var(--ui-accent);
+  }
+}
+
 /* ---------- Settings ---------- */
 .settings-page { width: min(760px, 100%); margin: 0 auto; padding: 1.5rem 1rem 7rem; }
 .settings-menu-head { margin-bottom: 0.25rem; }
