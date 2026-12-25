@@ -1,0 +1,39 @@
+name: Rebuild Alias PHP
+
+# Rebuild tabel web_manga_alias di MySQL produksi setelah aturan penggabungan
+# di tools/build_aliases.php berubah. Hanya dijalankan manual.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: toonamora-rebuild-php-aliases
+  cancel-in-progress: false
+
+jobs:
+  rebuild-php-aliases:
+    name: Rebuild alias PHP di cPanel
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          lfs: false
+
+      - name: Siapkan Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Rebuild tabel alias
+        env:
+          CPANEL_HOST: ${{ secrets.CPANEL_HOST }}
+          CPANEL_USER: ${{ secrets.CPANEL_USER }}
+          CPANEL_API_TOKEN: ${{ secrets.CPANEL_API_TOKEN }}
+          REMOTE_PHP_DIR: /home/omnitoon/public_html
+          SITE_URL: https://toonamora.my.id
+        run: node .github/scripts/rebuild-php-aliases.mjs

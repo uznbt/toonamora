@@ -965,6 +965,22 @@ fn can_union(uf: &mut AliasUnionFind, items: &[AliasItem], a: usize, b: usize) -
     true
 }
 
+fn can_union_title(uf: &mut AliasUnionFind, items: &[AliasItem], a: usize, b: usize) -> bool {
+    let ra = uf.find(a);
+    let rb = uf.find(b);
+    if ra == rb {
+        return false;
+    }
+    for &x in &uf.members[ra] {
+        for &y in &uf.members[rb] {
+            if !counts_close(items[x].count, items[y].count) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 fn compare_members(a: usize, b: usize, items: &[AliasItem]) -> Ordering {
     let pa = usize::from(items[a].source != "komiku");
     let pb = usize::from(items[b].source != "komiku");
@@ -1253,8 +1269,9 @@ pub fn build_aliases(conn: &mut Connection, options: &BuildAliasOptions) -> Resu
         stats.insert(key.to_string(), json!(next));
     };
 
-    // 1. Nama persis (judul/alternatif) yang unik per sumber. Urutan nama dan
-    // pasangan mengikuti urutan kemunculan di katalog seperti array PHP.
+    // 1. Nama persis (judul/alternatif). Judul identik boleh digabung walau
+    // author/tipe/sumber sama selama jumlah chapter dekat; nama alternatif
+    // tetap memakai aturan ketat.
     let mut name_index: HashMap<String, Vec<(usize, &'static str)>> = HashMap::new();
     let mut name_order: Vec<String> = Vec::new();
     for (index, item) in items.iter().enumerate() {
@@ -1282,19 +1299,12 @@ pub fn build_aliases(conn: &mut Connection, options: &BuildAliasOptions) -> Resu
         }
         if by_source.values().any(|count| *count > 1) {
             bump(&mut stats, "exact_ambiguous");
-            continue;
         }
         let compact_len = compact_name(name).len();
         for a in 0..entries.len() {
             for b in (a + 1)..entries.len() {
                 let (ia, ka) = entries[a];
                 let (ib, kb) = entries[b];
-                if items[ia].source == items[ib].source {
-                    continue;
-                }
-                if items[ia].manga_type != items[ib].manga_type {
-                    continue;
-                }
                 let rank = if ka == "title" && kb == "title" {
                     0u8
                 } else if ka == "title" || kb == "title" {
@@ -1302,13 +1312,26 @@ pub fn build_aliases(conn: &mut Connection, options: &BuildAliasOptions) -> Resu
                 } else {
                     2
                 };
+                if rank != 0 {
+                    if items[ia].source == items[ib].source {
+                        continue;
+                    }
+                    if items[ia].manga_type != items[ib].manga_type {
+                        continue;
+                    }
+                }
                 edges.push((rank, compact_len, ia, ib));
             }
         }
     }
     edges.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
     for (rank, _, ia, ib) in edges {
-        if can_union(&mut uf, &items, ia, ib) {
+        let can = if rank == 0 {
+            can_union_title(&mut uf, &items, ia, ib)
+        } else {
+            can_union(&mut uf, &items, ia, ib)
+        };
+        if can {
             uf.union(ia, ib);
             bump(
                 &mut stats,
@@ -2012,5 +2035,72 @@ mod tests {
             .unwrap();
         assert_eq!(canonical, "solo-leveling");
         assert_eq!(match_type, "author_title");
+    }
+
+    #[test]
+    fn build_aliases_relaxes_exact_title_across_sources_and_types() {
+        let path = temp_db("build-title-relaxed");
+        let mut conn = db::init_at(&path).unwrap();
+        let chapters = json!([]).to_string();
+        for (slug, source, manga_type, count, author) in [
+            ("one-piece", "komiku", "Manga", 1000, "Eiichiro Oda"),
+            (
+                "cgbum~one-piececgbum",
+                "cgbum",
+                "Manhwa",
+                1010,
+                "Oda Eiichiro",
+            ),
+            (
+                "wurmz~manga/one-piece",
+                "wurmz",
+                "Manga",
+                1005,
+                "Eiichiro Oda",
+            ),
+            (
+                "wurmz~manga/one-piece-xv1",
+                "wurmz",
+                "Manga",
+                1008,
+                "Eiichiro Oda",
+            ),
+            ("one-piece-short", "komiku", "Manga", 10, "Lain"),
+        ] {
+            conn.execute(
+                "INSERT INTO web_manga_detail
+                    (slug, title, cover, desc, genres, chapters, metadata, source, manga_type)
+                 VALUES (?, 'One Piece', '', '', '[]', ?, ?, ?, ?)",
+                params![
+                    slug,
+                    chapters,
+                    json!({"Tipe:": manga_type, "_chapter_count": count, "Author:": author})
+                        .to_string(),
+                    source,
+                    manga_type
+                ],
+            )
+            .unwrap();
+        }
+        let options = BuildAliasOptions {
+            no_seed: true,
+            ..BuildAliasOptions::default()
+        };
+        let result = build_aliases(&mut conn, &options).unwrap();
+        assert_eq!(result["rows"], json!(5));
+        assert_eq!(result["groups"], json!(2));
+        assert_eq!(result["multi_groups"], json!(1));
+        assert_eq!(result["merged_rows"], json!(3));
+        assert_eq!(result["stats"]["exact_title"], json!(3));
+        for alias in [
+            "cgbum~one-piececgbum",
+            "wurmz~manga/one-piece",
+            "wurmz~manga/one-piece-xv1",
+        ] {
+            assert_eq!(resolve(&conn, alias), "one-piece");
+        }
+        assert_eq!(resolve(&conn, "one-piece-short"), "one-piece-short");
+        let members = selection_for_request(&conn, "one-piece", "").members;
+        assert_eq!(members.len(), 3);
     }
 }

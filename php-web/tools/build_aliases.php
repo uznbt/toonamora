@@ -322,6 +322,21 @@ function toonamora_build_aliases(array $options = []): array
         }
         return true;
     };
+    $canUnionTitle = static function (int $a, int $b) use (&$parent, &$members, $items, $find, $countsClose): bool {
+        $ra = $find($a);
+        $rb = $find($b);
+        if ($ra === $rb) {
+            return false;
+        }
+        foreach ($members[$ra] as $x) {
+            foreach ($members[$rb] as $y) {
+                if (!$countsClose($items[$x], $items[$y])) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
     $union = static function (int $a, int $b) use (&$parent, &$members, $find): void {
         $ra = $find($a);
         $rb = $find($b);
@@ -355,7 +370,9 @@ function toonamora_build_aliases(array $options = []): array
         'exact_ambiguous' => 0,
     ];
 
-    // 1. Nama persis (judul/alternatif) yang unik per sumber.
+    // 1. Nama persis (judul/alternatif). Judul identik boleh digabung walau
+    // author/tipe/sumber sama selama jumlah chapter dekat; nama alternatif
+    // tetap memakai aturan ketat.
     $nameIndex = [];
     foreach ($items as $i => $item) {
         foreach ($item['names'] as $name => $kind) {
@@ -381,7 +398,6 @@ function toonamora_build_aliases(array $options = []): array
         }
         if ($ambiguous) {
             $stats['exact_ambiguous']++;
-            continue;
         }
         $list = array_keys($index);
         $total = count($list);
@@ -389,12 +405,6 @@ function toonamora_build_aliases(array $options = []): array
             for ($b = $a + 1; $b < $total; $b++) {
                 $ia = $list[$a];
                 $ib = $list[$b];
-                if ($items[$ia]['source'] === $items[$ib]['source']) {
-                    continue;
-                }
-                if ($items[$ia]['type'] !== $items[$ib]['type']) {
-                    continue;
-                }
                 $ka = $index[$ia];
                 $kb = $index[$ib];
                 if ($ka === 'title' && $kb === 'title') {
@@ -404,13 +414,22 @@ function toonamora_build_aliases(array $options = []): array
                 } else {
                     $rank = 2;
                 }
+                if ($rank !== 0) {
+                    if ($items[$ia]['source'] === $items[$ib]['source']) {
+                        continue;
+                    }
+                    if ($items[$ia]['type'] !== $items[$ib]['type']) {
+                        continue;
+                    }
+                }
                 $edges[] = [$rank, strlen(toonamora_alias_compact($name)), $ia, $ib];
             }
         }
     }
     usort($edges, static fn(array $a, array $b): int => [$a[0], -$a[1]] <=> [$b[0], -$b[1]]);
     foreach ($edges as [$rank, , $ia, $ib]) {
-        if ($canUnion($ia, $ib)) {
+        $can = $rank === 0 ? $canUnionTitle($ia, $ib) : $canUnion($ia, $ib);
+        if ($can) {
             $union($ia, $ib);
             $stats[$rank === 0 ? 'exact_title' : 'exact_alt']++;
         }
