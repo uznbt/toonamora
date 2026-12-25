@@ -336,7 +336,7 @@ Rak lain di desktop menjadi grid 6 kolom dengan maksimal 6 tile (5 kolom dan mak
 
 ### Pencarian dan Koleksi
 
-- Pencarian ponsel memakai `.search-main` maks 1040 px, form editorial besar tanpa garis bawah, tombol kirim panah berbentuk berlian aksen isi penuh dengan ikon tetap tegak, grid hasil 3 kolom rapat mulai 639 px ke bawah. Mulai 768 px field menjadi field tools dan grid 4 kolom; mulai 1024 px grid 5 kolom dan form halaman disembunyikan karena field navbar tersedia.
+- Pencarian ponsel memakai `.search-main` maks 1040 px, form editorial besar tanpa garis bawah; kaca pembesar berada di dalam tombol kirim berbentuk berlian aksen isi penuh, bukan di depan input. Grid hasil 3 kolom rapat mulai 639 px ke bawah. Mulai 768 px field menjadi field tools dan grid 4 kolom; mulai 1024 px grid 5 kolom dan form halaman disembunyikan karena field navbar tersedia.
 - Koleksi ponsel (`#library-section`) memakai ritme rak beranda: 3 kolom rapat, judul tile 0.74rem, deskripsi disembunyikan, foot 0.62rem. Empty state ringkas tanpa border atas, dengan rekomendasi di bawahnya. Di desktop koleksi memakai baris horizontal untuk kartu pustaka.
 
 ## Notifikasi

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useContext } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
-import { Search, Loader2, ArrowRight, X } from 'lucide-react';
+import { Search, Loader2, X } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
 import GenreCard from '../components/GenreCard';
@@ -216,7 +216,6 @@ export default function SearchMobile() {
           role="search"
         >
           <div className="search-line">
-            <Search className="h-5 w-5 flex-shrink-0 text-slate-500" aria-hidden="true" />
             <input
               id="mobile-search-input"
               name="q"
@@ -243,7 +242,7 @@ export default function SearchMobile() {
               </button>
             )}
             <button type="submit" aria-label="Cari" disabled={unlocking}>
-              <ArrowRight className="h-4 w-4" />
+              <Search className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
         </form>
