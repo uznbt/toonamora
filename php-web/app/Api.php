@@ -1023,7 +1023,6 @@ final class Api
     {
         @set_time_limit(0);
         ignore_user_abort(true);
-        self::acquirePdfSlot();
 
         $url = Http::query('url');
         if ($url === '') {
@@ -1041,6 +1040,11 @@ final class Api
 
         $isWurmz = in_array($host, ['wurmz.net', 'www.wurmz.net'], true);
         $isCgbum = in_array($host, ['cgbum.com', 'www.cgbum.com'], true);
+        $url = Util::canonicalChapterUrl($url);
+
+        // Slot global baru diambil setelah input valid; percobaan gagal pun dibatasi.
+        self::enforceUpstreamLimit('pdf_attempt', 15);
+        self::acquirePdfSlot();
 
         if ($isWurmz) {
             try {
