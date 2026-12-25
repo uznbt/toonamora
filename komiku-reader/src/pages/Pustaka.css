@@ -211,12 +211,12 @@
 
 @media (max-width: 767px) {
   .pustaka-genre-actions {
-    bottom: calc(3.24rem + max(0.35rem, env(safe-area-inset-bottom)));
+    bottom: calc(3.74rem + max(0.35rem, env(safe-area-inset-bottom)));
     padding-bottom: 0.55rem;
   }
 
   html.native-shell .pustaka-genre-actions {
-    bottom: 3.59rem;
+    bottom: 4.09rem;
   }
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Bookmark, Download, House, LibraryBig, Search } from 'lucide-react';
+import RailDiamond from './RailDiamond';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { activeMobileTab } from '../lib/mobileTabs';
 
@@ -72,6 +73,7 @@ export default function MobileNav() {
             className={`mobile-nav-link ${active || pressed === match ? 'is-active' : ''}`}
           >
             <span className="mobile-nav-icon">
+              <RailDiamond />
               <Icon strokeWidth={active ? 2.3 : 1.7} aria-hidden="true" />
             </span>
             <span className="mobile-nav-label">{label}</span>

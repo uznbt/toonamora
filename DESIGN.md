@@ -229,7 +229,7 @@ Scrollbar disembunyikan di seluruh aplikasi lewat `scrollbar-width: none`, `-ms-
 ## Ikon
 
 - Ikon antarmuka memakai Lucide karena stroke konsisten dan setiap glif punya hubungan langsung dengan tujuan: House untuk Beranda, Search untuk Cari, LibraryBig untuk Pustaka, Bookmark untuk Koleksi, Download untuk Unduhan, Settings untuk Pengaturan, Play/Pause untuk auto-scroll.
-- Stroke ikon bottom nav: 1.7 saat diam, 2.3 saat aktif. Rail dan tautan tablet: 1.8. Ikon rail dan tautan tablet berukuran 1rem; ikon bottom nav 1.35rem di dalam wadah 2.6rem x 1.5rem; ikon panah CTA hero stroke 3.
+- Stroke ikon bottom nav: 1.7 saat diam, 2.3 saat aktif. Rail dan tautan tablet: 1.8. Ikon rail dan tautan tablet berukuran 1rem; ikon bottom nav 1.35rem di dalam wadah 2.6rem x 2.25rem dengan `RailDiamond` garis 2.25rem di belakang setiap ikon (tipis `--rail-mark-line` saat diam, aksen saat aktif); ikon panah CTA hero stroke 3.
 - Tidak ada sparkle, star, magic, atau orb dekoratif. Bintang hanya muncul di artwork bendera China di `RailOriginIcon`/`OriginFlag`.
 - Lambang asal Manga, Manhwa, Manhua di rail memakai bingkai berlian yang sama dengan penanda state.
 
@@ -352,7 +352,7 @@ Pustaka adalah halaman indeks, bukan feed kedua.
 - `.pustaka-main` maks 1320 px, padding 0 1rem 4.5rem (1.5rem mulai 768 px). Toolbar atas berisi filter tipe Semua/Manga/Manhwa/Manhua dengan border bawah garis dan padding 0.85rem 0 (diringkas di ponsel).
 - Tombol tipe aktif memakai latar `--ui-accent-soft` dan teks aksen tanpa border. Di ponsel keempat tombol melebar sama rata dan toolbar lebih rapat.
 - **Di bawah 900 px**: index genre berupa accordion. Header toggle min-height 2.7rem, chevron berputar 0.16s saat buka. Pencarian genre di dalam panel memakai field radius 4 px dengan ikon dan tombol clear bulat 1.6rem. Daftar genre berupa grid 2 kolom kartu gambar, `min-height: 4.35rem`, latar `#050508`, artwork dengan mask gradien, judul putih uppercase 2 baris, outline aksen 2 px saat dipilih. Tinggi daftar maksimal 55vh dan scroll internal. Saat ada query pencarian, daftar terbuka otomatis.
-- Panel aksi mobile "Reset" dan "Terapkan" fixed di atas bottom nav (`bottom: calc(3.24rem + safe-area)`, `z-998`), dua tombol sejajar min-height 2.45rem radius 4 px.
+- Panel aksi mobile "Reset" dan "Terapkan" fixed di atas bottom nav (`bottom: calc(3.74rem + safe-area)`, `z-998`), dua tombol sejajar min-height 2.45rem radius 4 px.
 - **Mulai 900 px**: layout 2 kolom, index genre 218 px sticky di `top: 5.25rem`, tinggi maksimal `calc(100vh - 6rem)`, scroll internal, tanpa toggle; daftar genre satu kolom baris-baris bernomor kecil warna ochre. Grid hasil di kanan.
 - Grid hasil: 3 kolom (2 kolom di bawah 360 px, 4 mulai 768 px, 3 mulai 900 px, 4 mulai 1200 px, 5 mulai 1500 px). Judul tile dipaksa `min-height: 2.7em` supaya baris sejajar.
 - State: skeleton grid dengan rasio cover 3:4 dan shimmer, empty state terpusat min-height 42vh, error/inline notice dengan tombol "Coba lagi", tombol muat lebih banyak bergaya teks dengan spinner 1s, dan pesan "Semua hasil telah ditampilkan". Hasil punya `scroll-margin-top: 10rem` agar tidak tertutup navbar saat dilompati.
@@ -524,7 +524,7 @@ Setiap layar data punya empat state: loading, kosong, error, dan terisi.
 
 - Penanda aktif rail adalah berlian dan takik aksen di tepi baris, bukan bar 3 px. Bentuk itu penanda lokasi nyata dan tetap terlihat saat rail ciut. Avatar dan ikon pengaturan memakai berlian yang sama, bukan lingkaran.
 - Rail memakai permukaan solid, bukan blur. Transisi lebar rail dihapus total; yang bertransisi hanya warna hover dan ukuran berlian.
-- Umpan balik tekan bottom nav sengaja memakai `pointerdown`, bukan hanya `:active`, supaya terasa instan di WebView Android. Bottom nav juga tidak memakai pil latar untuk item aktif.
+- Umpan balik tekan bottom nav sengaja memakai `pointerdown`, bukan hanya `:active`, supaya terasa instan di WebView Android. Bottom nav tidak memakai pil latar; item aktif ditandai berlian garis aksen di belakang ikon, memakai `RailDiamond` yang sama dengan rail.
 - Tab mobile yang diketuk tidak dianimasikan geser. Hanya swipe nyata yang memakai transisi; perpindahan lewat tombol terasa langsung.
 - Pane tab dipertahankan saat masuk detail agar data, posisi baca kartu, dan scroll tidak dibangun ulang. Pane dilepas di reader/pengaturan/auth, dan `ScrollToTop` global tidak mereset rute tab mobile karena pager yang mengelola scroll-nya.
 - Pager hanya memasang pane aktif dan tetangga setelah jeda 450 ms. Jangan menambah prewarm semua tab.
