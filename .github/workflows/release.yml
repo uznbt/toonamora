@@ -797,10 +797,11 @@ jobs:
           - Pengaturan > Penyimpanan menampilkan ukuran dan jumlah gambar di
             cache baca, lengkap dengan tombol bersihkan. Hanya cache streaming
             yang dihapus; chapter unduhan offline tetap utuh.
-          - Di aplikasi Android, Pengaturan > Latar belakang punya mode tetap
-            hidup dan tombol izin optimasi baterai. Bagian ini muncul setelah
-            token tunnel dimasukkan. Kartu Recent Apps kini selalu tampil; dulu
-            kartu langsung hilang setiap mirror dinyalakan.
+          - Di aplikasi Android, Pengaturan > Latar belakang punya sakelar
+            "Tetap berjalan di latar belakang" dan tombol izin optimasi
+            baterai. Bagian ini tersedia tanpa perlu token tunnel, sedangkan
+            layanan tetap mati secara default. Kartu Recent Apps kini selalu
+            tampil; dulu kartu langsung hilang setiap mirror dinyalakan.
 
           Perbaikan:
           - Halaman masuk dan daftar di ponsel ditata ulang tanpa kartu: bilah
