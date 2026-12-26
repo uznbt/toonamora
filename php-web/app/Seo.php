@@ -817,15 +817,32 @@ final class Seo
         ];
         $nav = [];
         foreach ($links as [$label, $href]) {
-            $nav[] = '<a href="' . $esc($href) . '" style="color:inherit;text-decoration:underline;text-underline-offset:.18em">'
-                . $esc($label) . '</a>';
+            $nav[] = '<a href="' . $esc($href) . '">' . $esc($label) . '</a>';
         }
-        return '<main class="seo-shell" style="max-width:44rem;margin:0 auto;padding:3rem 1.25rem;font-family:system-ui,-apple-system,sans-serif;line-height:1.6">'
-            . '<p style="margin:0 0 .75rem;font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;opacity:.65">ToonAmora</p>'
-            . '<h1 style="margin:0 0 1rem;font-size:clamp(1.75rem,5vw,2.4rem);line-height:1.15">' . $esc($heading) . '</h1>'
-            . '<p style="margin:0 0 1.5rem;opacity:.78">' . $esc($description) . '</p>'
-            . '<nav aria-label="Navigasi utama" style="display:flex;flex-wrap:wrap;gap:.75rem 1.25rem;font-size:.9rem">'
-            . implode('', $nav) . '</nav></main>';
+        $cards = str_repeat(
+            '<div class="page-skeleton-card">'
+                . '<div class="page-skeleton-cover skeleton-shimmer"></div>'
+                . '<span class="skeleton-shimmer"></span>'
+                . '<span class="skeleton-shimmer"></span>'
+                . '</div>',
+            6
+        );
+        $loader = '<div class="app desktop-shell pt-[51px] sm:pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0" aria-busy="true">'
+            . '<main class="page-skeleton">'
+            . '<span class="sr-only">Memuat halaman</span>'
+            . '<div aria-hidden="true">'
+            . '<div class="page-skeleton-hero skeleton-shimmer"></div>'
+            . '<div class="page-skeleton-section">'
+            . '<div class="page-skeleton-head"><span class="skeleton-shimmer"></span><span class="skeleton-shimmer"></span></div>'
+            . '<div class="page-skeleton-grid">' . $cards . '</div>'
+            . '</div></div></main></div>';
+        $seo = '<div style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">'
+            . '<p>ToonAmora</p>'
+            . '<h1>' . $esc($heading) . '</h1>'
+            . '<p>' . $esc($description) . '</p>'
+            . '<nav aria-label="Navigasi utama">' . implode('', $nav) . '</nav>'
+            . '</div>';
+        return $loader . $seo;
     }
 
     private static function upsertMeta(string $html, string $attr, string $key, string $content): string

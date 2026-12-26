@@ -33,7 +33,6 @@
       {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://toonamora.my.id/#website","url":"https://toonamora.my.id/","name":"ToonAmora","alternateName":"ToonAmora — Baca Manga Indonesia","description":"Rak baca independen untuk manga, manhwa, dan manhua berbahasa Indonesia.","inLanguage":"id-ID"},{"@type":"Organization","@id":"https://toonamora.my.id/#organization","name":"ToonAmora","url":"https://toonamora.my.id/","logo":{"@type":"ImageObject","url":"https://toonamora.my.id/toonamora-logo-512.webp","width":512,"height":512},"sameAs":["https://github.com/uznbt/toonamora"],"contactPoint":[{"@type":"ContactPoint","contactType":"customer support","url":"https://github.com/uznbt/toonamora/issues","availableLanguage":["id","en"]}]}]}
     </script>
     <script>
-      document.documentElement.classList.add('js');
       try {
         const light = localStorage.getItem('komiku-theme') === 'light';
         document.documentElement.classList.toggle('light', light);
@@ -42,7 +41,7 @@
         if (meta) meta.setAttribute('content', light ? '#ffffff' : '#0d0d0f');
       } catch (e) {}
     </script>
-    <style>html.js .seo-shell{display:none}</style>
+    <style>html{background:#0d0d0f}html.light{background:#ffffff}</style>
   </head>
   <body>
     <div id="root"></div>
