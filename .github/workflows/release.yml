@@ -870,9 +870,8 @@ jobs:
             dibersihkan sekali, dan tombol "Bersihkan" di Pengaturan >
             Penyimpanan kini ikut menghapus cache HTTP WebView.
           - Membuka chapter yang sudah diunduh tidak lagi men-decode ulang
-            semua halaman untuk memeriksa banner promo di tiap sesi aplikasi.
-            Hasil pemeriksaan disimpan bersama manifest unduhan, unduhan baru
-            tidak diperiksa dua kali, dan manifest lama diperbarui otomatis.
+            semua halaman di tiap sesi aplikasi. Informasi halaman disimpan
+            bersama manifest unduhan dan manifest lama diperbarui otomatis.
           - Judul yang sudah punya chapter offline menunggu penyegaran detail
             dari sumber paling lama 1 detik; pembaruan chapter tetap berjalan
             di latar belakang.
@@ -880,6 +879,9 @@ jobs:
             didecode sekali lalu dipotong paralel maksimal 4 thread, daftar
             unduhan hanya memeriksa satu berkas per chapter, dan posisi chapter
             di Reader tidak dicari ulang di setiap render.
+          - Halaman baca dan unduhan offline tidak lagi memblokir atau
+            menghapus gambar promo/iklan. Penyaringan promo kini hanya berlaku
+            saat ekspor PDF.
 
           Periksa SHA256SUMS.txt untuk checksum semua berkas.
           EOF
