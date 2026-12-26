@@ -1,0 +1,35 @@
+name: Fix Home Cache Title
+
+# Perbaikan sekali pakai: ubah judul section "Komiku Translate" menjadi
+# "ToonAmora Translate" langsung di tabel web_home_cache produksi.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fix-home-cache-title:
+    name: Perbaiki judul cache beranda di cPanel
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          lfs: false
+
+      - name: Siapkan Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Perbaiki cache beranda
+        env:
+          CPANEL_HOST: ${{ secrets.CPANEL_HOST }}
+          CPANEL_USER: ${{ secrets.CPANEL_USER }}
+          CPANEL_API_TOKEN: ${{ secrets.CPANEL_API_TOKEN }}
+          REMOTE_PHP_DIR: /home/omnitoon/public_html
+          SITE_URL: https://toonamora.my.id
+        run: node .github/scripts/fix-home-cache-title.mjs

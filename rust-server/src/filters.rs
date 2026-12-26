@@ -620,15 +620,11 @@ pub fn filter_home_sections(
         let Some(object) = section.as_object_mut() else {
             continue;
         };
-        let mut title = object
+        let title = object
             .get("title")
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
-        if title.contains("Komiku") {
-            title = title.replace("Komiku", "ToonAmora");
-            object.insert("title".to_string(), Value::String(title.clone()));
-        }
 
         if object
             .get("isGenre")

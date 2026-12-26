@@ -198,18 +198,16 @@ fn parse_home_html(html: &str) -> Vec<Value> {
             .select(&selector("h2"))
             .next()
             .or_else(|| section.select(&selector("h3")).next());
-        let raw_title = header
+        let title = header
             .map(text_of)
             .filter(|title| !title.is_empty())
             .or_else(|| section.value().attr("id").map(|id| id.to_string()))
             .unwrap_or_default();
-        let title = raw_title.replace("Komiku", "ToonAmora");
         if title.is_empty() || title == "Lanjut Baca" || title == "Perpustakaan Komik" {
             continue;
         }
 
-        let is_ranking = raw_title == "Peringkat Komiku"
-            || title == "Peringkat ToonAmora"
+        let is_ranking = title == "Peringkat Komiku"
             || section
                 .value()
                 .classes()

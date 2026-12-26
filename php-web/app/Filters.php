@@ -384,10 +384,6 @@ final class Filters
                 continue;
             }
             $title = (string)($section['title'] ?? '');
-            if ($title !== '' && str_contains($title, 'Komiku')) {
-                $title = str_replace('Komiku', 'ToonAmora', $title);
-                $section['title'] = $title;
-            }
             if (!empty($section['isGenre'])) {
                 $existing = is_array($section['items'] ?? null) ? $section['items'] : [];
                 $items = self::genreIndexItems($existing, $sources);
