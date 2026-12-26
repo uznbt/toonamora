@@ -8,7 +8,7 @@
 }
 
 @media (min-width: 768px) {
-  .bookmark-main { padding: 3.25rem 1.5rem 5rem; }
+  .bookmark-main { padding: 0 1.5rem 5rem; }
 }
 
 .bookmark-empty {
