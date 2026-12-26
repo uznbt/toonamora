@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useContext } from 'react';
 import { useParams, Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowDownUp, Bookmark, BookOpen, Check, CheckCircle2, ChevronRight, Download, ExternalLink, Eye, EyeOff, ListChecks, ListPlus, Loader2, Settings, Share2 } from 'lucide-react';
+import { ArrowDownUp, Bookmark, BookOpen, Check, CheckCircle2, ChevronRight, Download, ExternalLink, Eye, EyeOff, ListChecks, ListPlus, Loader2, Share2 } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
 import BackIcon from '../components/BackIcon';
@@ -1436,19 +1436,7 @@ export default function MangaDetail() {
           </div>
         </section>
 
-        <section className="detail-section blocked-detail-gate" aria-labelledby="blocked-gate-title">
-          <h1 id="blocked-gate-title" className="blocked-gate-title">Genre terblokir</h1>
-          <p className="blocked-lede">
-            {blockedTitle ? `“${blockedTitle}”` : 'Judul ini'} memuat genre yang sedang kamu sembunyikan lewat filter konten.
-          </p>
-          <p className="blocked-scope">
-            Chapter dan halaman baca tidak ditampilkan sampai genre ditampilkan. Menampilkan genre hanya berlaku untuk judul ini; filter genre lain tetap aktif.
-          </p>
-          <Link to="/pengaturan?section=konten" className="blocked-settings-link">
-            <Settings aria-hidden="true" />
-            <span>Atur filter di Pengaturan</span>
-          </Link>
-        </section>
+        <h1 id="blocked-gate-title" className="sr-only">Genre terblokir</h1>
       </main>
     );
   }
