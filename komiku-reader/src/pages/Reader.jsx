@@ -59,7 +59,7 @@ import { chapterShareUrl, shareLink } from '../lib/shareLink';
 import ReaderLoadingSkeleton from '../components/ReaderLoadingSkeleton';
 import BlockedGenreNotice from '../components/BlockedGenreNotice';
 import BackIcon from '../components/BackIcon';
-import { blockedGenresFromError } from '../lib/genreFilters';
+import { blockedContextFromError, blockedGenresFromError } from '../lib/genreFilters';
 import Sheet from '../components/Sheet';
 import './Reader.css';
 
@@ -493,6 +493,7 @@ export default function Reader() {
   const [detailLoading, setDetailLoading] = useState(!initialDetail);
   const [detailError, setDetailError] = useState(null);
   const [blockedGenres, setBlockedGenres] = useState(null);
+  const [blockedInfo, setBlockedInfo] = useState(null);
   const [savedChapterItems, setSavedChapterItems] = useState([]);
 
   const canonicalSlug = mangaInfo
@@ -1393,6 +1394,7 @@ export default function Reader() {
     let cancelled = false;
     setMangaChapters([]);
     setBlockedGenres(null);
+    setBlockedInfo(null);
     const applyDetail = (data) => {
       setMangaInfo(data);
       if (Array.isArray(data?.chapters) && data.chapters.length > 0) {
@@ -1425,6 +1427,7 @@ export default function Reader() {
         const blocked = blockedGenresFromError(err);
         if (blocked.length > 0 || (err?.status === 403 && err?.code === 'genre_blocked')) {
           setBlockedGenres(blocked.length > 0 ? blocked : ['Sensitif']);
+          setBlockedInfo(blockedContextFromError(err));
           setDetailError(null);
           setLoading(false);
           return;
@@ -1748,6 +1751,7 @@ export default function Reader() {
         const blocked = blockedGenresFromError(err);
         if (blocked.length > 0 || (err?.status === 403 && err?.code === 'genre_blocked')) {
           setBlockedGenres(blocked.length > 0 ? blocked : ['Sensitif']);
+          setBlockedInfo(blockedContextFromError(err));
           setError(null);
           return;
         }
@@ -1828,6 +1832,7 @@ export default function Reader() {
         const blocked = blockedGenresFromError(err);
         if (blocked.length > 0 || (err?.status === 403 && err?.code === 'genre_blocked')) {
           setBlockedGenres(blocked.length > 0 ? blocked : ['Sensitif']);
+          setBlockedInfo(blockedContextFromError(err));
           setNextLoadError('');
           return false;
         }
@@ -2175,10 +2180,13 @@ export default function Reader() {
   }, [loadedChapters, slug, selectedSource, primarySource, queueMode]);
 
   if (blockedGenres?.length) {
+    const blockedType = blockedInfo?.type || mangaInfo?.canonical_type || mangaInfo?.type || '';
     return (
       <BlockedGenreNotice
         genres={blockedGenres}
-        title={mangaInfo?.title || ''}
+        title={blockedInfo?.title || mangaInfo?.title || ''}
+        cover={blockedInfo?.cover || mangaInfo?.cover || ''}
+        type={blockedType}
         onBack={goBackToDetail}
         backLabel="Kembali ke detail"
         standalone

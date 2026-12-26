@@ -697,12 +697,47 @@ final class Util
     }
 
     /**
+     * Identitas ringan judul untuk layar terblokir, tanpa sinopsis atau chapter.
+     *
+     * @param array<string,mixed> $detail
+     * @param array<string,mixed> $metadata
+     * @return array{title?:string,cover?:string,type?:string}
+     */
+    private static function blockedIdentity(array $detail, array $metadata): array
+    {
+        $identity = [];
+        $title = trim((string)($detail['title'] ?? ''));
+        if ($title !== '') {
+            $identity['title'] = $title;
+        }
+        $cover = self::toProxyImageUrl((string)($detail['cover'] ?? ''));
+        if ($cover !== '') {
+            $identity['cover'] = $cover;
+        }
+        $type = trim((string)($detail['type'] ?? $detail['canonical_type'] ?? ''));
+        if ($type === '') {
+            foreach (['Tipe:', 'Tipe', 'Type:', 'Type'] as $key) {
+                $candidate = trim((string)($metadata[$key] ?? ''));
+                if ($candidate !== '') {
+                    $type = $candidate;
+                    break;
+                }
+            }
+        }
+        if ($type !== '') {
+            $identity['type'] = $type;
+        }
+        return $identity;
+    }
+
+    /**
      * @param array<int,mixed> $genres
      * @param array<string,mixed> $metadata
      * @param array{age:int,blocked:array<int,string>} $filters
+     * @param array<string,mixed> $detail
      * @return array{error:string,code:string,blocked_genres:array<int,string>}
      */
-    public static function blockedPayload(array $genres, array $metadata, array $filters): array
+    public static function blockedPayload(array $genres, array $metadata, array $filters, array $detail = []): array
     {
         $reason = self::isMangaBlocked($genres, $metadata, $filters);
         $names = self::blockedGenreNames($genres, $metadata, $filters);
@@ -711,13 +746,13 @@ final class Util
                 'error' => 'Genre terblokir: ' . implode(', ', $names),
                 'code' => 'genre_blocked',
                 'blocked_genres' => $names,
-            ];
+            ] + self::blockedIdentity($detail, $metadata);
         }
         return [
             'error' => 'Konten terblokir: ' . ($reason ?? 'Konten tidak tersedia'),
             'code' => 'content_blocked',
             'blocked_genres' => [],
-        ];
+        ] + self::blockedIdentity($detail, $metadata);
     }
 
     public static function stripTitlePrefix(string $raw): string

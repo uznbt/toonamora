@@ -1106,21 +1106,16 @@ pub async fn detail(slug: &str, filters: &UserFilters) -> Result<Value, (u16, Va
     };
 
     if let Some(reason) = util::is_manga_blocked(&detail.genres, &detail.metadata, filters) {
-        let names = util::blocked_genre_names(&detail.genres, &detail.metadata, filters);
-        let payload = if names.is_empty() {
-            json!({
-                "error": format!("Konten terblokir: {reason}"),
-                "code": "content_blocked",
-                "blocked_genres": [],
-            })
-        } else {
-            json!({
-                "error": format!("Genre terblokir: {}", names.join(", ")),
-                "code": "genre_blocked",
-                "blocked_genres": names,
-            })
-        };
-        return Err((403, payload));
+        return Err((
+            403,
+            crate::blocked_payload(
+                &detail.genres,
+                &detail.metadata,
+                filters,
+                &reason,
+                crate::blocked_identity(&detail.title, &detail.cover, &detail.metadata),
+            ),
+        ));
     }
 
     let mut value = detail.to_value();

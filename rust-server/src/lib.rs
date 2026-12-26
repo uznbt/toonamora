@@ -69,30 +69,75 @@ fn error(status: StatusCode, message: impl Into<String>) -> Response {
     (status, Json(json!({ "error": message.into() }))).into_response()
 }
 
+/// Identitas ringan judul untuk layar terblokir, tanpa sinopsis atau chapter.
+pub(crate) fn blocked_identity(
+    title: &str,
+    cover: &str,
+    metadata: &BTreeMap<String, String>,
+) -> Value {
+    let title = title.trim();
+    let cover = util::to_proxy_image_url(cover);
+    let kind = ["Tipe:", "Tipe", "Type:", "Type"]
+        .iter()
+        .find_map(|key| {
+            metadata
+                .get(*key)
+                .map(|value| value.trim())
+                .filter(|value| !value.is_empty())
+        })
+        .unwrap_or("");
+    let mut identity = serde_json::Map::new();
+    if !title.is_empty() {
+        identity.insert("title".to_string(), json!(title));
+    }
+    if !cover.is_empty() {
+        identity.insert("cover".to_string(), json!(cover));
+    }
+    if !kind.is_empty() {
+        identity.insert("type".to_string(), json!(kind));
+    }
+    Value::Object(identity)
+}
+
+pub(crate) fn blocked_payload(
+    genres: &[String],
+    metadata: &BTreeMap<String, String>,
+    filters: &util::UserFilters,
+    fallback_reason: &str,
+    identity: Value,
+) -> Value {
+    let names = util::blocked_genre_names(genres, metadata, filters);
+    let mut payload = if !names.is_empty() {
+        json!({
+            "error": format!("Genre terblokir: {}", names.join(", ")),
+            "code": "genre_blocked",
+            "blocked_genres": names,
+        })
+    } else {
+        json!({
+            "error": format!("Konten terblokir: {fallback_reason}"),
+            "code": "content_blocked",
+            "blocked_genres": [],
+        })
+    };
+    if let (Some(target), Value::Object(extra)) = (payload.as_object_mut(), identity) {
+        for (key, value) in extra {
+            target.insert(key, value);
+        }
+    }
+    payload
+}
+
 fn blocked_response(
     genres: &[String],
     metadata: &BTreeMap<String, String>,
     filters: &util::UserFilters,
     fallback_reason: &str,
+    identity: Value,
 ) -> Response {
-    let names = util::blocked_genre_names(genres, metadata, filters);
-    if !names.is_empty() {
-        return error_value(
-            StatusCode::FORBIDDEN,
-            json!({
-                "error": format!("Genre terblokir: {}", names.join(", ")),
-                "code": "genre_blocked",
-                "blocked_genres": names,
-            }),
-        );
-    }
     error_value(
         StatusCode::FORBIDDEN,
-        json!({
-            "error": format!("Konten terblokir: {fallback_reason}"),
-            "code": "content_blocked",
-            "blocked_genres": [],
-        }),
+        blocked_payload(genres, metadata, filters, fallback_reason, identity),
     )
 }
 
@@ -536,6 +581,7 @@ fn detail_response(
             &detail.metadata,
             filters,
             &reason,
+            blocked_identity(&detail.title, &detail.cover, &detail.metadata),
         ));
     }
     let mut value = detail.to_value();
@@ -741,11 +787,17 @@ async fn api_external_manga(
                     && (filters.age < 18 || filters.blocked.iter().any(|genre| genre == "adult"));
                 let reason = util::is_manga_blocked(&genres, &metadata, filters);
                 if adult_blocked || reason.is_some() {
+                    let identity = blocked_identity(
+                        value.get("title").and_then(Value::as_str).unwrap_or(""),
+                        value.get("cover").and_then(Value::as_str).unwrap_or(""),
+                        &metadata,
+                    );
                     return blocked_response(
                         &genres,
                         &metadata,
                         filters,
                         reason.as_deref().unwrap_or("Konten 18+ diblokir"),
+                        identity,
                     );
                 }
             }
@@ -995,6 +1047,7 @@ async fn api_chapter(
                     &detail.metadata,
                     &filters,
                     &reason,
+                    blocked_identity(&detail.title, &detail.cover, &detail.metadata),
                 );
             }
         }
@@ -4908,6 +4961,7 @@ mod tests {
     use super::{
         IMAGE_DOWNLOAD_ATTEMPTS, IMAGE_DOWNLOAD_TIMEOUT, IMAGE_PROXY_ATTEMPTS,
         IMAGE_PROXY_TIMEOUT, allow_push_request, apply_csp_nonce, app_bootstrap_response,
+        blocked_identity, blocked_payload,
         build_offline_tile_manifest, collect_allowed_pages, csp_header_value, csp_nonce, db,
         ensure_offline_tile_manifest_sync, external_detail_from_value, freshness,
         image_response_no_store, is_local_request, is_loopback_request, is_tunnel_proxy_request,
@@ -4919,6 +4973,7 @@ mod tests {
     };
     use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
     use serde_json::json;
+    use std::collections::BTreeMap;
     use std::net::SocketAddr;
     use std::path::PathBuf;
 
@@ -5562,6 +5617,39 @@ mod tests {
         assert_eq!(second[0]["slug"], "judul-3");
         assert_eq!(second[1]["slug"], "judul-4");
         assert!(!has_more);
+    }
+
+    #[test]
+    fn blocked_payload_carries_lightweight_identity() {
+        let mut metadata = BTreeMap::new();
+        metadata.insert("Tipe:".to_string(), "Manhwa".to_string());
+        let filters = util::UserFilters {
+            age: 99,
+            blocked: vec!["adult".to_string(), "harem".to_string()],
+        };
+        let genres = vec![
+            "Adult".to_string(),
+            "Harem".to_string(),
+            "Action".to_string(),
+        ];
+        let identity = blocked_identity(
+            "Judul Uji",
+            "https://img.cgbum.com/covers/uji/cover.webp",
+            &metadata,
+        );
+        let payload = blocked_payload(&genres, &metadata, &filters, "", identity);
+        assert_eq!(payload["code"], "genre_blocked");
+        assert_eq!(payload["blocked_genres"], json!(["Adult", "Harem"]));
+        assert_eq!(payload["title"], "Judul Uji");
+        assert_eq!(payload["type"], "Manhwa");
+        assert!(
+            payload["cover"]
+                .as_str()
+                .unwrap_or("")
+                .starts_with("/api/proxy_image?url=")
+        );
+        assert!(payload.get("desc").is_none());
+        assert!(payload.get("chapters").is_none());
     }
 
     #[test]

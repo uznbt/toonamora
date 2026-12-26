@@ -588,7 +588,7 @@ final class Api
         $metadata = is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [];
         $reason = Util::isMangaBlocked($genres, $metadata, $filters);
         if ($reason !== null) {
-            self::sendBlockedError($genres, $metadata, $filters);
+            self::sendBlockedError($genres, $metadata, $filters, $detail);
         }
         $value = Models::detailToValue($detail);
         if (is_array($selection)) {
@@ -691,7 +691,7 @@ final class Api
         }
         $reason = Util::isMangaBlocked($genres, $metadata, $filters);
         if ($reason !== null) {
-            self::sendBlockedError($genres, $metadata, $filters);
+            self::sendBlockedError($genres, $metadata, $filters, $detail);
         }
         $value = self::decorateDetailValue(Models::detailToValue($detail), $selection ?? []);
         Util::translateCovers($value);
@@ -851,9 +851,9 @@ final class Api
      * @param array<string,mixed> $metadata
      * @param array{age:int,blocked:array<int,string>} $filters
      */
-    private static function sendBlockedError(array $genres, array $metadata, array $filters): void
+    private static function sendBlockedError(array $genres, array $metadata, array $filters, array $detail = []): void
     {
-        Http::json(403, Util::blockedPayload($genres, $metadata, $filters));
+        Http::json(403, Util::blockedPayload($genres, $metadata, $filters, $detail));
     }
 
     // ---------------------------------------------------------------- chapter
@@ -946,7 +946,7 @@ final class Api
             }
             $genres = is_array($detail['genres'] ?? null) ? $detail['genres'] : [];
             if (Util::isMangaBlocked($genres, $metadata, $filters) !== null) {
-                self::sendBlockedError($genres, $metadata, $filters);
+                self::sendBlockedError($genres, $metadata, $filters, $detail);
             }
             return;
         }
@@ -980,7 +980,7 @@ final class Api
         }
         $genres = is_array($detail['genres'] ?? null) ? $detail['genres'] : [];
         if (Util::isMangaBlocked($genres, $metadata, $filters) !== null) {
-            self::sendBlockedError($genres, $metadata, $filters);
+            self::sendBlockedError($genres, $metadata, $filters, $detail);
         }
     }
 
@@ -1521,7 +1521,7 @@ final class Api
             }
             $genres = is_array($detail['genres'] ?? null) ? $detail['genres'] : [];
             if (Util::isMangaBlocked($genres, $metadata, $filters) !== null) {
-                self::sendBlockedError($genres, $metadata, $filters);
+                self::sendBlockedError($genres, $metadata, $filters, $detail);
             }
         }
 

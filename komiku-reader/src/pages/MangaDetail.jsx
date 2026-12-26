@@ -31,7 +31,7 @@ import { useSmartBack } from '../lib/navigation';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { mangaShareUrl, shareLink } from '../lib/shareLink';
 import { coverUrl } from '../lib/covers';
-import { blockedGenresFromError, createGenreMatcher, normalizeGenreKey } from '../lib/genreFilters';
+import { blockedContextFromError, blockedGenresFromError, createGenreMatcher, normalizeGenreKey } from '../lib/genreFilters';
 import {
   SITE_URL,
   DEFAULT_ROBOTS,
@@ -217,6 +217,7 @@ export default function MangaDetail() {
   const [isBookmarked, setIsBookmarked] = useState(false);
   const [activeTab, setActiveTab] = useState('chapter');
   const [blockedGenres, setBlockedGenres] = useState(null);
+  const [blockedInfo, setBlockedInfo] = useState(null);
   const [historyItem, setHistoryItem] = useState(null);
   const [readChapters, setReadChapters] = useState(() => readChapterSet(
     normalizeRouteSlug(initialDetail?.canonical_slug || slug),
@@ -669,6 +670,7 @@ export default function MangaDetail() {
   useEffect(() => {
     const key = `${slug}::${requestedSource}`;
     setBlockedGenres(null);
+    setBlockedInfo(null);
     setPreviewData(null);
     setPreviewError(null);
     setSimilarData(null);
@@ -746,6 +748,11 @@ export default function MangaDetail() {
           )];
           if (blocked.length > 0) {
             setBlockedGenres(blocked);
+            setBlockedInfo({
+              title: data.title || '',
+              cover: data.cover || '',
+              type: data.canonical_type || data.type || '',
+            });
             addBlocked(loadedCanonical);
             addBlocked(slug);
             setLoading(false);
@@ -778,6 +785,7 @@ export default function MangaDetail() {
         const blocked = blockedGenresFromError(err);
         if (blocked.length > 0 || (err?.status === 403 && err?.code === 'genre_blocked')) {
           setBlockedGenres(blocked.length > 0 ? blocked : ['Sensitif']);
+          setBlockedInfo(blockedContextFromError(err));
           setError(null);
           return;
         }
@@ -1174,7 +1182,9 @@ export default function MangaDetail() {
     return (
       <BlockedGenreNotice
         genres={blockedGenres}
-        title={manga?.title || ''}
+        title={blockedInfo?.title || manga?.title || ''}
+        cover={blockedInfo?.cover || manga?.cover || ''}
+        type={blockedInfo?.type || manga?.canonical_type || manga?.type || ''}
         backTo="/"
         backLabel="Kembali ke beranda"
       />

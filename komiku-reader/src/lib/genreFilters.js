@@ -226,6 +226,18 @@ export function blockedGenresFromError(error) {
   return [];
 }
 
+// Judul, sampul, dan tipe ringan yang ikut pada balasan 403 agar layar
+// terblokir tetap menampilkan konteks judul yang dimaksud.
+export function blockedContextFromError(error) {
+  if (!error || Number(error.status) !== 403) return null;
+  const data = error.data && typeof error.data === 'object' ? error.data : {};
+  const title = String(data.title || '').trim();
+  const cover = String(data.cover || '').trim();
+  const type = String(data.type || '').trim();
+  if (!title && !cover && !type) return null;
+  return { title, cover, type };
+}
+
 // Some English genre names appear in Indonesian descriptions/titles on the
 // source site, so text matching checks these translations as well.
 const GENRE_TEXT_ALIASES = {
