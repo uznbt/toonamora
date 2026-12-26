@@ -226,16 +226,32 @@ export function blockedGenresFromError(error) {
   return [];
 }
 
-// Judul, sampul, dan tipe ringan yang ikut pada balasan 403 agar layar
-// terblokir tetap menampilkan konteks judul yang dimaksud.
+// Konteks judul ringan (identitas, sinopsis, genre, metadata) yang ikut pada
+// balasan 403 agar halaman detail tetap bisa tampil dalam keadaan terblokir.
 export function blockedContextFromError(error) {
   if (!error || Number(error.status) !== 403) return null;
   const data = error.data && typeof error.data === 'object' ? error.data : {};
   const title = String(data.title || '').trim();
   const cover = String(data.cover || '').trim();
   const type = String(data.type || '').trim();
-  if (!title && !cover && !type) return null;
-  return { title, cover, type };
+  const desc = String(data.desc || '').trim();
+  const source = String(data.source || '').trim();
+  const sourceLabel = String(data.sourceLabel || data.source_label || '').trim();
+  const genres = Array.isArray(data.genres)
+    ? [...new Set(data.genres.map((genre) => String(genre || '').trim()).filter(Boolean))]
+    : [];
+  const metadata = data.metadata && typeof data.metadata === 'object' && !Array.isArray(data.metadata)
+    ? Object.fromEntries(
+      Object.entries(data.metadata).filter(
+        ([key, value]) => !key.startsWith('_') && (typeof value === 'string' || typeof value === 'number'),
+      ).map(([key, value]) => [key, String(value)]),
+    )
+    : {};
+  const hasMetadata = Object.keys(metadata).length > 0;
+  if (!title && !cover && !type && !desc && !source && !sourceLabel && genres.length === 0 && !hasMetadata) {
+    return null;
+  }
+  return { title, cover, type, desc, source, sourceLabel, genres, metadata };
 }
 
 // Some English genre names appear in Indonesian descriptions/titles on the

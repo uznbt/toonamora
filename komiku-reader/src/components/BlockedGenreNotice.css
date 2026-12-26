@@ -1,43 +1,20 @@
-/* Layar "Genre terblokir": state halaman judul yang menahan konten.
-   Kerangkanya mengikuti halaman detail (sampul, identitas, section bergaris),
-   sampul diburamkan dan gate polos menggantikan sinopsis. Tanpa kerangka 404. */
+/* Layar "Genre terblokir" untuk Pembaca saat chapter dibuka langsung.
+   Halaman detail memakai state terblokirnya sendiri di MangaDetail.css;
+   varian standalone ini memakai kerangka pembaca: bar wordmark di atas,
+   sampul diburamkan, chip genre terblokir, lalu gate di posisi konten. */
 
-.blocked-genre-page {
+.blocked-genre-page.is-standalone {
   display: flex;
   width: 100%;
-  flex: 1;
-  flex-direction: column;
-  container-type: inline-size;
-  container-name: blocked-genre;
-}
-
-.blocked-shell {
-  width: min(1320px, 100%);
-  margin: 0 auto;
-  padding: 1.25rem 1rem 4rem;
-}
-
-@media (min-width: 768px) {
-  .blocked-shell { padding: 1.75rem 1.5rem 5rem; }
-}
-
-/* ---------- Varian Reader (tanpa sidebar aplikasi) ---------- */
-.blocked-genre-page.is-standalone {
   min-height: 100vh;
   min-height: 100dvh;
-}
-
-.blocked-genre-page.is-standalone .blocked-shell {
-  display: flex;
-  width: min(1040px, 100%);
   flex: 1;
   flex-direction: column;
-  justify-content: center;
-  padding-top: clamp(1.5rem, 4vw, 2.75rem);
-  padding-bottom: clamp(1.5rem, 4vw, 2.75rem);
+  background: var(--ui-bg);
+  color: var(--ui-text);
 }
 
-.blocked-standalone-bar {
+.blocked-genre-page.is-standalone .blocked-standalone-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -46,43 +23,12 @@
   border-bottom: 1px solid var(--ui-line-soft);
 }
 
-.blocked-brand {
+.blocked-genre-page.is-standalone .blocked-brand {
   min-height: 2.75rem;
   text-decoration: none;
 }
 
-/* ---------- Bar atas ---------- */
-.blocked-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding-bottom: 0.65rem;
-}
-
-.blocked-icon-back {
-  display: inline-flex;
-  width: 2.75rem;
-  height: 2.75rem;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  margin-left: -0.7rem;
-  border-radius: 999px;
-  color: var(--ui-muted);
-  transition: color 0.15s ease, background-color 0.15s ease;
-}
-
-.blocked-icon-back svg { width: 0.95rem; height: 0.95rem; }
-
-@media (hover: hover) {
-  .blocked-icon-back:hover {
-    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
-    color: var(--ui-text);
-  }
-}
-
-.blocked-breadcrumb {
+.blocked-genre-page.is-standalone .blocked-breadcrumb {
   min-width: 0;
   margin: 0;
   overflow: hidden;
@@ -95,10 +41,22 @@
   white-space: nowrap;
 }
 
-.blocked-breadcrumb span { margin: 0 0.12rem; color: var(--ui-line); }
+.blocked-genre-page.is-standalone .blocked-breadcrumb span {
+  margin: 0 0.12rem;
+  color: var(--ui-line);
+}
 
-/* ---------- Hero: sampul ditahan + identitas + gate ---------- */
-.blocked-hero {
+.blocked-genre-page.is-standalone .blocked-shell {
+  display: flex;
+  width: min(1040px, 100%);
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  margin: 0 auto;
+  padding: clamp(1.5rem, 4vw, 2.75rem) 1rem;
+}
+
+.blocked-genre-page.is-standalone .blocked-hero {
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr);
   grid-template-areas:
@@ -107,10 +65,10 @@
   align-items: start;
   column-gap: 1rem;
   row-gap: 1.15rem;
-  padding: 0.5rem 0 0;
+  padding: 0;
 }
 
-.blocked-cover {
+.blocked-genre-page.is-standalone .blocked-cover {
   position: relative;
   width: 100%;
   aspect-ratio: 3 / 4;
@@ -122,7 +80,7 @@
   background: var(--ui-surface);
 }
 
-.blocked-cover img {
+.blocked-genre-page.is-standalone .blocked-cover img {
   display: block;
   width: 100%;
   height: 100%;
@@ -131,7 +89,7 @@
   transform: scale(1.14);
 }
 
-.blocked-cover-mark {
+.blocked-genre-page.is-standalone .blocked-cover-mark {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -146,15 +104,18 @@
   transform: translate(-50%, -50%);
 }
 
-.blocked-cover-mark svg { width: 0.85rem; height: 0.85rem; }
+.blocked-genre-page.is-standalone .blocked-cover-mark svg {
+  width: 0.85rem;
+  height: 0.85rem;
+}
 
-.blocked-cover.is-empty {
+.blocked-genre-page.is-standalone .blocked-cover.is-empty {
   display: grid;
   place-items: center;
   background: var(--ui-surface);
 }
 
-.blocked-cover.is-empty .blocked-cover-mark {
+.blocked-genre-page.is-standalone .blocked-cover.is-empty .blocked-cover-mark {
   position: static;
   width: 2.1rem;
   height: 2.1rem;
@@ -164,13 +125,13 @@
   transform: none;
 }
 
-.blocked-identity {
+.blocked-genre-page.is-standalone .blocked-identity {
   min-width: 0;
   grid-area: identity;
   align-self: center;
 }
 
-.blocked-type {
+.blocked-genre-page.is-standalone .blocked-type {
   display: inline-flex;
   align-items: center;
   padding: 0.18rem 0.5rem;
@@ -184,11 +145,11 @@
   text-transform: uppercase;
 }
 
-.blocked-work-title {
+.blocked-genre-page.is-standalone .blocked-work-title {
   margin: 0.5rem 0 0.65rem;
   color: var(--ui-text);
   font-family: "Bricolage Grotesque", "Manrope", sans-serif;
-  font-size: clamp(1.6rem, 2.4vw + 0.85rem, 2.9rem);
+  font-size: clamp(1.55rem, 2.4vw + 0.85rem, 2.6rem);
   font-weight: 800;
   letter-spacing: -0.045em;
   line-height: 1;
@@ -196,7 +157,7 @@
   text-wrap: balance;
 }
 
-.blocked-tags {
+.blocked-genre-page.is-standalone .blocked-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 0.32rem;
@@ -205,13 +166,13 @@
   list-style: none;
 }
 
-.blocked-tag {
+.blocked-genre-page.is-standalone .blocked-tag {
   display: inline-flex;
   max-width: 100%;
   align-items: center;
   gap: 0.32rem;
-  padding: 0.2rem 0.46rem;
-  border: 1px dashed color-mix(in srgb, var(--ui-accent) 55%, var(--ui-line));
+  padding: 0.22rem 0.5rem;
+  border: 1.5px dashed color-mix(in srgb, var(--ui-accent) 68%, var(--ui-line));
   border-radius: var(--ui-radius-xs);
   color: var(--ui-text);
   font-size: 0.6rem;
@@ -221,27 +182,26 @@
   text-transform: uppercase;
 }
 
-.blocked-tag svg {
+.blocked-genre-page.is-standalone .blocked-tag svg {
   width: 0.72rem;
   height: 0.72rem;
   flex: 0 0 auto;
   color: var(--ui-accent);
 }
 
-.blocked-tag span {
+.blocked-genre-page.is-standalone .blocked-tag span {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-/* ---------- Gate ---------- */
-.blocked-gate {
+.blocked-genre-page.is-standalone .blocked-gate {
   min-width: 0;
   grid-area: gate;
   padding-top: 1.2rem;
   border-top: 1px solid var(--ui-line);
 }
 
-.blocked-gate-title {
+.blocked-genre-page.is-standalone .blocked-gate-title {
   margin: 0 0 0.5rem;
   color: var(--ui-text);
   font-family: "Bricolage Grotesque", "Manrope", sans-serif;
@@ -251,7 +211,7 @@
   line-height: 1.15;
 }
 
-.blocked-lede {
+.blocked-genre-page.is-standalone .blocked-lede {
   max-width: 60ch;
   margin: 0;
   color: var(--ui-muted);
@@ -259,7 +219,7 @@
   line-height: 1.68;
 }
 
-.blocked-scope {
+.blocked-genre-page.is-standalone .blocked-scope {
   max-width: 60ch;
   margin: 0.35rem 0 0;
   color: var(--ui-muted);
@@ -267,7 +227,7 @@
   line-height: 1.62;
 }
 
-.blocked-actions {
+.blocked-genre-page.is-standalone .blocked-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: stretch;
@@ -275,21 +235,21 @@
   margin-top: 1.2rem;
 }
 
-.blocked-actions .blocked-reveal,
-.blocked-actions .blocked-back {
+.blocked-genre-page.is-standalone .blocked-actions .blocked-reveal,
+.blocked-genre-page.is-standalone .blocked-actions .blocked-back {
   min-height: 2.8rem;
   padding: 0 1rem;
   font-size: 0.78rem;
   letter-spacing: -0.005em;
 }
 
-.blocked-reveal { gap: 0.5rem; }
-.blocked-reveal svg { width: 0.95rem; height: 0.95rem; flex: 0 0 auto; }
+.blocked-genre-page.is-standalone .blocked-reveal { gap: 0.5rem; }
+.blocked-genre-page.is-standalone .blocked-reveal svg { width: 0.95rem; height: 0.95rem; flex: 0 0 auto; }
 
-.blocked-back { gap: 0.42rem; }
-.blocked-back svg { width: 0.9rem; height: 0.9rem; flex: 0 0 auto; }
+.blocked-genre-page.is-standalone .blocked-back { gap: 0.42rem; }
+.blocked-genre-page.is-standalone .blocked-back svg { width: 0.9rem; height: 0.9rem; flex: 0 0 auto; }
 
-.blocked-settings-link {
+.blocked-genre-page.is-standalone .blocked-settings-link {
   display: inline-flex;
   min-height: 2.75rem;
   align-items: center;
@@ -307,73 +267,81 @@
   transition: color 0.15s ease, text-decoration-color 0.15s ease;
 }
 
-.blocked-settings-link svg { width: 0.82rem; height: 0.82rem; flex: 0 0 auto; }
+.blocked-genre-page.is-standalone .blocked-settings-link svg {
+  width: 0.82rem;
+  height: 0.82rem;
+  flex: 0 0 auto;
+}
 
 @media (hover: hover) {
-  .blocked-settings-link:hover {
+  .blocked-genre-page.is-standalone .blocked-settings-link:hover {
     color: var(--ui-accent);
     text-decoration-color: var(--ui-accent);
   }
 }
 
-.blocked-genre-page :is(a, button):focus-visible {
+.blocked-genre-page.is-standalone :is(a, button):focus-visible {
   outline: 2px solid var(--ui-accent-strong);
   outline-offset: 3px;
 }
 
-/* ---------- Kolom lebar: kembali ke grid detail ---------- */
-@container blocked-genre (min-width: 720px) {
-  .blocked-hero {
+@media (min-width: 720px) {
+  .blocked-genre-page.is-standalone .blocked-hero {
     grid-template-columns: 228px minmax(0, 1fr);
     grid-template-areas:
       "cover identity"
       "cover gate";
     column-gap: clamp(2rem, 4vw, 3rem);
     row-gap: 1.1rem;
-    padding-top: 1.25rem;
+    padding-top: 0.25rem;
   }
 
-  .blocked-cover-mark {
+  .blocked-genre-page.is-standalone .blocked-cover-mark {
     width: 2.5rem;
     height: 2.5rem;
   }
 
-  .blocked-cover-mark svg { width: 1.02rem; height: 1.02rem; }
+  .blocked-genre-page.is-standalone .blocked-cover-mark svg {
+    width: 1.02rem;
+    height: 1.02rem;
+  }
 
-  .blocked-identity { align-self: end; }
+  .blocked-genre-page.is-standalone .blocked-identity { align-self: end; }
 }
 
-@container blocked-genre (min-width: 1080px) {
-  .blocked-hero {
+@media (min-width: 1080px) {
+  .blocked-genre-page.is-standalone .blocked-hero {
     grid-template-columns: 270px minmax(0, 1fr);
     column-gap: 4rem;
   }
 }
 
-/* ---------- Kolom sempit ---------- */
-@container blocked-genre (max-width: 520px) {
-  .blocked-actions { flex-direction: column; }
+@media (max-width: 520px) {
+  .blocked-genre-page.is-standalone .blocked-actions { flex-direction: column; }
 
-  .blocked-actions .blocked-reveal,
-  .blocked-actions .blocked-back { width: 100%; }
+  .blocked-genre-page.is-standalone .blocked-actions .blocked-reveal,
+  .blocked-genre-page.is-standalone .blocked-actions .blocked-back { width: 100%; }
 }
 
-@container blocked-genre (max-width: 360px) {
-  .blocked-hero {
+@media (max-width: 360px) {
+  .blocked-genre-page.is-standalone .blocked-hero {
     grid-template-columns: 76px minmax(0, 1fr);
     column-gap: 0.85rem;
   }
 
-  .blocked-work-title { font-size: 1.45rem; }
+  .blocked-genre-page.is-standalone .blocked-work-title { font-size: 1.45rem; }
 
-  .blocked-cover-mark {
+  .blocked-genre-page.is-standalone .blocked-cover-mark {
     width: 1.8rem;
     height: 1.8rem;
   }
 
-  .blocked-cover-mark svg { width: 0.78rem; height: 0.78rem; }
+  .blocked-genre-page.is-standalone .blocked-cover-mark svg {
+    width: 0.78rem;
+    height: 0.78rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .blocked-genre-page :is(a, button) { transition: none; }
+  .blocked-genre-page.is-standalone :is(a, button) { transition: none; }
 }

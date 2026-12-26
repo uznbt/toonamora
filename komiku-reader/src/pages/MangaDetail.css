@@ -784,3 +784,155 @@ button.chapter-link {
   width: 0.8rem;
   height: 0.8rem;
 }
+
+/* ---------- Detail judul yang tertahan filter genre ---------- */
+.detail-main.blocked-genre-page .detail-back {
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-left: -0.85rem;
+}
+
+.detail-main.blocked-genre-page .blocked-cover img {
+  filter: blur(14px) saturate(0.7) brightness(0.72);
+  transform: scale(1.14);
+}
+
+.detail-main.blocked-genre-page .blocked-cover-mark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, #ffffff 18%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, #0d0d0f 72%, transparent);
+  color: #ffffff;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.detail-main.blocked-genre-page .blocked-cover-mark svg { width: 1rem; height: 1rem; }
+
+.detail-main.blocked-genre-page .blocked-cover.is-empty {
+  display: grid;
+  place-items: center;
+  background: var(--ui-surface);
+}
+
+.detail-main.blocked-genre-page .blocked-cover.is-empty .blocked-cover-mark {
+  position: static;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-color: var(--ui-line);
+  background: var(--ui-surface-raised);
+  color: var(--ui-muted);
+  transform: none;
+}
+
+.detail-genre.is-blocked {
+  gap: 0.3rem;
+  padding: 0.22rem 0.5rem;
+  border: 1.5px dashed color-mix(in srgb, var(--ui-accent) 68%, var(--ui-line));
+  color: var(--ui-text);
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.detail-genre.is-blocked svg {
+  width: 0.74rem;
+  height: 0.74rem;
+  flex: 0 0 auto;
+  color: var(--ui-accent);
+}
+
+.blocked-genre-page .detail-actions .btn-primary {
+  min-height: 2.75rem;
+  gap: 0.45rem;
+  font-size: 0.74rem;
+}
+
+.blocked-genre-page .detail-actions .btn-primary svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.detail-main.blocked-genre-page .detail-more {
+  min-height: 2.75rem;
+  padding: 0 0.85rem;
+}
+
+.detail-main.blocked-genre-page .blocked-detail-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.detail-main.blocked-genre-page .blocked-gate-title {
+  margin: 0 0 0.55rem;
+  color: var(--ui-text);
+  font-family: "Bricolage Grotesque", "Manrope", sans-serif;
+  font-size: clamp(1.45rem, 2vw + 0.8rem, 2rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.08;
+}
+
+.detail-main.blocked-genre-page .blocked-lede {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 0.86rem;
+  line-height: 1.68;
+}
+
+.detail-main.blocked-genre-page .blocked-scope {
+  max-width: 62ch;
+  margin: 0.35rem 0 0;
+  color: var(--ui-muted);
+  font-size: 0.8rem;
+  line-height: 1.62;
+}
+
+.detail-main.blocked-genre-page .blocked-settings-link {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+  padding: 0 0.15rem;
+  color: var(--ui-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ui-muted) 45%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.26rem;
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.detail-main.blocked-genre-page .blocked-settings-link svg { width: 0.84rem; height: 0.84rem; flex: 0 0 auto; }
+
+.detail-main.blocked-genre-page :is(a, button):focus-visible {
+  outline: 2px solid var(--ui-accent-strong);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .detail-main.blocked-genre-page .blocked-settings-link:hover {
+    color: var(--ui-accent);
+    text-decoration-color: var(--ui-accent);
+  }
+}
+
+@media (max-width: 767px) {
+  .detail-main.blocked-genre-page .blocked-cover-mark { width: 2.6rem; height: 2.6rem; }
+  .detail-main.blocked-genre-page .blocked-cover-mark svg { width: 1.05rem; height: 1.05rem; }
+  .detail-main.blocked-genre-page .blocked-detail-gate .blocked-settings-link { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .detail-main.blocked-genre-page :is(a, button) { transition: none; }
+}

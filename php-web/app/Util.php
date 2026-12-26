@@ -727,6 +727,41 @@ final class Util
         if ($type !== '') {
             $identity['type'] = $type;
         }
+        $desc = trim((string)($detail['desc'] ?? ''));
+        if ($desc !== '') {
+            $identity['desc'] = $desc;
+        }
+        $genres = [];
+        foreach ((array)($detail['genres'] ?? []) as $genre) {
+            $name = trim((string)$genre);
+            if ($name !== '' && !in_array($name, $genres, true)) {
+                $genres[] = $name;
+            }
+        }
+        if ($genres !== []) {
+            $identity['genres'] = $genres;
+        }
+        $publicMeta = [];
+        foreach ($metadata as $key => $value) {
+            $key = (string)$key;
+            if ($key === '' || str_starts_with($key, '_')) {
+                continue;
+            }
+            if (is_string($value) || is_int($value) || is_float($value)) {
+                $publicMeta[$key] = (string)$value;
+            }
+        }
+        if ($publicMeta !== []) {
+            $identity['metadata'] = $publicMeta;
+        }
+        $source = trim((string)($detail['source'] ?? ''));
+        if ($source !== '') {
+            $identity['source'] = $source;
+        }
+        $sourceLabel = trim((string)($detail['source_label'] ?? $detail['sourceLabel'] ?? ''));
+        if ($sourceLabel !== '') {
+            $identity['sourceLabel'] = $sourceLabel;
+        }
         return $identity;
     }
 

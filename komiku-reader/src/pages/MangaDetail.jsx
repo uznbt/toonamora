@@ -1,11 +1,10 @@
 import { useState, useEffect, useRef, useContext } from 'react';
 import { useParams, Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowDownUp, Bookmark, BookOpen, Check, CheckCircle2, ChevronRight, Download, ExternalLink, ListChecks, ListPlus, Loader2, Share2 } from 'lucide-react';
+import { ArrowDownUp, Bookmark, BookOpen, Check, CheckCircle2, ChevronRight, Download, ExternalLink, Eye, EyeOff, ListChecks, ListPlus, Loader2, Settings, Share2 } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
 import BackIcon from '../components/BackIcon';
 import NotFound from './NotFound';
-import BlockedGenreNotice from '../components/BlockedGenreNotice';
 import {
   cleanChapterLabel,
   mangaDetailPath,
@@ -31,7 +30,7 @@ import { useSmartBack } from '../lib/navigation';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { mangaShareUrl, shareLink } from '../lib/shareLink';
 import { coverUrl } from '../lib/covers';
-import { blockedContextFromError, blockedGenresFromError, createGenreMatcher, normalizeGenreKey } from '../lib/genreFilters';
+import { blockedContextFromError, blockedGenresFromError, createGenreMatcher, normalizeGenreKey, revealGenres } from '../lib/genreFilters';
 import {
   SITE_URL,
   DEFAULT_ROBOTS,
@@ -679,6 +678,30 @@ export default function MangaDetail() {
 
     const cached = readCachedMangaDetail(slug, requestedSource);
     if (cached) {
+      const cachedGenres = Array.isArray(cached.genres) ? cached.genres : [];
+      const cachedMatcher = createGenreMatcher();
+      const cachedBlocked = [...new Set(
+        cachedGenres
+          .filter((genre) => cachedMatcher.isGenreHidden(genre, genre))
+          .map((genre) => String(genre).trim())
+          .filter(Boolean),
+      )];
+      if (cachedBlocked.length > 0) {
+        setBlockedGenres(cachedBlocked);
+        setBlockedInfo({
+          title: cached.title || '',
+          cover: cached.cover || '',
+          type: cached.canonical_type || cached.type || '',
+          desc: cached.desc || '',
+          genres: cachedGenres,
+          metadata: cached.metadata && typeof cached.metadata === 'object' ? cached.metadata : {},
+          source: cached.source || '',
+          sourceLabel: cached.sourceLabel || '',
+        });
+      } else {
+        setBlockedGenres(null);
+        setBlockedInfo(null);
+      }
       setManga(cached);
       setMangaLoadedKey(key);
       setLoading(false);
@@ -728,6 +751,8 @@ export default function MangaDetail() {
         fetchedSelectionRef.current = loadedKey;
         setManga(data);
         setMangaLoadedKey(`${slug}::${requestedSource}`);
+        setBlockedGenres(null);
+        setBlockedInfo(null);
         setError(null);
         setDetailCache(prev => ({
           ...prev,
@@ -752,6 +777,11 @@ export default function MangaDetail() {
               title: data.title || '',
               cover: data.cover || '',
               type: data.canonical_type || data.type || '',
+              desc: data.desc || '',
+              genres: Array.isArray(data.genres) ? data.genres : [],
+              metadata: data.metadata && typeof data.metadata === 'object' ? data.metadata : {},
+              source: data.source || '',
+              sourceLabel: data.sourceLabel || '',
             });
             addBlocked(loadedCanonical);
             addBlocked(slug);
@@ -938,6 +968,7 @@ export default function MangaDetail() {
   };
 
   useEffect(() => {
+    if (blockedGenres?.length) return undefined;
     if (!(activeTab === 'preview' && !manga?.readerExternal && manga?.chapters?.length > 0 && !previewData && !previewError)) {
       return undefined;
     }
@@ -969,9 +1000,10 @@ export default function MangaDetail() {
       cancelled = true;
       controller.abort();
     };
-  }, [activeTab, manga, previewData, previewError]);
+  }, [activeTab, manga, blockedGenres, previewData, previewError]);
 
   useEffect(() => {
+    if (blockedGenres?.length) return undefined;
     if (!(activeTab === 'similar' || isDesktop) || similarData || similarError) return undefined;
 
     const mangaGenres = [...new Set((manga?.genres || []).map(g => String(g).trim()).filter(Boolean))];
@@ -1052,7 +1084,7 @@ export default function MangaDetail() {
       cancelled = true;
       controller.abort();
     };
-  }, [activeTab, isDesktop, manga, similarData, similarError, canonicalSlug, canonicalType]);
+  }, [activeTab, isDesktop, manga, blockedGenres, similarData, similarError, canonicalSlug, canonicalType]);
 
   useEffect(() => {
     if (!manga || !detailReady || error) return;
@@ -1179,15 +1211,173 @@ export default function MangaDetail() {
   }
 
   if (blockedGenres?.length) {
+    const blockedTitle = String(blockedInfo?.title || manga?.title || '').trim();
+    const blockedCover = coverUrl(blockedInfo?.cover || manga?.cover || '');
+    const blockedTypeRaw = String(blockedInfo?.type || manga?.canonical_type || manga?.type || '').trim();
+    const blockedMetaSource = blockedInfo?.metadata && Object.keys(blockedInfo.metadata).length > 0
+      ? blockedInfo.metadata
+      : (manga?.metadata || {});
+    const blockedTypeLabel = (blockedTypeRaw || manga?.typeLabel)
+      ? mangaTypeLabel({ type: blockedTypeRaw, metadata: blockedMetaSource, typeLabel: manga?.typeLabel })
+      : 'Judul';
+    const blockedDesc = String(blockedInfo?.desc ?? manga?.desc ?? '').trim();
+    const infoGenres = Array.isArray(blockedInfo?.genres) ? blockedInfo.genres : [];
+    const mangaGenres = Array.isArray(manga?.genres) ? manga.genres : [];
+    const displayedGenres = [...new Set(
+      (infoGenres.length > 0 ? infoGenres : (mangaGenres.length > 0 ? mangaGenres : blockedGenres))
+        .map((genre) => String(genre || '').trim())
+        .filter(Boolean),
+    )];
+    const hiddenGenreKeys = new Set(blockedGenres.map((genre) => normalizeGenreKey(genre)));
+    const blockedSourceKey = String(blockedInfo?.source || manga?.source || '').trim().toLowerCase();
+    const blockedSourceName = String(blockedInfo?.sourceLabel || manga?.sourceLabel || '').trim()
+      || (blockedSourceKey ? sourceLabelFor(blockedSourceKey) : '');
+    const blockedMetaEntries = Object.entries(blockedMetaSource)
+      .filter(([key, value]) => !key.startsWith('_') && typeof value === 'string' && value.trim() !== '');
+    let blockedSplitIndex = blockedMetaEntries.findIndex(
+      ([key]) => key.replace(/:+$/, '').toLowerCase() === 'cara baca',
+    );
+    if (blockedSplitIndex === -1) blockedSplitIndex = 3;
+    const blockedVisibleEntries = blockedMetaEntries.slice(0, blockedSplitIndex + 1);
+    const blockedHiddenEntries = blockedMetaEntries.slice(blockedSplitIndex + 1);
+    const handleRevealBlocked = () => {
+      revealGenres(blockedGenres);
+      window.dispatchEvent(new Event('toonamora:settings'));
+      window.location.reload();
+    };
+    const renderBlockedMetaEntry = ([key, value], isHiddenEntry = false) => {
+      const cleanKey = key.replace(/:+$/, '');
+      let displayValue = value;
+      if (cleanKey.toLowerCase() === 'pembaca' && value.includes(',')) {
+        displayValue = value.split(',').reverse().map((part, i) => (
+          <span key={i} className="detail-meta-line">{part.trim()}</span>
+        ));
+      }
+      return (
+        <div
+          key={key}
+          className={`detail-meta-item ${isHiddenEntry && !showFullInfo ? 'is-collapsed' : ''}`}
+        >
+          <span className="detail-meta-key">{cleanKey}</span>
+          <span className="detail-meta-value">{displayValue}</span>
+        </div>
+      );
+    };
+
     return (
-      <BlockedGenreNotice
-        genres={blockedGenres}
-        title={blockedInfo?.title || manga?.title || ''}
-        cover={blockedInfo?.cover || manga?.cover || ''}
-        type={blockedInfo?.type || manga?.canonical_type || manga?.type || ''}
-        backTo="/"
-        backLabel="Kembali ke beranda"
-      />
+      <main className="detail-main blocked-genre-page">
+        <div className="detail-topbar">
+          <button type="button" onClick={goBack} className="detail-back" aria-label="Kembali" title="Kembali">
+            <BackIcon />
+          </button>
+          <p className="detail-breadcrumb">
+            Katalog <span aria-hidden="true">/</span> {blockedTypeLabel}
+          </p>
+        </div>
+
+        <section className="detail-hero">
+          <aside className="detail-aside">
+            <div className={`detail-cover blocked-cover${blockedCover ? '' : ' is-empty'}`}>
+              {blockedCover ? (
+                <img
+                  src={blockedCover}
+                  alt=""
+                  width="400"
+                  height="500"
+                  loading="lazy"
+                  decoding="async"
+                />
+              ) : null}
+              <span className="blocked-cover-mark" aria-hidden="true">
+                <EyeOff />
+              </span>
+            </div>
+
+            <div className="detail-actions">
+              <button
+                type="button"
+                onClick={handleRevealBlocked}
+                className="btn-primary blocked-reveal"
+              >
+                <Eye aria-hidden="true" />
+                <span className="detail-action-label">Tampilkan genre</span>
+              </button>
+            </div>
+          </aside>
+
+          <div className="detail-content">
+            {blockedSourceName && (
+              <div className="detail-source-line">
+                <span className={`detail-source${blockedSourceKey ? ` is-${blockedSourceKey}` : ''}`}>
+                  {blockedSourceName}
+                </span>
+              </div>
+            )}
+
+            {blockedTitle && <p className="detail-title blocked-work-title">{blockedTitle}</p>}
+
+            {displayedGenres.length > 0 && (
+              <div className="detail-genres" aria-label="Genre">
+                {displayedGenres.map((genre) => {
+                  if (hiddenGenreKeys.has(normalizeGenreKey(genre))) {
+                    return (
+                      <span key={genre} className="detail-genre is-blocked">
+                        <EyeOff aria-hidden="true" />
+                        <span>{genre}</span>
+                      </span>
+                    );
+                  }
+                  return (
+                    <span key={genre} className="detail-genre">
+                      {genre}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="detail-synopsis is-expanded">
+              <h2>Sinopsis</h2>
+              <p>{blockedDesc || 'Belum ada sinopsis untuk judul ini.'}</p>
+            </div>
+
+            {blockedMetaEntries.length > 0 && (
+              <>
+                <div className="detail-meta">
+                  {blockedVisibleEntries.map((entry) => renderBlockedMetaEntry(entry))}
+                  {blockedHiddenEntries.map((entry) => renderBlockedMetaEntry(entry, true))}
+                </div>
+                {blockedHiddenEntries.length > 0 && (
+                  <div className="detail-more-wrap">
+                    <button
+                      type="button"
+                      className="detail-more"
+                      aria-expanded={showFullInfo}
+                      onClick={() => setShowFullInfo((prev) => !prev)}
+                    >
+                      {showFullInfo ? 'Ringkas info' : 'Info lengkap'}
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </section>
+
+        <section className="detail-section blocked-detail-gate" aria-labelledby="blocked-gate-title">
+          <h1 id="blocked-gate-title" className="blocked-gate-title">Genre terblokir</h1>
+          <p className="blocked-lede">
+            {blockedTitle ? `“${blockedTitle}”` : 'Judul ini'} memuat genre yang sedang kamu sembunyikan lewat filter konten.
+          </p>
+          <p className="blocked-scope">
+            Chapter dan halaman baca tidak ditampilkan sampai genre ditampilkan. Menampilkan genre hanya berlaku untuk judul ini; filter genre lain tetap aktif.
+          </p>
+          <Link to="/pengaturan?section=konten" className="blocked-settings-link">
+            <Settings aria-hidden="true" />
+            <span>Atur filter di Pengaturan</span>
+          </Link>
+        </section>
+      </main>
     );
   }
 

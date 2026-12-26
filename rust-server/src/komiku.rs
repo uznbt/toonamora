@@ -1113,7 +1113,15 @@ pub async fn detail(slug: &str, filters: &UserFilters) -> Result<Value, (u16, Va
                 &detail.metadata,
                 filters,
                 &reason,
-                crate::blocked_identity(&detail.title, &detail.cover, &detail.metadata),
+                crate::blocked_identity(
+                    &detail.title,
+                    &detail.cover,
+                    &detail.desc,
+                    &detail.genres,
+                    &detail.metadata,
+                    &detail.source,
+                    &detail.source_label,
+                ),
             ),
         ));
     }
