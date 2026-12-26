@@ -820,7 +820,7 @@ final class Seo
             $nav[] = '<a href="' . $esc($href) . '" style="color:inherit;text-decoration:underline;text-underline-offset:.18em">'
                 . $esc($label) . '</a>';
         }
-        return '<main style="max-width:44rem;margin:0 auto;padding:3rem 1.25rem;font-family:system-ui,-apple-system,sans-serif;line-height:1.6">'
+        return '<main class="seo-shell" style="max-width:44rem;margin:0 auto;padding:3rem 1.25rem;font-family:system-ui,-apple-system,sans-serif;line-height:1.6">'
             . '<p style="margin:0 0 .75rem;font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;opacity:.65">ToonAmora</p>'
             . '<h1 style="margin:0 0 1rem;font-size:clamp(1.75rem,5vw,2.4rem);line-height:1.15">' . $esc($heading) . '</h1>'
             . '<p style="margin:0 0 1.5rem;opacity:.78">' . $esc($description) . '</p>'
