@@ -363,6 +363,9 @@ final class Http
     {
         http_response_code($status);
         self::corsHeaders();
+        // API tetap boleh diambil crawler untuk merender halaman SPA, tapi
+        // respons JSON-nya sendiri tidak boleh masuk indeks pencarian.
+        header('X-Robots-Tag: noindex, nofollow');
         header('Content-Type: application/json');
         $hasCacheControl = $noStore;
         foreach (array_keys($extraHeaders) as $name) {
