@@ -1165,7 +1165,6 @@ pub async fn chapter_pages(url: &str) -> Result<(String, Vec<String>), String> {
         }
     }
 
-    pages.retain(|page| !crate::promo::is_promo_url(page));
     pages.truncate(300);
     if !pages.is_empty() {
         let _ = db::write_chapter_pages(url, &title, &pages);

@@ -839,7 +839,6 @@ async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, Stri
 fn proxify_pages(pages: &[String]) -> Vec<String> {
     pages
         .iter()
-        .filter(|page| !promo::is_promo_url(page))
         .filter_map(|page| {
             let proxied = util::to_proxy_image_url(page);
             (!proxied.is_empty()).then_some(proxied)
@@ -972,39 +971,31 @@ async fn api_chapter(
     }
 }
 
-enum ImageDownload {
-    Image(Vec<u8>),
-    Promo,
-    Failed,
-}
-
-async fn download_page_image(url: &str) -> ImageDownload {
-    if promo::is_promo_url(url) {
-        return ImageDownload::Promo;
+async fn download_page_image(url: &str, filter_promo: bool) -> Option<Vec<u8>> {
+    if filter_promo && promo::is_promo_url(url) {
+        return None;
     }
     if validate_image_url(url).is_none() {
-        return ImageDownload::Failed;
+        return None;
     }
     match fetch_remote_image_with(url, IMAGE_DOWNLOAD_TIMEOUT, IMAGE_DOWNLOAD_ATTEMPTS).await {
-        Ok(FetchedImage::Promo) => ImageDownload::Promo,
-        Ok(FetchedImage::Image { bytes, url, .. }) => {
-            if promo::is_promo_url(&url) || promo::is_promo_image_bytes(&bytes) {
-                return ImageDownload::Promo;
+        Ok(FetchedImage { bytes, url, .. }) => {
+            if filter_promo
+                && (promo::is_promo_url(&url) || promo::is_promo_image_bytes(&bytes))
+            {
+                return None;
             }
             if image_cache::cacheable_mime("", &bytes).is_none() {
-                return ImageDownload::Failed;
+                return None;
             }
-            ImageDownload::Image(bytes)
+            Some(bytes)
         }
-        Err(_) => ImageDownload::Failed,
+        Err(_) => None,
     }
 }
 
 async fn download_image(url: &str) -> Option<Vec<u8>> {
-    match download_page_image(url).await {
-        ImageDownload::Image(bytes) => Some(bytes),
-        _ => None,
-    }
+    download_page_image(url, false).await
 }
 
 fn safe_component(raw: &str) -> String {
@@ -1076,9 +1067,7 @@ fn list_offline_image_files(dir: &FsPath) -> Vec<String> {
 
 fn offline_thumbnail_target(dir: &FsPath) -> Option<(String, Option<usize>)> {
     if let Some(manifest) = read_offline_tile_manifest(dir) {
-        let pages: Vec<&OfflineTilePage> =
-            manifest.pages.iter().filter(|page| !page.promo).collect();
-        let page = pages.get(pages.len().saturating_sub(1) / 2)?;
+        let page = manifest.pages.get(manifest.pages.len().saturating_sub(1) / 2)?;
         // Cukup pastikan berkas yang dipakai ada. Memeriksa semua potongan di
         // sini berarti ribuan stat() tiap kali daftar unduhan diminta.
         let (tile, path) = if page.tiles.is_empty() {
@@ -1145,19 +1134,12 @@ struct OfflineTilePage {
     width: u32,
     height: u32,
     #[serde(default)]
-    promo: bool,
-    #[serde(default)]
     tiles: Vec<OfflineTile>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 struct OfflineTileManifest {
     version: u32,
-    /// Tabel promo yang dipakai untuk mengisi `pages[].promo`. Kosong pada
-    /// manifest lama, sehingga halamannya diperiksa sekali lagi lalu ditulis
-    /// ulang tanpa membuang potongan yang sudah ada.
-    #[serde(default)]
-    promo_table: String,
     files: Vec<String>,
     pages: Vec<OfflineTilePage>,
 }
@@ -1214,9 +1196,6 @@ fn offline_tile_page_dir(tiles_root: &FsPath, filename: &str) -> PathBuf {
 }
 
 fn offline_tile_page_available(dir: &FsPath, page: &OfflineTilePage) -> bool {
-    if page.promo {
-        return true;
-    }
     if page.tiles.is_empty() {
         return dir.join(&page.file).is_file();
     }
@@ -1299,38 +1278,26 @@ fn build_offline_page_tiles(
     Ok(tiles)
 }
 
-/// Saring dan potong satu halaman. Halaman tinggi cukup didecode sekali:
-/// hasilnya dipakai untuk saringan promo sekaligus dipotong.
-fn build_offline_page(
-    dir: &FsPath,
-    staging: &FsPath,
-    file: &str,
-    screened: bool,
-) -> OfflineTilePage {
+/// Potong satu halaman. Halaman tinggi cukup didecode sekali sebelum
+/// dipecah menjadi potongan.
+fn build_offline_page(dir: &FsPath, staging: &FsPath, file: &str) -> OfflineTilePage {
     let path = dir.join(file);
     let dimensions = image::image_dimensions(&path).ok();
     let tall = dimensions.is_some_and(|(_, height)| height > OFFLINE_TILE_HEIGHT)
         && can_tile_offline_image(file);
-    let decoded = tall.then(|| image::open(&path));
-    let promo = !screened
-        && match &decoded {
-            Some(Ok(image)) => promo::is_promo_image(image),
-            _ => promo::is_promo_file(&path),
-        };
     let (width, height) = dimensions.unwrap_or_else(|| {
         eprintln!("[OFFLINE TILES] lewati {file}: ukuran tidak terbaca");
         (0, 0)
     });
 
     let mut tiles = Vec::new();
-    if !promo {
-        match decoded {
-            Some(Ok(image)) => match build_offline_page_tiles(image, staging, file) {
+    if tall {
+        match image::open(&path) {
+            Ok(image) => match build_offline_page_tiles(image, staging, file) {
                 Ok(written) => tiles = written,
                 Err(err) => eprintln!("[OFFLINE TILES] {err}"),
             },
-            Some(Err(err)) => eprintln!("[OFFLINE TILES] gagal membuka {file}: {err}"),
-            None => {}
+            Err(err) => eprintln!("[OFFLINE TILES] gagal membuka {file}: {err}"),
         }
     }
 
@@ -1338,7 +1305,6 @@ fn build_offline_page(
         file: file.to_string(),
         width,
         height,
-        promo,
         tiles,
     }
 }
@@ -1351,7 +1317,6 @@ fn build_offline_pages(
     dir: &FsPath,
     staging: &FsPath,
     files: &[String],
-    screened: bool,
 ) -> Vec<OfflineTilePage> {
     let workers = std::thread::available_parallelism()
         .map_or(1, std::num::NonZeroUsize::get)
@@ -1368,7 +1333,7 @@ fn build_offline_pages(
                         let Some(file) = files.get(index) else {
                             return done;
                         };
-                        done.push((index, build_offline_page(dir, staging, file, screened)));
+                        done.push((index, build_offline_page(dir, staging, file)));
                     }
                 })
             })
@@ -1406,13 +1371,9 @@ fn write_offline_tile_manifest(
 /// and swapped in before the tall originals are removed, so an interrupted
 /// migration or failed encoder never makes a saved chapter unreadable. Callers
 /// fall back to the original page URLs when this returns an error.
-///
-/// `screened` berarti semua halaman sudah lolos saringan promo saat diunduh,
-/// jadi gambarnya tidak perlu didecode ulang di sini.
 fn build_offline_tile_manifest(
     dir: &FsPath,
     files: &[String],
-    screened: bool,
 ) -> Result<OfflineTileManifest, String> {
     let tiles_dir = dir.join(OFFLINE_TILE_DIR);
     let staging = dir.join(".tiles.tmp");
@@ -1423,11 +1384,10 @@ fn build_offline_tile_manifest(
     std::fs::create_dir_all(&staging)
         .map_err(|err| format!("gagal membuat folder potongan: {err}"))?;
 
-    let pages = build_offline_pages(dir, &staging, files, screened);
+    let pages = build_offline_pages(dir, &staging, files);
 
     let manifest = OfflineTileManifest {
         version: OFFLINE_TILE_VERSION,
-        promo_table: promo::table_fingerprint().to_string(),
         files: files.to_vec(),
         pages,
     };
@@ -1445,56 +1405,27 @@ fn build_offline_tile_manifest(
 fn ensure_offline_tile_manifest_sync(
     dir: &FsPath,
     files: &[String],
-    screened: bool,
 ) -> Result<OfflineTileManifest, String> {
     let _guard = OFFLINE_TILE_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(mut manifest) = read_offline_tile_manifest(dir) {
+    if let Some(manifest) = read_offline_tile_manifest(dir) {
         if manifest.files.as_slice() == files
             && offline_tile_manifest_available(dir, &manifest)
         {
-            if manifest.promo_table != promo::table_fingerprint() {
-                // Unduhan lama atau tabel promo baru: cukup periksa ulang sekali,
-                // potongan gambar yang sudah ada tetap dipakai. Berkas asli
-                // halaman yang sudah dipotong memang sudah tidak ada; halaman
-                // itu lolos saringan promo saat migrasi/unduhan dibuat.
-                for page in &mut manifest.pages {
-                    let path = dir.join(&page.file);
-                    page.promo = !screened && path.is_file() && promo::is_promo_file(&path);
-                }
-                manifest.promo_table = promo::table_fingerprint().to_string();
-                write_offline_tile_manifest(dir, &manifest)?;
-            }
             prune_tiled_originals(dir, &manifest);
             return Ok(manifest);
         }
     }
-    build_offline_tile_manifest(dir, files, screened)
-}
-
-/// Vonis promo yang tersimpan untuk satu berkas, tanpa membaca gambarnya.
-/// `None` berarti belum ada vonis yang masih berlaku.
-fn offline_promo_verdict(dir: &FsPath, file: &str) -> Option<bool> {
-    let manifest = read_offline_tile_manifest(dir)?;
-    if manifest.promo_table != promo::table_fingerprint() {
-        return None;
-    }
-    manifest
-        .pages
-        .iter()
-        .find(|page| page.file == file)
-        .map(|page| page.promo)
+    build_offline_tile_manifest(dir, files)
 }
 
 async fn ensure_offline_tile_manifest(
     dir: PathBuf,
     files: Vec<String>,
 ) -> Option<OfflineTileManifest> {
-    match tokio::task::spawn_blocking(move || {
-        ensure_offline_tile_manifest_sync(&dir, &files, false)
-    })
-    .await
+    match tokio::task::spawn_blocking(move || ensure_offline_tile_manifest_sync(&dir, &files))
+        .await
     {
         Ok(Ok(manifest)) => Some(manifest),
         Ok(Err(err)) => {
@@ -1551,30 +1482,22 @@ async fn offline_page_data(item: &db::OfflineDownload) -> OfflinePageData {
     let cached = read_offline_tile_manifest(&item.dir)
         .filter(|manifest| offline_tile_manifest_available(&item.dir, manifest));
     let (files, manifest) = match cached {
-        Some(manifest) if manifest.promo_table == promo::table_fingerprint() => {
-            (Vec::new(), Some(manifest))
-        }
-        stale => {
-            let files = match stale {
-                Some(manifest) => manifest.files,
-                None => {
-                    let Ok(mut entries) = tokio::fs::read_dir(&item.dir).await else {
-                        return OfflinePageData {
-                            urls: Vec::new(),
-                            meta: Vec::new(),
-                        };
-                    };
-                    let mut files = Vec::new();
-                    while let Ok(Some(entry)) = entries.next_entry().await {
-                        let name = entry.file_name().to_string_lossy().to_string();
-                        if is_image_filename(&name) {
-                            files.push(name);
-                        }
-                    }
-                    files.sort();
-                    files
-                }
+        Some(manifest) => (Vec::new(), Some(manifest)),
+        None => {
+            let Ok(mut entries) = tokio::fs::read_dir(&item.dir).await else {
+                return OfflinePageData {
+                    urls: Vec::new(),
+                    meta: Vec::new(),
+                };
             };
+            let mut files = Vec::new();
+            while let Ok(Some(entry)) = entries.next_entry().await {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if is_image_filename(&name) {
+                    files.push(name);
+                }
+            }
+            files.sort();
             let manifest = ensure_offline_tile_manifest(item.dir.clone(), files.clone()).await;
             (files, manifest)
         }
@@ -1590,12 +1513,9 @@ async fn offline_page_data(item: &db::OfflineDownload) -> OfflinePageData {
     };
 
     let Some(manifest) = manifest else {
-        // Manifest gagal dibuat (misalnya penyimpanan penuh): saring langsung.
-        let urls = files
-            .iter()
-            .filter(|file| !promo::is_promo_file(&item.dir.join(file)))
-            .map(|file| page_url(file))
-            .collect();
+        // Manifest gagal dibuat (misalnya penyimpanan penuh): pakai daftar
+        // berkas yang berhasil tersimpan.
+        let urls = files.iter().map(|file| page_url(file)).collect();
         return OfflinePageData {
             urls,
             meta: Vec::new(),
@@ -1604,7 +1524,7 @@ async fn offline_page_data(item: &db::OfflineDownload) -> OfflinePageData {
 
     let mut urls = Vec::with_capacity(manifest.pages.len());
     let mut meta = Vec::with_capacity(manifest.pages.len());
-    for page in manifest.pages.iter().filter(|page| !page.promo) {
+    for page in &manifest.pages {
         let url = page_url(&page.file);
         if page.tiles.is_empty() {
             meta.push(json!({
@@ -1649,7 +1569,6 @@ fn chapter_value_parts(value: &Value) -> Result<(String, Vec<String>), String> {
             pages
                 .iter()
                 .filter_map(Value::as_str)
-                .filter(|page| !promo::is_promo_url(page))
                 .map(str::to_string)
                 .collect()
         })
@@ -1721,18 +1640,18 @@ impl Drop for DownloadProgressGuard {
 }
 
 async fn fetch_all_pages(pages: &[String], progress_url: &str) -> Result<Vec<Vec<u8>>, String> {
-    let mut results: Vec<(usize, ImageDownload)> = Vec::with_capacity(pages.len());
+    let mut results: Vec<(usize, Option<Vec<u8>>)> = Vec::with_capacity(pages.len());
     let mut downloaded = 0usize;
     let mut pending = stream::iter(
         pages
             .iter()
             .cloned()
             .enumerate()
-            .map(|(index, page)| async move { (index, download_page_image(&page).await) }),
+            .map(|(index, page)| async move { (index, download_image(&page).await) }),
     )
     .buffer_unordered(8);
     while let Some(item) = pending.next().await {
-        if !matches!(&item.1, ImageDownload::Failed) {
+        if item.1.is_some() {
             downloaded += 1;
         }
         update_download_progress(progress_url, "downloading", downloaded, pages.len());
@@ -1741,9 +1660,9 @@ async fn fetch_all_pages(pages: &[String], progress_url: &str) -> Result<Vec<Vec
     results.sort_by_key(|(index, _)| *index);
 
     for (index, slot) in results.iter_mut() {
-        if matches!(&*slot, ImageDownload::Failed) {
-            *slot = download_page_image(&pages[*index]).await;
-            if !matches!(&*slot, ImageDownload::Failed) {
+        if slot.is_none() {
+            *slot = download_image(&pages[*index]).await;
+            if slot.is_some() {
                 downloaded += 1;
                 update_download_progress(progress_url, "downloading", downloaded, pages.len());
             }
@@ -1753,14 +1672,12 @@ async fn fetch_all_pages(pages: &[String], progress_url: &str) -> Result<Vec<Vec
     let mut images = Vec::with_capacity(results.len());
     for (index, image) in results {
         match image {
-            ImageDownload::Image(bytes) if !bytes.is_empty() => images.push(bytes),
-            // Promo pages are dropped without failing the whole chapter.
-            ImageDownload::Promo => continue,
+            Some(bytes) if !bytes.is_empty() => images.push(bytes),
             _ => return Err(format!("Halaman {} gagal diunduh.", index + 1)),
         }
     }
     if images.is_empty() {
-        return Err("Tidak ada halaman yang bisa diunduh setelah menyaring halaman promo.".to_string());
+        return Err("Tidak ada halaman yang bisa diunduh.".to_string());
     }
     Ok(images)
 }
@@ -1889,11 +1806,7 @@ async fn api_downloads_save(Query(params): Query<HashMap<String, String>>) -> Re
             return error(StatusCode::BAD_GATEWAY, err);
         }
     };
-    let pages: Vec<String> = pages
-        .into_iter()
-        .filter(|page| !promo::is_promo_url(page))
-        .take(300)
-        .collect();
+    let pages: Vec<String> = pages.into_iter().take(300).collect();
     if pages.is_empty() {
         return error(StatusCode::NOT_FOUND, "Chapter tidak punya halaman.");
     }
@@ -1951,7 +1864,7 @@ async fn api_downloads_save(Query(params): Query<HashMap<String, String>>) -> Re
     let tile_dir = dir.clone();
     let tile_files = saved_files.clone();
     match tokio::task::spawn_blocking(move || {
-        ensure_offline_tile_manifest_sync(&tile_dir, &tile_files, true)
+        ensure_offline_tile_manifest_sync(&tile_dir, &tile_files)
     })
     .await
     {
@@ -2056,12 +1969,6 @@ async fn api_offline_image(Query(params): Query<HashMap<String, String>>) -> Res
         .join("downloads")
         .join(&manga_slug)
         .join(&chapter_slug);
-    // Downloads saved by older builds can still hold a promo banner on disk;
-    // never serve it, even when its filename is requested directly.
-    let verdict = offline_promo_verdict(&base, &raw_file);
-    if verdict.unwrap_or_else(|| promo::is_promo_file(&base.join(&raw_file))) {
-        return error(StatusCode::NOT_FOUND, "Halaman offline tidak ditemukan");
-    }
     let path = match tile_index {
         Some(index) => {
             let extension = offline_tile_extension(&raw_file);
@@ -2078,9 +1985,6 @@ async fn api_offline_image(Query(params): Query<HashMap<String, String>>) -> Res
     let Ok(bytes) = tokio::fs::read(&path).await else {
         return error(StatusCode::NOT_FOUND, "Halaman offline tidak ditemukan");
     };
-    if verdict.is_none() && promo::is_promo_file_bytes(&path, &bytes) {
-        return error(StatusCode::NOT_FOUND, "Halaman offline tidak ditemukan");
-    }
     let (_, content_type) = image_kind(&bytes);
 
     let mut response = Response::new(Body::from(bytes));
@@ -2182,7 +2086,9 @@ async fn api_download_chapter(Query(params): Query<HashMap<String, String>>) -> 
     }
 
     let mut images: Vec<(usize, Vec<u8>)> = stream::iter(pages.into_iter().enumerate())
-        .map(|(index, page)| async move { (index, download_image(&page).await) })
+        .map(|(index, page)| async move {
+            (index, download_page_image(&page, true).await)
+        })
         .buffer_unordered(10)
         .filter_map(|(index, image)| async move { image.map(|image| (index, image)) })
         .collect::<Vec<_>>()
@@ -2305,14 +2211,9 @@ async fn api_proxy_image(
             "Domain not allowed (SSRF Protection)",
         );
     }
-    if promo::is_promo_url(&img_url) {
-        image_cache::remove(&img_url).await;
-        return error(StatusCode::NOT_FOUND, "Halaman promo tidak tersedia");
-    }
 
     // Serve from the local TTL cache first so relaunching the app never has to
-    // download the same covers or chapter pages again. The cache rejects and
-    // removes any promo entry left over from an older build.
+    // download the same covers or chapter pages again.
     if let Some(cached) = image_cache::read(&img_url).await {
         return proxy_image_response(&headers, cached.bytes, &cached.content_type);
     }
@@ -2331,23 +2232,10 @@ async fn api_proxy_image(
                     "Upstream bukan gambar yang valid",
                 );
             }
-            match image_cache::write_checked(&img_url, &bytes, &content_type).await {
-                image_cache::CacheWriteOutcome::Filtered => {
-                    if let Some(stale) = image_cache::read_stale(&img_url).await {
-                        return proxy_image_response(&headers, stale.bytes, &stale.content_type);
-                    }
-                    return error(StatusCode::NOT_FOUND, "Halaman promo tidak tersedia");
-                }
-                _ => proxy_image_response(&headers, bytes, &content_type),
-            }
+            let _ = image_cache::write_checked(&img_url, &bytes, &content_type).await;
+            proxy_image_response(&headers, bytes, &content_type)
         }
-        Err(RemoteImageError::Promo) => {
-            if let Some(stale) = image_cache::read_stale(&img_url).await {
-                return proxy_image_response(&headers, stale.bytes, &stale.content_type);
-            }
-            error(StatusCode::NOT_FOUND, "Halaman promo tidak tersedia")
-        }
-        Err(RemoteImageError::Failed(err)) => {
+        Err(err) => {
             if let Some(stale) = image_cache::read_stale(&img_url).await {
                 return proxy_image_response(&headers, stale.bytes, &stale.content_type);
             }
@@ -2356,18 +2244,10 @@ async fn api_proxy_image(
     }
 }
 
-enum RemoteImageError {
-    Promo,
-    Failed(String),
-}
-
-enum FetchedImage {
-    Image {
-        bytes: Vec<u8>,
-        content_type: String,
-        url: String,
-    },
-    Promo,
+struct FetchedImage {
+    bytes: Vec<u8>,
+    content_type: String,
+    url: String,
 }
 
 const IMAGE_PROXY_TIMEOUT: Duration = Duration::from_secs(8);
@@ -2451,13 +2331,13 @@ async fn fetch_remote_image_with(
     url: &str,
     timeout: Duration,
     attempts: usize,
-) -> Result<FetchedImage, RemoteImageError> {
+) -> Result<FetchedImage, String> {
     let attempts = attempts.max(1);
     let _permit = state()
         .image_slots
         .acquire()
         .await
-        .map_err(|err| RemoteImageError::Failed(format!("antrean gambar ditutup: {err}")))?;
+        .map_err(|err| format!("antrean gambar ditutup: {err}"))?;
 
     let mut last_error = String::from("Upstream tidak merespons");
     'attempts: for attempt in 0..attempts {
@@ -2475,13 +2355,8 @@ async fn fetch_remote_image_with(
         let mut redirects = 0usize;
         loop {
             let Some((parsed, current_host)) = validate_image_url(&current_url) else {
-                return Err(RemoteImageError::Failed(
-                    "Host gambar tujuan tidak diizinkan".to_string(),
-                ));
+                return Err("Host gambar tujuan tidak diizinkan".to_string());
             };
-            if promo::is_promo_url(parsed.as_str()) {
-                return Ok(FetchedImage::Promo);
-            }
 
             let response = match state()
                 .image_client
@@ -2500,7 +2375,7 @@ async fn fetch_remote_image_with(
                 Err(err) => {
                     last_error = err.to_string();
                     if err.is_timeout() || attempt + 1 >= attempts {
-                        return Err(RemoteImageError::Failed(last_error));
+                        return Err(last_error);
                     }
                     continue 'attempts;
                 }
@@ -2514,22 +2389,15 @@ async fn fetch_remote_image_with(
                     .and_then(|value| value.to_str().ok())
                 else {
                     last_error = format!("Upstream returned {status}");
-                    return Err(RemoteImageError::Failed(last_error));
+                    return Err(last_error);
                 };
                 redirects += 1;
                 if redirects > MAX_IMAGE_REDIRECTS {
-                    return Err(RemoteImageError::Failed(
-                        "Terlalu banyak pengalihan".to_string(),
-                    ));
+                    return Err("Terlalu banyak pengalihan".to_string());
                 }
                 let Some(next_url) = redirect_image_target(&parsed, location) else {
-                    return Err(RemoteImageError::Failed(
-                        "Host gambar tujuan tidak diizinkan".to_string(),
-                    ));
+                    return Err("Host gambar tujuan tidak diizinkan".to_string());
                 };
-                if promo::is_promo_url(&next_url) {
-                    return Ok(FetchedImage::Promo);
-                }
                 current_url = next_url;
                 continue;
             }
@@ -2541,14 +2409,12 @@ async fn fetch_remote_image_with(
                 if retryable && attempt + 1 < attempts {
                     continue 'attempts;
                 }
-                return Err(RemoteImageError::Failed(last_error));
+                return Err(last_error);
             }
 
             if let Some(length) = response.content_length() {
                 if length > MAX_IMAGE_BYTES as u64 {
-                    return Err(RemoteImageError::Failed(
-                        "Gambar terlalu besar".to_string(),
-                    ));
+                    return Err("Gambar terlalu besar".to_string());
                 }
             }
             let content_type = response
@@ -2559,7 +2425,7 @@ async fn fetch_remote_image_with(
                 .to_string();
             match read_limited_body(response, MAX_IMAGE_BYTES).await {
                 Ok(bytes) if !bytes.is_empty() => {
-                    return Ok(FetchedImage::Image {
+                    return Ok(FetchedImage {
                         bytes,
                         content_type,
                         url: current_url,
@@ -2570,30 +2436,27 @@ async fn fetch_remote_image_with(
                     if attempt + 1 < attempts {
                         continue 'attempts;
                     }
-                    return Err(RemoteImageError::Failed(last_error));
+                    return Err(last_error);
                 }
                 Err((err, timed_out)) => {
                     last_error = err;
                     if timed_out || attempt + 1 >= attempts {
-                        return Err(RemoteImageError::Failed(last_error));
+                        return Err(last_error);
                     }
                     continue 'attempts;
                 }
             }
         }
     }
-    Err(RemoteImageError::Failed(last_error))
+    Err(last_error)
 }
 
 /// Proxy endpoint fetch: 8 seconds and a single attempt so a dead upstream
 /// cannot hold a reader request open for minutes.
-async fn fetch_remote_image(url: &str) -> Result<(Vec<u8>, String), RemoteImageError> {
-    match fetch_remote_image_with(url, IMAGE_PROXY_TIMEOUT, IMAGE_PROXY_ATTEMPTS).await? {
-        FetchedImage::Image {
-            bytes, content_type, ..
-        } => Ok((bytes, content_type)),
-        FetchedImage::Promo => Err(RemoteImageError::Promo),
-    }
+async fn fetch_remote_image(url: &str) -> Result<(Vec<u8>, String), String> {
+    let fetched =
+        fetch_remote_image_with(url, IMAGE_PROXY_TIMEOUT, IMAGE_PROXY_ATTEMPTS).await?;
+    Ok((fetched.bytes, fetched.content_type))
 }
 
 const SHARE_IMAGE_WIDTH: u32 = 1200;
@@ -4995,8 +4858,7 @@ mod tests {
         ensure_offline_tile_manifest_sync, external_detail_from_value, freshness,
         image_response_no_store, is_local_request, is_loopback_request, is_tunnel_proxy_request,
         manga_type_label, normalized_chapter_url, offline_json, offline_page_data,
-        offline_promo_verdict, offline_thumbnail_target, offline_tile_manifest_available,
-        parse_byte_range, promo,
+        offline_thumbnail_target, offline_tile_manifest_available, parse_byte_range, promo,
         proxify_pages, proxy_image_response, push_client_ip, query_token, rate_limit_ip_key,
         read_offline_tile_manifest, redirect_image_target, request_has_app_token, safe_dist_path,
         serve_catchall, token_matches, util, validate_image_url,
@@ -5025,7 +4887,7 @@ mod tests {
     }
 
     #[test]
-    fn wurmz_proxified_pages_keep_new_cdn_hosts() {
+    fn wurmz_proxified_pages_keep_new_cdn_hosts_and_promo_page() {
         let pages = vec![
             "https://i00.img00.org/_f/3b/page.webp".to_string(),
             "https://cdn.kiryuu.io/D/series/1/1.jpg".to_string(),
@@ -5034,7 +4896,7 @@ mod tests {
             "https://cdn-2.uqni.net/users/588/2026/12/t4kmwztku-977353.png".to_string(),
         ];
         let proxied = proxify_pages(&pages);
-        assert_eq!(proxied.len(), 4);
+        assert_eq!(proxied.len(), 5);
         assert!(
             proxied
                 .iter()
@@ -5449,11 +5311,9 @@ mod tests {
             "002.jpg".to_string(),
             "003.jpg".to_string(),
         ];
-        let manifest =
-            build_offline_tile_manifest(&dir, &files, false).expect("manifest potongan");
+        let manifest = build_offline_tile_manifest(&dir, &files).expect("manifest potongan");
         assert_eq!(manifest.pages[0].tiles.len(), 0);
         assert_eq!(manifest.pages[0].height, 600);
-        assert_eq!(manifest.promo_table, promo::table_fingerprint());
         assert!(dir.join("001.jpg").is_file(), "halaman pendek tetap utuh");
         assert!(!dir.join("002.jpg").exists(), "halaman tinggi tidak disimpan dua kali");
 
@@ -5503,8 +5363,7 @@ mod tests {
         tall.save(dir.join("002.jpg")).unwrap();
 
         let files = vec!["001.avif".to_string(), "002.jpg".to_string()];
-        let manifest =
-            build_offline_tile_manifest(&dir, &files, false).expect("manifest potongan");
+        let manifest = build_offline_tile_manifest(&dir, &files).expect("manifest potongan");
         assert_eq!(manifest.pages[0].width, 0);
         assert_eq!(manifest.pages[0].tiles.len(), 0);
         assert!(dir.join("001.avif").is_file(), "halaman tak didukung tetap utuh");
@@ -5516,47 +5375,15 @@ mod tests {
     }
 
     #[test]
-    fn offline_promo_verdict_is_stored_in_the_manifest() {
-        let dir = std::env::temp_dir().join(format!(
-            "toonamora-promo-verdict-test-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-
-        std::fs::write(
-            dir.join("001.jpg"),
-            promo::synthetic_promo_jpeg(0),
-        )
-        .unwrap();
-        let page = image::RgbImage::from_fn(72, 512, |x, y| {
-            image::Rgb([(x * 3) as u8, (y / 2) as u8, ((x + y) % 251) as u8])
-        });
-        page.save(dir.join("002.jpg")).unwrap();
-
-        let files = vec!["001.jpg".to_string(), "002.jpg".to_string()];
-        let manifest =
-            ensure_offline_tile_manifest_sync(&dir, &files, false).expect("manifest");
-        assert!(manifest.pages[0].promo);
-        assert!(!manifest.pages[1].promo);
-        assert_eq!(manifest.promo_table, promo::table_fingerprint());
-        assert!(dir.join("001.jpg").is_file(), "promo lama tidak dihapus diam-diam");
-
-        assert_eq!(offline_promo_verdict(&dir, "001.jpg"), Some(true));
-        assert_eq!(offline_promo_verdict(&dir, "002.jpg"), Some(false));
-        assert_eq!(offline_promo_verdict(&dir, "003.jpg"), None);
-        assert_eq!(
-            offline_thumbnail_target(&dir),
-            Some(("002.jpg".to_string(), None)),
-            "thumbnail tidak boleh memilih banner promo"
-        );
-
-        let _ = std::fs::remove_dir_all(&dir);
+    fn proxify_pages_keeps_known_promo_urls() {
+        let pages = vec!["https://cdn4.wurmz.net/img/promo.webp".to_string()];
+        let proxied = proxify_pages(&pages);
+        assert_eq!(proxied.len(), 1);
+        assert!(proxied[0].contains("cdn4.wurmz.net"));
     }
 
     #[tokio::test]
-    async fn offline_page_data_filters_promo_and_keeps_tile_metadata() {
+    async fn offline_page_data_keeps_all_pages_and_tile_metadata() {
         let root = std::env::temp_dir().join(format!(
             "toonamora-offline-pages-test-{}-{:?}",
             std::process::id(),
@@ -5582,28 +5409,21 @@ mod tests {
         };
 
         let data = offline_page_data(&item).await;
-        assert_eq!(data.urls.len(), 1);
-        assert!(data.urls[0].contains("filename=002.jpg"));
-        assert_eq!(data.meta.len(), 1);
-        let tiles = data.meta[0]["tiles"].as_array().expect("metadata potongan");
+        assert_eq!(data.urls.len(), 2);
+        assert!(data.urls[0].contains("filename=001.jpg"));
+        assert!(data.urls[1].contains("filename=002.jpg"));
+        assert_eq!(data.meta.len(), 2);
+        let tiles = data.meta[1]["tiles"].as_array().expect("metadata potongan");
         assert!(tiles.len() >= 3);
-        assert_eq!(tiles[0]["url"], format!("{}&tile=0", data.urls[0]));
+        assert_eq!(tiles[0]["url"], format!("{}&tile=0", data.urls[1]));
         assert!(dir.join("001.jpg").is_file());
         assert!(!dir.join("002.jpg").exists());
-        assert_eq!(offline_promo_verdict(&dir, "001.jpg"), Some(true));
-        assert_eq!(offline_promo_verdict(&dir, "002.jpg"), Some(false));
-
-        // Banner promo yang dihapus manual tidak boleh membuat manifest
-        // dianggap rusak lalu memicu pembangunan ulang yang kehilangan tile.
-        std::fs::remove_file(dir.join("001.jpg")).unwrap();
-        let manifest = read_offline_tile_manifest(&dir).expect("manifest tetap terbaca");
-        assert!(offline_tile_manifest_available(&dir, &manifest));
 
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn old_manifest_gets_promo_verdicts_without_losing_pruned_tiles() {
+    fn old_manifest_with_promo_fields_still_reuses_tiles() {
         let dir = std::env::temp_dir().join(format!(
             "toonamora-promo-migration-test-{}-{:?}",
             std::process::id(),
@@ -5619,35 +5439,28 @@ mod tests {
             .save(dir.join("002.jpg"))
             .unwrap();
         let files = vec!["001.jpg".to_string(), "002.jpg".to_string()];
-        let mut manifest =
-            build_offline_tile_manifest(&dir, &files, false).expect("manifest v2");
+        let manifest = build_offline_tile_manifest(&dir, &files).expect("manifest v2");
         assert!(!dir.join("002.jpg").exists());
         let tiles = manifest.pages[1].tiles.clone();
         assert!(tiles.len() >= 3);
 
-        // Simulasikan manifest v2 dari rilis 1.0.101 yang belum punya kolom
-        // promo sama sekali.
+        // Manifest dari rilis lama masih membawa kolom promo. Kolom itu
+        // diabaikan dan potongan gambar tetap dipakai ulang.
         let mut legacy = serde_json::to_value(&manifest).unwrap();
-        legacy.as_object_mut().unwrap().remove("promo_table");
+        legacy["promo_table"] = json!("fingerprint-lama");
         for page in legacy["pages"].as_array_mut().unwrap() {
-            page.as_object_mut().unwrap().remove("promo");
+            page["promo"] = json!(false);
         }
         std::fs::write(
             dir.join(super::OFFLINE_TILE_DIR).join("manifest.json"),
             serde_json::to_vec(&legacy).unwrap(),
         )
         .unwrap();
-        manifest.promo_table.clear();
 
-        let migrated =
-            ensure_offline_tile_manifest_sync(&dir, &files, false).expect("migrasi manifest");
-        assert_eq!(migrated.promo_table, promo::table_fingerprint());
-        assert!(!migrated.pages[0].promo);
-        assert!(!migrated.pages[1].promo);
-        assert_eq!(migrated.pages[1].tiles.len(), tiles.len());
-        assert!(offline_tile_manifest_available(&dir, &migrated));
+        let reused = ensure_offline_tile_manifest_sync(&dir, &files).expect("manifest lama");
+        assert_eq!(reused.pages[1].tiles.len(), tiles.len());
+        assert!(offline_tile_manifest_available(&dir, &reused));
         assert!(!dir.join("002.jpg").exists());
-        assert_eq!(offline_promo_verdict(&dir, "002.jpg"), Some(false));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

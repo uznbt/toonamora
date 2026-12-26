@@ -1155,12 +1155,10 @@ pub fn read_chapter_pages(url: &str) -> Option<(String, Vec<String>)> {
     }
     // Rows written before Komiku retired its old image CDN still point at
     // `img.komiku.*`, whose DNS no longer resolves. Rewrite on read so every
-    // reader and download path hits the current mirror. Rows saved before the
-    // promo filter also lose their banner URLs here and are persisted clean.
+    // reader and download path hits the current mirror.
     let cleaned: Vec<String> = pages
         .iter()
         .map(|page| util::normalize_legacy_image_url(page))
-        .filter(|page| !crate::promo::is_promo_url(page))
         .collect();
     if cleaned.is_empty() {
         return None;
@@ -1181,7 +1179,6 @@ pub fn write_chapter_pages(url: &str, title: &str, pages: &[String]) -> Result<(
     let pages: Vec<String> = pages
         .iter()
         .map(|page| util::normalize_legacy_image_url(page))
-        .filter(|page| !crate::promo::is_promo_url(page))
         .collect();
     let pages = serde_json::to_string(&pages).map_err(|err| err.to_string())?;
     conn.execute(

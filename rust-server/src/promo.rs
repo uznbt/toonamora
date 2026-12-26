@@ -1,9 +1,6 @@
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 
 use base64::Engine as _;
-use sha2::{Digest, Sha256};
 use url::Url;
 
 const GRID_WIDTH: usize = 9;
@@ -13,17 +10,16 @@ const CANVAS_WIDTH: u32 = (GRID_WIDTH * BLOCK_SIZE) as u32;
 const CANVAS_HEIGHT: u32 = (GRID_HEIGHT * BLOCK_SIZE) as u32;
 const SIGNATURE_LENGTH: usize = GRID_WIDTH * GRID_HEIGHT * 3;
 const SIGNATURE_BASE64_LENGTH: usize = 288;
-/// Same threshold as `MAX_SIGNATURE_DISTANCE` in promoFilter.js: mean
+/// Same threshold as `Promo::MAX_TOTAL_DIFFERENCE` in the PHP web app: mean
 /// absolute error per RGB cell must stay within 6 levels.
 const MAX_TOTAL_DIFFERENCE: u32 = 6 * SIGNATURE_LENGTH as u32;
 
-/// The promo audit lives in the web app; both sides read the exact same
-/// signature table so a newly added creative never needs a second edit here.
+/// Tabel signature dipakai untuk menyaring promo saat ekspor PDF. Halaman
+/// baca tidak memakai saringan ini.
 const SIGNATURES_SOURCE: &str =
     include_str!("../../komiku-reader/src/lib/promoSignatures.js");
 
 static SIGNATURES: OnceLock<Vec<[u8; SIGNATURE_LENGTH]>> = OnceLock::new();
-static FILE_VERDICTS: OnceLock<Mutex<HashMap<(PathBuf, u64), bool>>> = OnceLock::new();
 
 fn signatures() -> &'static Vec<[u8; SIGNATURE_LENGTH]> {
     SIGNATURES.get_or_init(|| {
@@ -41,20 +37,6 @@ fn signatures() -> &'static Vec<[u8; SIGNATURE_LENGTH]> {
             out.push(bytes);
         }
         out
-    })
-}
-
-/// Berubah setiap kali tabel signature atau ambangnya berubah. Vonis promo yang
-/// disimpan di disk memakai nilai ini supaya diperiksa ulang saat tabel baru.
-pub fn table_fingerprint() -> &'static str {
-    static FINGERPRINT: OnceLock<String> = OnceLock::new();
-    FINGERPRINT.get_or_init(|| {
-        let mut hasher = Sha256::new();
-        hasher.update(MAX_TOTAL_DIFFERENCE.to_le_bytes());
-        for signature in signatures() {
-            hasher.update(signature);
-        }
-        hex::encode(hasher.finalize())
     })
 }
 
@@ -114,12 +96,6 @@ pub fn is_promo_signature(signature: &[u8]) -> bool {
     false
 }
 
-/// Same verdict as `is_promo_image_bytes` for a caller that already decoded
-/// the image.
-pub fn is_promo_image(image: &image::DynamicImage) -> bool {
-    is_promo_signature(&signature_from_image(image))
-}
-
 /// Decode an image, average its 9x8 blocks of 16x16 pixels on a 144x128
 /// canvas, and compare it with the shared promo signature table. Formats the
 /// server's `image` build cannot decode simply produce `false`.
@@ -131,9 +107,8 @@ fn softkomik_host(host: &str) -> bool {
     host.split('.').any(|label| label == "softkomik")
 }
 
-/// URL-level filter for known banner sources. The redirect endpoints and
-/// static decoy URLs are rejected before a request is made; content whose URL
-/// is not known yet is still caught by `is_promo_image_bytes` on the body.
+/// URL-level filter for known banner sources, used only when exporting PDF.
+/// Halaman baca tidak memakai saringan ini.
 pub fn is_promo_url(raw: &str) -> bool {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -158,39 +133,6 @@ pub fn is_promo_url(raw: &str) -> bool {
             .rsplit('/')
             .next()
             .is_some_and(|name| name == "t4kmwztku-977353.png")
-}
-
-/// Cache verdicts for files on disk so repeated reads (HTTP cache hits,
-/// offline chapter reloads) do not decode the same image every time. The size
-/// is part of the key because these files are immutable once written.
-pub fn is_promo_file_bytes(path: &Path, bytes: &[u8]) -> bool {
-    let key = (path.to_path_buf(), bytes.len() as u64);
-    if let Some(verdict) = FILE_VERDICTS
-        .get_or_init(|| Mutex::new(HashMap::new()))
-        .lock()
-        .ok()
-        .and_then(|map| map.get(&key).copied())
-    {
-        return verdict;
-    }
-    let verdict = is_promo_image_bytes(bytes);
-    if let Ok(mut map) = FILE_VERDICTS
-        .get_or_init(|| Mutex::new(HashMap::new()))
-        .lock()
-    {
-        if map.len() > 4096 {
-            map.clear();
-        }
-        map.insert(key, verdict);
-    }
-    verdict
-}
-
-pub fn is_promo_file(path: &Path) -> bool {
-    let Ok(bytes) = std::fs::read(path) else {
-        return false;
-    };
-    is_promo_file_bytes(path, &bytes)
 }
 
 #[cfg(test)]
