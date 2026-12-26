@@ -1300,7 +1300,7 @@ html.light .footer-wordmark .footer-light { display: none; }
   }
 
   .search-line {
-    width: min(680px, 100%);
+    width: 100%;
     gap: 0.75rem;
     padding: 0.3rem 0.4rem 0.3rem 1rem;
     border: 1px solid var(--ui-line-soft);
@@ -1358,6 +1358,10 @@ html.light .footer-wordmark .footer-light { display: none; }
   .search-main .manga-rail > .manga-tile {
     width: 148px;
   }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .search-main { padding-top: 1.25rem; }
 }
 
 @media (min-width: 1024px) {
