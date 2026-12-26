@@ -827,7 +827,7 @@ final class Seo
                 . '</div>',
             6
         );
-        $loader = '<div class="app desktop-shell pt-[51px] sm:pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0" aria-busy="true">'
+        $loader = '<div class="app desktop-shell pt-[51px] sm:pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0" aria-busy="true" data-boot-shell="1">'
             . '<main class="page-skeleton">'
             . '<span class="sr-only">Memuat halaman</span>'
             . '<div aria-hidden="true">'

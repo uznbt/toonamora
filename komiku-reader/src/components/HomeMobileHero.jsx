@@ -7,7 +7,7 @@ import { coverHeroPhoneSize } from '../lib/covers';
 export default function HomeMobileHero({ manga, saved, onToggleSave }) {
   if (!manga) {
     return (
-      <section className="mobile-hero animate-fade-in" aria-label="Rekomendasi utama">
+      <section className="mobile-hero" aria-label="Rekomendasi utama">
         <div className="mobile-hero-skeleton" aria-hidden="true">
           <span className="skeleton-shimmer" />
           <span className="skeleton-shimmer" />
@@ -21,7 +21,7 @@ export default function HomeMobileHero({ manga, saved, onToggleSave }) {
   const to = mangaDetailPathFor(manga);
 
   return (
-    <section className="mobile-hero animate-fade-in" aria-labelledby="home-hero-title">
+    <section className="mobile-hero" aria-labelledby="home-hero-title">
       <Link to={to} className="mobile-hero-media" aria-label={`Buka ${manga.title}`}>
         <img
           src={coverHeroPhoneSize(manga.cover)}

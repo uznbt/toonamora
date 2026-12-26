@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
 import { coverUrl } from '../lib/covers';
-import './GenreCard.css';
 
 export default function GenreCard({
   to,

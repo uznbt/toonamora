@@ -1924,7 +1924,7 @@ export default function Settings({ layout = 'mobile' }) {
 
   if (currentSection) {
     return (
-      <div className="settings-page settings-detail animate-fade-in">
+      <div className="settings-page settings-detail">
         <header className="settings-detail-head">
           <button
             type="button"
@@ -1945,7 +1945,7 @@ export default function Settings({ layout = 'mobile' }) {
   }
 
   return (
-    <div className="settings-page settings-menu animate-fade-in">
+    <div className="settings-page settings-menu">
       <header className="settings-menu-head">
         <p className="kicker">ToonAmora</p>
         <h1>Pengaturan</h1>

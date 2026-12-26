@@ -12,6 +12,8 @@ import './index.css'
 import './HomeMobile.css'
 import './AuthShared.css'
 import './Catalog.css'
+import './components/GenreCard.css'
+import './HomeLayout.css'
 
 // Intercept all fetches to inject parental filters (age and blocked genres) to the server
 const originalFetch = window.fetch;

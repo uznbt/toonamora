@@ -45,7 +45,6 @@ function MangaCard({
   rankMeter = 0,
 }) {
   const cover = coverUrl(manga?.cover);
-  const [coverState, setCoverState] = useState(cover ? 'loading' : 'none');
   const [sheetOpen, setSheetOpen] = useState(false);
   const pressTimerRef = useRef(null);
   const pressOriginRef = useRef(null);
@@ -183,18 +182,14 @@ function MangaCard({
             height="320"
             loading="lazy"
             decoding="async"
-            onLoad={() => setCoverState('loaded')}
             onError={(event) => {
               event.currentTarget.style.display = 'none';
-              setCoverState('error');
             }}
           />
         )}
-        {coverState !== 'loading' && (
-          <span className="manga-tile-badges">
-            <CoverBadges manga={manga} />
-          </span>
-        )}
+        <span className="manga-tile-badges">
+          <CoverBadges manga={manga} />
+        </span>
       </span>
 
       <span className="manga-tile-body">

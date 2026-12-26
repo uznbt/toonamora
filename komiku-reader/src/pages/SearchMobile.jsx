@@ -233,10 +233,12 @@ export default function SearchMobile() {
     });
   }, [isAllowed]);
 
+  const searchReady = resultsKey === searchKey && !loading && !loadingLatest;
+
   return (
-    <main className="search-main">
+    <main className="search-main" data-search-ready={searchReady ? '1' : undefined}>
       <h1 className="sr-only">Cari komik</h1>
-      <div className="search-page-form mb-8 animate-fade-in">
+      <div className="search-page-form mb-8">
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -363,7 +365,7 @@ export default function SearchMobile() {
 
       {/* Skeleton loader for Discovery/Genres when loadingLatest is true */}
       {!query && latest.length === 0 && loadingLatest && (
-        <div className="mb-12 animate-fade-in space-y-6">
+        <div className="mb-12 space-y-6">
           {/* Skeleton Recommendation Section */}
           <div className="mb-2">
             <div className="section-head">
@@ -408,7 +410,7 @@ export default function SearchMobile() {
 
       {/* DISCOVERY / GENRES (If NOT searching) */}
       {!query && latest.length > 0 && (
-        <div className="mb-12 animate-fade-in space-y-6">
+        <div className="mb-12 space-y-6">
           
           {recommendations && recommendations.list && recommendations.list.length > 0 && (
             <div className="mb-2">

@@ -41,13 +41,163 @@
         if (meta) meta.setAttribute('content', light ? '#ffffff' : '#0d0d0f');
       } catch (e) {}
     </script>
-    <style>html{background:#0d0d0f}html.light{background:#fff}</style>
-    <script type="module" crossorigin src="/assets/index-B1eFLKsB.js"></script>
+    <style>html{background:#0d0d0f}html.light{background:#fff}html.snapshot-booting #root{opacity:0;pointer-events:none;position:absolute;top:0;left:0;right:0}</style>
+    <script type="module" crossorigin src="/assets/index-BMT09TCC.js"></script>
     <link rel="modulepreload" crossorigin href="/assets/react-DV_6xrRR.js">
     <link rel="modulepreload" crossorigin href="/assets/jsx-runtime-CrPCC1K0.js">
-    <link rel="stylesheet" crossorigin href="/assets/index-DOkuxO8F.css">
+    <link rel="stylesheet" crossorigin href="/assets/index-BDrSDJo0.css">
   </head>
   <body>
+    <script>
+      (function () {
+        var KEY = 'toonamora_page_snapshot_v1';
+        var MAX_LENGTH = 800000;
+        var MAX_AGE = 30 * 60 * 1000;
+        var BOOTING_CLASS = 'snapshot-booting';
+        var LOADING_SELECTOR = '[data-boot-shell], [aria-busy="true"], .page-skeleton, .skeleton-shimmer, .pustaka-skeleton, .reader-loading, .auth-loading, .dl-page-loading, .catalog-page, .search-loading, .animate-spin';
+        var pathname = window.location.pathname;
+        var path = pathname + window.location.search;
+        var canSnapshot = pathname === '/' || pathname === '/cari';
+        var html = document.documentElement;
+        var holder = null;
+        var root = null;
+
+        function getRoot() {
+          if (!root) root = document.getElementById('root');
+          return root;
+        }
+
+        function isLoading(target) {
+          return !!(target && target.querySelector(LOADING_SELECTOR));
+        }
+
+        try {
+          var raw = canSnapshot ? sessionStorage.getItem(KEY) : null;
+          if (raw) {
+            var snap = JSON.parse(raw);
+            if (
+              snap
+              && snap.path === path
+              && typeof snap.html === 'string'
+              && snap.html.length > 0
+              && snap.html.length <= MAX_LENGTH
+              && Date.now() - Number(snap.savedAt || 0) < MAX_AGE
+            ) {
+              holder = document.createElement('div');
+              holder.id = 'boot-snapshot';
+              holder.setAttribute('aria-hidden', 'true');
+              holder.innerHTML = snap.html;
+              document.body.appendChild(holder);
+              html.classList.add(BOOTING_CLASS);
+              var bootImgs = holder.querySelectorAll('img');
+              for (var bi = 0; bi < bootImgs.length; bi++) {
+                var bootImg = bootImgs[bi];
+                var bootRect = bootImg.getBoundingClientRect();
+                if (bootRect.bottom > -240 && bootRect.top < window.innerHeight + 240 && typeof bootImg.decode === 'function') {
+                  bootImg.decode().catch(function () {});
+                }
+              }
+            }
+          }
+        } catch (e) {
+          holder = null;
+          html.classList.remove(BOOTING_CLASS);
+        }
+
+        function routeReady(target) {
+          if (!target || !target.querySelector('.app')) return false;
+          if (isLoading(target)) return false;
+          if (target.querySelector('.search-main') && !target.querySelector('[data-search-ready="1"]')) {
+            return false;
+          }
+          var images = target.querySelectorAll('img');
+          for (var i = 0; i < images.length; i++) {
+            var img = images[i];
+            if (img.loading === 'lazy') {
+              var rect = img.getBoundingClientRect();
+              var visible = rect.width > 0 && rect.height > 0
+                && rect.bottom > 0 && rect.top < window.innerHeight
+                && rect.right > 0 && rect.left < window.innerWidth;
+              if (!visible) continue;
+              img.setAttribute('loading', 'eager');
+            }
+            if (!img.complete) return false;
+          }
+          return true;
+        }
+
+        function reveal() {
+          if (!holder) return;
+          var current = holder;
+          holder = null;
+          if (current.parentNode) current.parentNode.removeChild(current);
+          var target = getRoot();
+          if (target) target.removeAttribute('inert');
+          html.classList.remove(BOOTING_CLASS);
+        }
+
+        if (holder) {
+          var startedAt = Date.now();
+          var check = function () {
+            if (!holder) return;
+            var target = getRoot();
+            if (target && !target.hasAttribute('inert')) target.setAttribute('inert', '');
+            if ((target && routeReady(target)) || Date.now() - startedAt > 4000) {
+              requestAnimationFrame(function () { requestAnimationFrame(reveal); });
+              return;
+            }
+            setTimeout(check, 40);
+          };
+          setTimeout(check, 20);
+        }
+
+        window.addEventListener('pagehide', function () {
+          if (!canSnapshot) return;
+          if (html.classList.contains(BOOTING_CLASS)) return;
+          var target = getRoot();
+          if (!target) return;
+          try {
+            if (!target.querySelector('.app') || isLoading(target)) return;
+            var clone = target.cloneNode(true);
+            var liveFields = target.querySelectorAll('input, textarea');
+            var snapFields = clone.querySelectorAll('input, textarea');
+            for (var i = 0; i < liveFields.length; i++) {
+              var field = liveFields[i];
+              var copy = snapFields[i];
+              if (!copy) continue;
+              if (field.type === 'checkbox' || field.type === 'radio') {
+                if (field.checked) copy.setAttribute('checked', '');
+                else copy.removeAttribute('checked');
+              } else if (field.tagName === 'TEXTAREA') {
+                copy.textContent = field.value;
+              } else {
+                copy.setAttribute('value', field.value);
+              }
+            }
+            var liveImgs = target.querySelectorAll('img');
+            var snapImgs = clone.querySelectorAll('img');
+            for (var j = 0; j < liveImgs.length; j++) {
+              var liveImg = liveImgs[j];
+              var copyImg = snapImgs[j];
+              if (!copyImg) continue;
+              var rect = liveImg.getBoundingClientRect();
+              var nearViewport = rect.bottom > -320 && rect.top < window.innerHeight + 320;
+              if (nearViewport && liveImg.complete && liveImg.naturalWidth > 0) {
+                copyImg.setAttribute('decoding', 'sync');
+                if (liveImg.loading === 'lazy') copyImg.setAttribute('loading', 'eager');
+              }
+            }
+            var currentHtml = clone.innerHTML;
+            if (!currentHtml || currentHtml.length > MAX_LENGTH) return;
+            sessionStorage.setItem(KEY, JSON.stringify({
+              path: path,
+              html: currentHtml,
+              savedAt: Date.now()
+            }));
+          } catch (e) {}
+        });
+      })();
+    </script>
     <div id="root"></div>
   </body>
 </html>

@@ -1126,7 +1126,7 @@ export default function MangaDetail() {
 
   if (loading) {
     return (
-      <main className="detail-main animate-fade-in">
+      <main className="detail-main">
         <div className="detail-topbar">
           <div className="skeleton-shimmer h-9 w-9" />
           <div className="skeleton-shimmer hidden h-3 w-32 sm:block" />
@@ -1331,7 +1331,7 @@ export default function MangaDetail() {
   const cover = coverUrl(manga.cover);
 
   return (
-    <main className="detail-main animate-fade-in">
+    <main className="detail-main">
       <div className="detail-topbar">
         <button type="button" onClick={goBack} className="detail-back" aria-label="Kembali" title="Kembali">
           <BackIcon />

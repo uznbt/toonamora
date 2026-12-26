@@ -5,6 +5,24 @@ import { X } from 'lucide-react';
 import GenreCard from './GenreCard';
 import { fetchGenres } from '../lib/catalogApi';
 
+const GENRE_COVERS_KEY = 'komiku_genre_covers_v1';
+
+function readGenreCovers() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(GENRE_COVERS_KEY) || 'null');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const covers = {};
+    for (const [slug, cover] of Object.entries(parsed)) {
+      if (typeof slug === 'string' && typeof cover === 'string' && cover) {
+        covers[slug.toLowerCase()] = cover;
+      }
+    }
+    return covers;
+  } catch {
+    return {};
+  }
+}
+
 const formatCompactCount = (value) => {
   const count = Number(value);
   if (!Number.isFinite(count) || count <= 0) return '';
@@ -17,7 +35,7 @@ const formatCompactCount = (value) => {
 // urutan, dan lembar "Semua genre" tidak berbeda antarhalaman.
 export default function GenreIndexSection({ items = [], id }) {
   const location = useLocation();
-  const [genreCovers, setGenreCovers] = useState({});
+  const [genreCovers, setGenreCovers] = useState(readGenreCovers);
   const [genreModalOpen, setGenreModalOpen] = useState(false);
   const genreTriggerRef = useRef(null);
   const genreCloseRef = useRef(null);
@@ -34,6 +52,13 @@ export default function GenreIndexSection({ items = [], id }) {
           }
         }
         setGenreCovers(covers);
+        try {
+          if (Object.keys(covers).length > 0) {
+            localStorage.setItem(GENRE_COVERS_KEY, JSON.stringify(covers));
+          }
+        } catch {
+          /* localStorage penuh atau diblokir: cover genre tetap tampil untuk sesi ini. */
+        }
       })
       .catch(() => {});
     return () => { cancelled = true; };

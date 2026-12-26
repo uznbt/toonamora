@@ -45,7 +45,6 @@ import {
   resolveCollectionTab,
 } from '../lib/collectionTab';
 import useMediaQuery from '../lib/useMediaQuery';
-import '../HomeLayout.css';
 
 const genreSectionName = (section) => {
   const title = String(section?.title || '');
@@ -86,6 +85,18 @@ function readDailyHeroCache() {
   }
 }
 
+function readHeroDetailCache() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem('komiku_hero_detail_v1') || 'null');
+    if (parsed && typeof parsed.slug === 'string' && parsed.slug && parsed.data && typeof parsed.data === 'object') {
+      return { slug: parsed.slug, data: parsed.data };
+    }
+  } catch {
+    /* abaikan cache rusak */
+  }
+  return { slug: '', data: null };
+}
+
 const formatCompactCount = (value) => {
   const count = Number(value);
   if (!Number.isFinite(count) || count <= 0) return '';
@@ -124,7 +135,7 @@ export default function Home() {
   const [heroIndex, setHeroIndex] = useState(0);
   const isPhone = useMediaQuery('(max-width: 767px)');
   const isDesktop = useMediaQuery('(min-width: 1024px)');
-  const [heroDetail, setHeroDetail] = useState({ slug: '', data: null });
+  const [heroDetail, setHeroDetail] = useState(readHeroDetailCache);
   const [history, setHistory] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('komiku_history') || '[]');
@@ -769,11 +780,19 @@ export default function Home() {
     }
     const cached = detailCache[activeHeroSlug];
     if (cached) {
-      setHeroDetail({ slug: activeHeroSlug, data: cached });
+      setHeroDetail(prev => (
+        prev.slug === activeHeroSlug && prev.data === cached
+          ? prev
+          : { slug: activeHeroSlug, data: cached }
+      ));
       return;
     }
     const controller = new AbortController();
-    setHeroDetail({ slug: activeHeroSlug, data: null });
+    setHeroDetail(prev => (
+      prev.slug === activeHeroSlug && prev.data
+        ? prev
+        : { slug: activeHeroSlug, data: null }
+    ));
     fetch(`/api/manga?slug=${encodeURIComponent(activeHeroSlug)}`, { signal: controller.signal })
       .then(res => res.json())
       .then(data => {
@@ -786,6 +805,24 @@ export default function Home() {
   }, [isHomeView, activeHeroSlug, detailCache, setDetailCache]);
 
   const activeHeroDetail = heroDetail.slug === activeHeroSlug ? heroDetail.data : null;
+  useEffect(() => {
+    if (!isHomeView || !activeHeroSlug || !activeHeroDetail) return;
+    try {
+      localStorage.setItem('komiku_hero_detail_v1', JSON.stringify({
+        slug: activeHeroSlug,
+        data: {
+          slug: activeHeroDetail.slug || activeHeroSlug,
+          canonical_slug: activeHeroDetail.canonical_slug,
+          canonical_type: activeHeroDetail.canonical_type,
+          type: activeHeroDetail.type,
+          genres: Array.isArray(activeHeroDetail.genres) ? activeHeroDetail.genres.slice(0, 3) : [],
+          desc: typeof activeHeroDetail.desc === 'string' ? activeHeroDetail.desc : '',
+        },
+      }));
+    } catch {
+      /* localStorage penuh atau diblokir: detail hero tetap tampil untuk sesi ini. */
+    }
+  }, [isHomeView, activeHeroSlug, activeHeroDetail]);
   const heroDetailPath = activeHero ? mangaDetailPathFor(activeHeroDetail || activeHero) : '/';
   const heroGenres = (activeHeroDetail?.genres?.length
     ? activeHeroDetail.genres
@@ -913,7 +950,7 @@ export default function Home() {
           />
         ) : (
         <section
-          className="home-hero animate-fade-in"
+          className="home-hero"
           aria-labelledby="home-hero-title"
           aria-roledescription="korsel"
           aria-label="Rekomendasi utama"
@@ -1080,7 +1117,7 @@ export default function Home() {
 
       {/* Perpustakaan Saya Section */}
       {results.length === 0 && !query && !tipe && !genre && (isLibraryView || history.length > 0 || bookmarks.length > 0 || readingQueue.count > 0) && (
-        <div id="library-section" className={`mb-12 animate-fade-in ${isLibraryView ? 'block' : 'hidden md:block'}`}>
+        <div id="library-section" className={`mb-12 ${isLibraryView ? 'block' : 'hidden md:block'}`}>
           {/* Tabs */}
           <div className="mb-6">
             <div className="segmented" role="group" aria-label="Filter perpustakaan">
@@ -1197,7 +1234,7 @@ export default function Home() {
 
       {/* Skeleton loader for Home feed when loadingLatest is true */}
       {isHomeView && results.length === 0 && !query && !tipe && !genre && loadingLatest && (
-        <div className="mb-10 space-y-8 md:space-y-12 animate-fade-in">
+        <div className="mb-10 space-y-8 md:space-y-12">
           <div>
             <div className="section-head">
               <div className="h-6 w-40 rounded skeleton-shimmer"></div>
@@ -1287,7 +1324,7 @@ export default function Home() {
 
       {/* Show Latest if not searching */}
       {isHomeView && results.length === 0 && !query && !tipe && !genre && latest.length > 0 && (
-        <div className="home-sections mb-10 animate-fade-in space-y-6 md:space-y-10">
+        <div className="home-sections mb-10 space-y-6 md:space-y-10">
 
           {isDesktop && activeDesktopGenreSection && (
             <div className="home-genre-browser">

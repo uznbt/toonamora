@@ -191,12 +191,6 @@
   max-width: 46rem;
   padding: 1.25rem 1rem 1.4rem;
   color: #fff;
-  animation: hero-copy-in 0.35s ease both;
-}
-
-@keyframes hero-copy-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: none; }
 }
 
 .home-hero-genres {
@@ -754,7 +748,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-hero-copy { animation: none; }
   .home-hero-media img { transition: none; }
   .home-hero:hover .home-hero-media img { transform: none; }
 }
