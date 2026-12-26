@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback, memo } from 'react';
+import { Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, memo } from 'react';
 import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw, Lock, LockOpen, Sun, SunDim, Keyboard, List, ListChecks, ListPlus, ListX } from 'lucide-react';
 import {
@@ -325,6 +325,19 @@ const resolveReaderChapterUrl = (manga, chapterRef, routeSlug = '') => {
   return `https://komiku.org/${komikuPath}/`;
 };
 
+const trimSlash = (url) => url.replace(/\/$/, '');
+
+// URL aktif cukup dinormalisasi sekali, bukan diulang untuk tiap chapter.
+const findChapterIndex = (chapters, url) => {
+  if (!url) return -1;
+  const raw = trimSlash(url);
+  const decoded = trimSlash(safeDecode(url));
+  return chapters.findIndex((chapter) => {
+    const candidate = trimSlash(chapter.url);
+    return candidate === raw || candidate === decoded;
+  });
+};
+
 const buildReaderPath = (slugValue, chapterRef, {
   source = '',
   primary = '',
@@ -512,14 +525,12 @@ export default function Reader() {
     }, 600);
   }, [slug]);
 
-  const normalizeUrl = (u) => u.replace(/\/$/, '');
-  let currentChapterIndex = -1;
-  if (mangaChapters.length > 0 && activeChapter) {
-    const activeUrl = activeChapter.url;
-    currentChapterIndex = mangaChapters.findIndex(
-      (c) => normalizeUrl(c.url) === normalizeUrl(activeUrl) || normalizeUrl(decodeURIComponent(activeUrl)) === normalizeUrl(c.url)
-    );
-  }
+  // Di-memo karena Reader render ulang tiap frame saat gate ditarik dan tiap
+  // progres unduhan, sedangkan daftar chapter bisa lebih dari seribu.
+  const currentChapterIndex = useMemo(
+    () => findChapterIndex(mangaChapters, activeChapter?.url),
+    [mangaChapters, activeChapter?.url],
+  );
   const prevChapter = currentChapterIndex > 0 ? mangaChapters[currentChapterIndex - 1] : null;
   const nextChapter = currentChapterIndex >= 0 && currentChapterIndex < mangaChapters.length - 1 ? mangaChapters[currentChapterIndex + 1] : null;
 
@@ -527,14 +538,10 @@ export default function Reader() {
   // uses last-loaded state, not the chapter currently under the viewport, so
   // the title and progress never lag behind while scrolling through the gate.
   const lastLoadedChapter = loadedChapters[loadedChapters.length - 1] || null;
-  let lastLoadedIndex = -1;
-  if (mangaChapters.length > 0 && lastLoadedChapter) {
-    const lastUrl = lastLoadedChapter.url;
-    lastLoadedIndex = mangaChapters.findIndex(
-      (c) => normalizeUrl(c.url) === normalizeUrl(lastUrl)
-        || normalizeUrl(decodeURIComponent(lastUrl)) === normalizeUrl(c.url)
-    );
-  }
+  const lastLoadedIndex = useMemo(
+    () => findChapterIndex(mangaChapters, lastLoadedChapter?.url),
+    [mangaChapters, lastLoadedChapter?.url],
+  );
   const gatePrevChapter = lastLoadedIndex > 0 ? mangaChapters[lastLoadedIndex - 1] : null;
   const gateNextChapter = lastLoadedIndex >= 0 && lastLoadedIndex < mangaChapters.length - 1
     ? mangaChapters[lastLoadedIndex + 1]
@@ -1705,12 +1712,7 @@ export default function Reader() {
 
     // Find the current last loaded chapter in the mangaChapters list
     const lastLoadedUrl = loadedChapters[loadedChapters.length - 1].url;
-    // We compare decoded URLs. (Some might have trailing slashes)
-    const normalize = (u) => u.replace(/\/$/, '');
-
-    const currentIndex = mangaChapters.findIndex(
-      (c) => normalize(c.url) === normalize(lastLoadedUrl) || normalize(decodeURIComponent(lastLoadedUrl)) === normalize(c.url)
-    );
+    const currentIndex = findChapterIndex(mangaChapters, lastLoadedUrl);
 
     if (currentIndex >= 0 && currentIndex < mangaChapters.length - 1) {
       const nextChapterUrl = mangaChapters[currentIndex + 1].url;

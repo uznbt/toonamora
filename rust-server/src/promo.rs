@@ -114,6 +114,12 @@ pub fn is_promo_signature(signature: &[u8]) -> bool {
     false
 }
 
+/// Same verdict as `is_promo_image_bytes` for a caller that already decoded
+/// the image.
+pub fn is_promo_image(image: &image::DynamicImage) -> bool {
+    is_promo_signature(&signature_from_image(image))
+}
+
 /// Decode an image, average its 9x8 blocks of 16x16 pixels on a 144x128
 /// canvas, and compare it with the shared promo signature table. Formats the
 /// server's `image` build cannot decode simply produce `false`.
