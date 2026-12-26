@@ -264,7 +264,8 @@ final class ImageProxy
             Http::error(429, 'Terlalu banyak permintaan.', ['Retry-After' => '600']);
         }
 
-        $remote = self::fetchRemoteImage($imgUrl, $host, 8, 1);
+        // Timeout long enough for a chapter page on a slow mobile connection.
+        $remote = self::fetchRemoteImage($imgUrl, $host, 60, 3);
         if ($remote['status'] === self::RESULT_OK) {
             $bytes = (string)$remote['bytes'];
             $contentType = ImageCache::cacheableMime((string)$remote['content_type'], $bytes);

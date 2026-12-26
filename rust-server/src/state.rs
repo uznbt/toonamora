@@ -64,7 +64,7 @@ pub struct AppState {
     /// Upstream image fetches are bursty: one reader chapter can request dozens
     /// of pages at once, and Cloudflare resets connections when they all hit
     /// the origin together. Keep a small queue so the proxy stays under the
-    /// reset threshold.
+    /// reset threshold and each page gets a fair share of the connection.
     pub image_slots: Semaphore,
 }
 
@@ -84,6 +84,7 @@ fn build_image_client() -> reqwest::Client {
     reqwest::Client::builder()
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36")
         .timeout(std::time::Duration::from_secs(30))
+        .read_timeout(std::time::Duration::from_secs(30))
         .connect_timeout(std::time::Duration::from_secs(10))
         .dns_resolver(Arc::new(crate::dns::DohFallbackResolver))
         .redirect(reqwest::redirect::Policy::none())
@@ -123,7 +124,7 @@ pub fn state() -> &'static AppState {
         cgbum_items: Mutex::new(HashMap::new()),
         update_cache: Mutex::new(None),
         pdf_slots: Semaphore::new(2),
-        image_slots: Semaphore::new(6),
+        image_slots: Semaphore::new(4),
     });
     &STATE
 }

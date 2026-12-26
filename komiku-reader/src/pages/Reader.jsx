@@ -202,6 +202,12 @@ function ReaderTile({ src, alt, width, height, eager = false, onError }) {
   );
 }
 
+// Kegagalan cepat (mis. koneksi putus) dicoba ulang sendiri sekali sebelum
+// tombol muat ulang muncul. Kegagalan setelah menunggu lama dibiarkan langsung
+// menampilkan tombol agar pengguna tidak menunggu dua kali lipat.
+const PAGE_AUTO_RETRY_DELAY_MS = 1500;
+const PAGE_AUTO_RETRY_MAX_MS = 15000;
+
 // Broken pages keep the reader in place and offer the same single-button
 // retry Webtoon uses instead of replacing the panel with an error label.
 function ReaderPageBase({ src, index, size, tiles, eager = false, onSize }) {
@@ -209,19 +215,57 @@ function ReaderPageBase({ src, index, size, tiles, eager = false, onSize }) {
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const near = usePreloadWhenNear(pageRef, eager);
+  const autoRetries = useRef(0);
+  const retryTimer = useRef(null);
+  const loadStartedAt = useRef(0);
   const tileList = Array.isArray(tiles) && tiles.length > 0 ? tiles : null;
   const retrySrc = withRetryParam(src, attempt);
   const alt = `Halaman ${index + 1}`;
 
-  const retry = (event) => {
-    event.stopPropagation();
+  useLayoutEffect(() => {
+    if (near && !failed && !waiting) loadStartedAt.current = Date.now();
+  }, [near, failed, waiting, attempt]);
+
+  useEffect(() => () => clearTimeout(retryTimer.current), []);
+
+  const reload = () => {
     setFailed(false);
+    setWaiting(false);
     setLoaded(false);
     setAttempt((value) => value + 1);
   };
 
-  const handleError = () => setFailed(true);
+  const retry = (event) => {
+    event.stopPropagation();
+    autoRetries.current = 0;
+    if (retryTimer.current) {
+      clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+    }
+    reload();
+  };
+
+  const handleError = () => {
+    // Potongan offline dibaca dari disk, jadi gagalnya bukan soal jaringan.
+    const elapsed = Date.now() - loadStartedAt.current;
+    const delay = tileList ? undefined : PAGE_AUTO_RETRY_DELAY_MS;
+    if (
+      delay === undefined
+      || autoRetries.current > 0
+      || elapsed > PAGE_AUTO_RETRY_MAX_MS
+    ) {
+      setFailed(true);
+      return;
+    }
+    autoRetries.current += 1;
+    setWaiting(true);
+    retryTimer.current = setTimeout(() => {
+      retryTimer.current = null;
+      reload();
+    }, delay);
+  };
 
   return (
     <div
@@ -229,7 +273,12 @@ function ReaderPageBase({ src, index, size, tiles, eager = false, onSize }) {
       className={`reader-page${failed ? ' is-failed' : ''}`}
       style={size ? { aspectRatio: `${size[0]} / ${size[1]}` } : undefined}
     >
-      {near && !failed && (tileList ? (
+      {waiting && (
+        <span className="reader-page-loader" aria-hidden="true">
+          <Loader2 className="animate-spin" />
+        </span>
+      )}
+      {near && !failed && !waiting && (tileList ? (
         <div key={attempt} className="reader-page-tiles">
           {tileList.map((tile, tileIndex) => (
             <ReaderTile

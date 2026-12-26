@@ -2250,10 +2250,10 @@ struct FetchedImage {
     url: String,
 }
 
-const IMAGE_PROXY_TIMEOUT: Duration = Duration::from_secs(8);
-const IMAGE_PROXY_ATTEMPTS: usize = 1;
-const IMAGE_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15);
-const IMAGE_DOWNLOAD_ATTEMPTS: usize = 2;
+const IMAGE_PROXY_TIMEOUT: Duration = Duration::from_secs(60);
+const IMAGE_PROXY_ATTEMPTS: usize = 3;
+const IMAGE_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60);
+const IMAGE_DOWNLOAD_ATTEMPTS: usize = 3;
 const MAX_IMAGE_REDIRECTS: usize = 10;
 const MAX_IMAGE_BYTES: usize = 25 * 1024 * 1024;
 
@@ -2451,8 +2451,11 @@ async fn fetch_remote_image_with(
     Err(last_error)
 }
 
-/// Proxy endpoint fetch: 8 seconds and a single attempt so a dead upstream
-/// cannot hold a reader request open for minutes.
+/// Proxy endpoint fetch: 60 seconds and three attempts. The timeout covers the
+/// whole body transfer, and the reader loads several pages at once, so an 8s
+/// budget failed most pages on ordinary mobile connections. Connect timeouts
+/// stay at 10s and stalled reads time out after 30s in `image_client`, so a
+/// dead upstream still fails without waiting the full budget.
 async fn fetch_remote_image(url: &str) -> Result<(Vec<u8>, String), String> {
     let fetched =
         fetch_remote_image_with(url, IMAGE_PROXY_TIMEOUT, IMAGE_PROXY_ATTEMPTS).await?;
@@ -4947,10 +4950,10 @@ mod tests {
 
     #[test]
     fn image_proxy_timeouts_are_bounded() {
-        assert_eq!(IMAGE_PROXY_TIMEOUT, std::time::Duration::from_secs(8));
-        assert_eq!(IMAGE_PROXY_ATTEMPTS, 1);
-        assert_eq!(IMAGE_DOWNLOAD_TIMEOUT, std::time::Duration::from_secs(15));
-        assert_eq!(IMAGE_DOWNLOAD_ATTEMPTS, 2);
+        assert_eq!(IMAGE_PROXY_TIMEOUT, std::time::Duration::from_secs(60));
+        assert_eq!(IMAGE_PROXY_ATTEMPTS, 3);
+        assert_eq!(IMAGE_DOWNLOAD_TIMEOUT, std::time::Duration::from_secs(60));
+        assert_eq!(IMAGE_DOWNLOAD_ATTEMPTS, 3);
     }
 
     #[test]
