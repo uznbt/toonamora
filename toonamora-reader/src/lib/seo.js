@@ -168,3 +168,15 @@ export function pageGraph(type, name, description, url, breadcrumbs = [], extra 
   graph.push(...extra.filter(Boolean));
   return { '@context': 'https://schema.org', '@graph': graph };
 }
+
+export function mangaPageTitle(title, typeLabel, alternates = []) {
+  const titleSuffix = ` — Baca ${typeLabel} di ToonAmora`;
+  const length = (value) => Array.from(value).length;
+  let displayTitle = title.replace(/\s+/g, ' ').trim();
+  if (alternates.length > 0) {
+    const candidate = `${displayTitle} (${alternates[0]})`;
+    if (length(candidate + titleSuffix) <= 60) displayTitle = candidate;
+  }
+  const full = `${displayTitle}${titleSuffix}`;
+  return length(full) <= 60 ? full : truncateText(`${displayTitle} | ToonAmora`, 120);
+}

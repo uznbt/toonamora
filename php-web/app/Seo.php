@@ -6,7 +6,9 @@ final class Seo
     public const DEFAULT_TITLE = 'ToonAmora — Baca Manga, Manhwa, Manhua Indonesia';
     public const DEFAULT_DESCRIPTION = 'Baca manga, manhwa, dan manhua bahasa Indonesia gratis di ToonAmora. Jelajahi katalog lengkap, update chapter terbaru, tanpa akun, langsung dari HP.';
     public const DEFAULT_ROBOTS = 'index, follow, max-image-preview:large';
-    public const MAX_TITLE_LENGTH = 60;
+    public const MAX_TITLE_LENGTH = 120;
+    /** Judul lebih panjang dari ini memakai akhiran pendek, bukan memotong nama. */
+    public const SHORT_TITLE_LENGTH = 60;
     public const MAX_DESCRIPTION_LENGTH = 160;
 
     private const TYPE_LABELS = [
@@ -344,17 +346,17 @@ final class Seo
         }
         $typeLabel = Aliases::typeLabel($canonicalType);
         $titleSuffix = ' — Baca ' . $typeLabel . ' di ToonAmora';
-        $maxDisplay = self::MAX_TITLE_LENGTH - mb_strlen($titleSuffix, 'UTF-8');
         $displayTitle = trim((string)(preg_replace('/\s+/u', ' ', $title) ?? $title));
-        if ($alternateTitles !== [] && $maxDisplay > 12) {
+        if ($alternateTitles !== []) {
             $candidate = $displayTitle . ' (' . $alternateTitles[0] . ')';
-            if (mb_strlen($candidate, 'UTF-8') <= $maxDisplay) {
+            if (mb_strlen($candidate . $titleSuffix, 'UTF-8') <= self::SHORT_TITLE_LENGTH) {
                 $displayTitle = $candidate;
             }
         }
-        $pageTitle = $maxDisplay > 8
-            ? ShareCard::truncateText($displayTitle, $maxDisplay) . $titleSuffix
-            : ShareCard::truncateText($displayTitle . $titleSuffix, self::MAX_TITLE_LENGTH);
+        $pageTitle = $displayTitle . $titleSuffix;
+        if (mb_strlen($pageTitle, 'UTF-8') > self::SHORT_TITLE_LENGTH) {
+            $pageTitle = ShareCard::truncateText($displayTitle . ' | ToonAmora', self::MAX_TITLE_LENGTH);
+        }
         $shareImage = $base . '/api/share_image?slug=' . rawurlencode($canonicalSlug) . '&v=2';
         $sourceQuery = Aliases::sourceQuery(
             (string)($selection['source'] ?? ''),

@@ -36,6 +36,7 @@ import {
   DEFAULT_ROBOTS,
   applySeo,
   truncateText,
+  mangaPageTitle,
   absoluteUrl,
   pageGraph,
 } from '../lib/seo';
@@ -47,7 +48,6 @@ import {
 } from '../lib/catalogApi';
 import './MangaDetail.css';
 
-const MAX_TITLE_LENGTH = 60;
 const MAX_DESCRIPTION_LENGTH = 160;
 
 function rawUrlDecode(value) {
@@ -1124,16 +1124,7 @@ export default function MangaDetail() {
         description += suffix;
       }
     }
-    const titleSuffix = ` — Baca ${typeLabel} di ToonAmora`;
-    const maxDisplay = MAX_TITLE_LENGTH - Array.from(titleSuffix).length;
-    let displayTitle = title.replace(/\s+/g, ' ').trim();
-    if (alternates.length > 0 && maxDisplay > 12) {
-      const candidate = `${displayTitle} (${alternates[0]})`;
-      if (Array.from(candidate).length <= maxDisplay) displayTitle = candidate;
-    }
-    const pageTitle = maxDisplay > 8
-      ? `${truncateText(displayTitle, maxDisplay)}${titleSuffix}`
-      : truncateText(`${displayTitle}${titleSuffix}`, MAX_TITLE_LENGTH);
+    const pageTitle = mangaPageTitle(title, typeLabel, alternates);
 
     const sourceQuery = sourceQueryValue(selectedSource, primarySource);
     const shareImage = `${SITE_URL}/api/share_image?slug=${encodeURIComponent(canonicalSlug)}&v=2${sourceQuery ? `&sumber=${encodeURIComponent(sourceQuery)}` : ''}`;
