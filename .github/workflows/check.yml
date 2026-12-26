@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: komiku-reader/package-lock.json
+          cache-dependency-path: toonamora-reader/package-lock.json
 
       - name: Siapkan Rust
         uses: dtolnay/rust-toolchain@stable
@@ -30,7 +30,7 @@ jobs:
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: komiku-reader/src-tauri -> target
+          workspaces: toonamora-reader/src-tauri -> target
           key: check-x86_64
 
       - name: Pasang dependensi Linux
@@ -41,13 +41,13 @@ jobs:
             librsvg2-dev libssl-dev patchelf file
 
       - name: Instal dependensi frontend
-        working-directory: komiku-reader
+        working-directory: toonamora-reader
         run: npm ci --no-audit --no-fund
 
       - name: Build frontend
-        working-directory: komiku-reader
+        working-directory: toonamora-reader
         run: npm run build
 
       - name: Cek Rust desktop
-        working-directory: komiku-reader/src-tauri
+        working-directory: toonamora-reader/src-tauri
         run: cargo check

@@ -17,7 +17,7 @@ const MAX_TOTAL_DIFFERENCE: u32 = 6 * SIGNATURE_LENGTH as u32;
 /// Tabel signature dipakai untuk menyaring promo saat ekspor PDF. Halaman
 /// baca tidak memakai saringan ini.
 const SIGNATURES_SOURCE: &str =
-    include_str!("../../komiku-reader/src/lib/promoSignatures.js");
+    include_str!("../../toonamora-reader/src/lib/promoSignatures.js");
 
 static SIGNATURES: OnceLock<Vec<[u8; SIGNATURE_LENGTH]>> = OnceLock::new();
 

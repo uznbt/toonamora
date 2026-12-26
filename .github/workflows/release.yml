@@ -182,7 +182,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: komiku-reader/package-lock.json
+          cache-dependency-path: toonamora-reader/package-lock.json
 
       - name: Siapkan Rust
         uses: dtolnay/rust-toolchain@stable
@@ -192,7 +192,7 @@ jobs:
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: komiku-reader/src-tauri -> target
+          workspaces: toonamora-reader/src-tauri -> target
           key: android-${{ matrix.name }}
 
       - name: Siapkan Java
@@ -210,7 +210,7 @@ jobs:
             echo "::error::Secret GOOGLE_SERVICES_JSON_B64 belum diisi."
             exit 1
           fi
-          TARGET="komiku-reader/src-tauri/gen/android/app/google-services.json"
+          TARGET="toonamora-reader/src-tauri/gen/android/app/google-services.json"
           printf '%s' "$GOOGLE_SERVICES_B64" | base64 -d > "$TARGET"
           test -s "$TARGET"
           echo "Konfigurasi Firebase siap."
@@ -247,11 +247,11 @@ jobs:
             "cmake;3.22.1"
 
       - name: Instal dependensi frontend
-        working-directory: komiku-reader
+        working-directory: toonamora-reader
         run: npm ci --no-audit --no-fund
 
       - name: Build APK ${{ matrix.name }}
-        working-directory: komiku-reader
+        working-directory: toonamora-reader
         env:
           CI: "true"
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
@@ -265,7 +265,7 @@ jobs:
       - name: Kumpulkan APK
         run: |
           set -euo pipefail
-          BASE="komiku-reader/src-tauri/gen/android/app/build/outputs/apk"
+          BASE="toonamora-reader/src-tauri/gen/android/app/build/outputs/apk"
           SRC="$(find "$BASE/${{ matrix.output }}/release" -type f -name '*.apk' ! -name '*unsigned*' 2>/dev/null | sort | head -n 1)"
           if [ -z "$SRC" ]; then
             echo "::error::APK ${{ matrix.name }} tidak ditemukan."
@@ -284,7 +284,7 @@ jobs:
           set -euo pipefail
           SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           TOOLS="$SDK/build-tools/$ANDROID_BUILD_TOOLS"
-          VERSION="$(node -p "require('./komiku-reader/src-tauri/tauri.conf.json').version")"
+          VERSION="$(node -p "require('./toonamora-reader/src-tauri/tauri.conf.json').version")"
 
           check_badging() {
             local apk="$1"
@@ -367,7 +367,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: komiku-reader/package-lock.json
+          cache-dependency-path: toonamora-reader/package-lock.json
 
       - name: Siapkan Rust
         uses: dtolnay/rust-toolchain@stable
@@ -375,7 +375,7 @@ jobs:
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: komiku-reader/src-tauri -> target
+          workspaces: toonamora-reader/src-tauri -> target
           key: linux-x86_64
 
       - name: Pasang dependensi Linux
@@ -386,11 +386,11 @@ jobs:
             librsvg2-dev libssl-dev patchelf rpm file sqlite3
 
       - name: Instal dependensi frontend
-        working-directory: komiku-reader
+        working-directory: toonamora-reader
         run: npm ci --no-audit --no-fund
 
       - name: Build paket Linux
-        working-directory: komiku-reader
+        working-directory: toonamora-reader
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
@@ -401,7 +401,7 @@ jobs:
       - name: Uji semai katalog lokal
         run: |
           set -euo pipefail
-          BIN="$(find komiku-reader/src-tauri/target/release -maxdepth 1 -type f -executable -name 'toonamora-desktop*' | head -n1)"
+          BIN="$(find toonamora-reader/src-tauri/target/release -maxdepth 1 -type f -executable -name 'toonamora-desktop*' | head -n1)"
           test -n "$BIN"
           echo "binary: $BIN"
           ls -lh "$BIN"
@@ -425,11 +425,11 @@ jobs:
           set -euo pipefail
           OUT=artifacts/linux
           mkdir -p "$OUT"
-          BUNDLE=komiku-reader/src-tauri/target/release/bundle
+          BUNDLE=toonamora-reader/src-tauri/target/release/bundle
           find "$BUNDLE/deb" -name '*.deb' -exec cp {} "$OUT/" \;
           find "$BUNDLE/rpm" -name '*.rpm' -exec cp {} "$OUT/" \;
           find "$BUNDLE/appimage" -name '*.AppImage' -exec cp {} "$OUT/" \;
-          BIN="$(find komiku-reader/src-tauri/target/release -maxdepth 1 -type f -executable -name 'toonamora-desktop*' | head -n1)"
+          BIN="$(find toonamora-reader/src-tauri/target/release -maxdepth 1 -type f -executable -name 'toonamora-desktop*' | head -n1)"
           STAGE="$RUNNER_TEMP/toonamora-portable"
           rm -rf "$STAGE"
           mkdir -p "$STAGE"
@@ -463,7 +463,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: komiku-reader/package-lock.json
+          cache-dependency-path: toonamora-reader/package-lock.json
 
       - name: Siapkan Rust
         uses: dtolnay/rust-toolchain@stable
@@ -471,15 +471,15 @@ jobs:
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: komiku-reader/src-tauri -> target
+          workspaces: toonamora-reader/src-tauri -> target
           key: windows-x86_64
 
       - name: Instal dependensi frontend
-        working-directory: komiku-reader
+        working-directory: toonamora-reader
         run: npm ci --no-audit --no-fund
 
       - name: Build paket Windows
-        working-directory: komiku-reader
+        working-directory: toonamora-reader
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
@@ -490,7 +490,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $bin = Get-ChildItem komiku-reader/src-tauri/target/release -Filter "toonamora-desktop*.exe" |
+          $bin = Get-ChildItem toonamora-reader/src-tauri/target/release -Filter "toonamora-desktop*.exe" |
             Where-Object { -not $_.PSIsContainer } | Select-Object -First 1
           if (-not $bin) { throw "binary desktop tidak ditemukan" }
           $base = Join-Path $env:RUNNER_TEMP "toonamora-seed"
@@ -514,10 +514,10 @@ jobs:
           $ErrorActionPreference = "Stop"
           $out = "artifacts/windows"
           New-Item -ItemType Directory -Force -Path $out | Out-Null
-          $bundle = "komiku-reader/src-tauri/target/release/bundle"
+          $bundle = "toonamora-reader/src-tauri/target/release/bundle"
           Get-ChildItem "$bundle/nsis" -Filter "*.exe" -File | Copy-Item -Destination $out
           Get-ChildItem "$bundle/msi" -Filter "*.msi" -File | Copy-Item -Destination $out
-          $bin = Get-ChildItem komiku-reader/src-tauri/target/release -Filter "toonamora-desktop*.exe" |
+          $bin = Get-ChildItem toonamora-reader/src-tauri/target/release -Filter "toonamora-desktop*.exe" |
             Where-Object { -not $_.PSIsContainer } | Select-Object -First 1
           Copy-Item $bin.FullName -Destination $out
           $stage = Join-Path $env:RUNNER_TEMP "toonamora-portable"
@@ -567,8 +567,8 @@ jobs:
           chmod +x .github/scripts/build-arch-package.sh
           .github/scripts/build-arch-package.sh \
             artifacts/linux/ToonAmora-*-linux-x86_64-portable.tar.gz \
-            komiku-reader/src-tauri/icons/linux/toonamora-mark-128.png \
-            komiku-reader/src-tauri/icons/linux/toonamora-mark-256.png \
+            toonamora-reader/src-tauri/icons/linux/toonamora-mark-128.png \
+            toonamora-reader/src-tauri/icons/linux/toonamora-mark-256.png \
             "${RELEASE_TAG#v}" \
             artifacts/arch
 

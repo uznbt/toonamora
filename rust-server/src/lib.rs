@@ -3556,7 +3556,7 @@ fn text_response(body: impl Into<Body>, content_type: &'static str) -> Response 
 /// verification working on Android, where the resource path is virtual.
 const ASSETLINKS_JSON: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../komiku-reader/public/.well-known/assetlinks.json"
+    "/../toonamora-reader/public/.well-known/assetlinks.json"
 ));
 
 async fn assetlinks_json() -> Response {

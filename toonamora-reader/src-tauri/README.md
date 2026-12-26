@@ -1,6 +1,6 @@
 # ToonAmora desktop
 
-Shell Tauri 2 untuk ToonAmora. Frontend React tetap di `komiku-reader/`, core
+Shell Tauri 2 untuk ToonAmora. Frontend React tetap di `toonamora-reader/`, core
 Rust tetap di `rust-server/` sebagai crate `toonamora`.
 
 ## Cara kerja
@@ -41,7 +41,7 @@ Rilis UI dibuat lewat workflow manual `.github/workflows/ui-release.yml`
 (`Build UI`). Workflow itu hanya menjalankan build Vite lalu mengunggah
 `ui.zip` + `ui-manifest.json` ke rilis `ui-data`; tidak membangun Gradle,
 Rust, atau APK. `min_app_version` default diambil dari versi
-`komiku-reader/package.json`, jadi naikkan versi aplikasi lebih dulu bila UI
+`toonamora-reader/package.json`, jadi naikkan versi aplikasi lebih dulu bila UI
 baru membutuhkan API/jembatan native baru.
 
 Di Android, core tetap hidup setelah task di-swipe. Pemeriksaan berkala
@@ -69,7 +69,7 @@ diarahkan ke server HTTP lokal untuk menguji alur unduh penuh.
 ## Build Linux
 
 ```sh
-cd komiku-reader
+cd toonamora-reader
 npm install
 npx tauri build --no-bundle
 ```
@@ -94,7 +94,7 @@ Paket AppImage membutuhkan `patchelf`. Jika belum ada dan tidak bisa memakai
 Jalankan dari Windows:
 
 ```powershell
-cd komiku-reader
+cd toonamora-reader
 npm install
 npx tauri build
 ```
@@ -106,7 +106,7 @@ Installer ada di `src-tauri\target\release\bundle\`.
 Jalankan dari macOS:
 
 ```sh
-cd komiku-reader
+cd toonamora-reader
 npm install
 npx tauri build --target x86_64-apple-darwin --bundles app,dmg    # Intel
 npx tauri build --target aarch64-apple-darwin --bundles app,dmg   # Apple Silicon
@@ -254,7 +254,7 @@ Binary `cloudflared` diletakkan di
 Unduh sekali sebelum build:
 
 ```sh
-base=komiku-reader/node-helper/src/main/jniLibs
+base=toonamora-reader/node-helper/src/main/jniLibs
 mkdir -p "$base/arm64-v8a" "$base/armeabi-v7a" "$base/x86_64"
 curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64 \
   -o "$base/arm64-v8a/libcloudflared.so"
@@ -268,7 +268,7 @@ Lalu build per ABI. Wrapper Gradle di proyek Tauri dipakai ulang supaya tidak
 ada salinan kedua:
 
 ```sh
-cd komiku-reader/node-helper
+cd toonamora-reader/node-helper
 ../src-tauri/gen/android/gradlew assembleRelease -PtoonamoraAbi=arm64-v8a
 ```
 

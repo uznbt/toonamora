@@ -13,7 +13,7 @@ for (const key of required) {
   }
 }
 
-const distDir = path.resolve(process.env.DIST_DIR || 'komiku-reader/dist');
+const distDir = path.resolve(process.env.DIST_DIR || 'toonamora-reader/dist');
 const remoteRoot = (process.env.REMOTE_FRONTEND_DIR || '/home/omnitoon/public_html/frontend').replace(/\/+$/, '');
 const siteUrl = (process.env.SITE_URL || 'https://toonamora.my.id').replace(/\/+$/, '');
 

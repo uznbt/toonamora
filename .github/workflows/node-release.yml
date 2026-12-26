@@ -100,7 +100,7 @@ jobs:
               exit 1
               ;;
           esac
-          dest="komiku-reader/node-helper/src/main/jniLibs/$ABI"
+          dest="toonamora-reader/node-helper/src/main/jniLibs/$ABI"
           mkdir -p "$dest"
           curl -fL --retry 3 --retry-delay 2 \
             "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/$asset" \
@@ -133,7 +133,7 @@ jobs:
           echo "TOONAMORA_ANDROID_KEYSTORE=$KEYSTORE" >> "$GITHUB_ENV"
 
       - name: Build aplikasi dukungan
-        working-directory: komiku-reader/node-helper
+        working-directory: toonamora-reader/node-helper
         env:
           ABI: ${{ matrix.abi }}
         run: |
@@ -147,7 +147,7 @@ jobs:
           ABI: ${{ matrix.abi }}
         run: |
           set -euo pipefail
-          BASE="komiku-reader/node-helper/build/outputs/apk/release"
+          BASE="toonamora-reader/node-helper/build/outputs/apk/release"
           SRC="$(find "$BASE" -type f -name '*.apk' ! -name '*unsigned*' | sort | head -n 1)"
           test -n "$SRC" || { echo "::error::APK dukungan node $ABI tidak ditemukan."; exit 1; }
           mkdir -p release
@@ -212,7 +212,7 @@ jobs:
       - name: Cek versi manifest
         run: |
           set -euo pipefail
-          CONFIG_VERSION="$(node -p "require('./komiku-reader/src-tauri/tauri.conf.json').version")"
+          CONFIG_VERSION="$(node -p "require('./toonamora-reader/src-tauri/tauri.conf.json').version")"
           test "${VERSION#v}" = "$CONFIG_VERSION" \
             || { echo "::error::Input versi (${VERSION#v}) tidak sama dengan tauri.conf.json ($CONFIG_VERSION)."; exit 1; }
 

@@ -44,14 +44,14 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: komiku-reader/package-lock.json
+          cache-dependency-path: toonamora-reader/package-lock.json
 
       - name: Instal dependensi frontend
-        working-directory: komiku-reader
+        working-directory: toonamora-reader
         run: npm ci --no-audit --no-fund
 
       - name: Build frontend
-        working-directory: komiku-reader
+        working-directory: toonamora-reader
         env:
           # UI hasil unduhan dipakai APK dan rilis desktop, jadi kredensial
           # publik Supabase harus ikut ditanam di sini juga.
@@ -66,15 +66,15 @@ jobs:
           INPUT_MIN_APP_VERSION: ${{ inputs.min_app_version }}
         run: |
           set -euo pipefail
-          test -s komiku-reader/dist/index.html
+          test -s toonamora-reader/dist/index.html
           VERSION="${INPUT_VERSION:-$(date +%s)}"
-          MIN_APP_VERSION="${INPUT_MIN_APP_VERSION:-$(node -p "require('./komiku-reader/package.json').version")}"
+          MIN_APP_VERSION="${INPUT_MIN_APP_VERSION:-$(node -p "require('./toonamora-reader/package.json').version")}"
           rm -f ui.zip ui-manifest.json
           python3 - <<'PY'
           from pathlib import Path
           from zipfile import ZIP_DEFLATED, ZipFile
 
-          root = Path('komiku-reader/dist')
+          root = Path('toonamora-reader/dist')
           with ZipFile('ui.zip', 'w', ZIP_DEFLATED, compresslevel=9) as archive:
               for path in sorted(root.rglob('*')):
                   if path.is_file():
@@ -96,7 +96,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ui-dist
-          path: komiku-reader/dist
+          path: toonamora-reader/dist
           include-hidden-files: true
           retention-days: 1
 
@@ -178,7 +178,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: ui-dist
-          path: komiku-reader/dist
+          path: toonamora-reader/dist
 
       - name: Sinkronkan ke cPanel dan purge Cloudflare
         env:
@@ -187,7 +187,7 @@ jobs:
           CPANEL_API_TOKEN: ${{ secrets.CPANEL_API_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
-          DIST_DIR: komiku-reader/dist
+          DIST_DIR: toonamora-reader/dist
           REMOTE_FRONTEND_DIR: /home/omnitoon/public_html/frontend
           SITE_URL: https://toonamora.my.id
         run: node .github/scripts/deploy-cpanel.mjs

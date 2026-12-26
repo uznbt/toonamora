@@ -4,10 +4,10 @@ Dokumen ini adalah sumber arah visual untuk ToonAmora. Filter antislop dipakai d
 
 Sumber utama:
 
-- `komiku-reader/src/index.css`: token tema, tipografi dasar, tombol, tile, pengaturan, pager, rail, bottom nav, motion, reduced motion, scrollbar, serta kelas lintas halaman dan fallback loading (`.reader-main`, `.reader-loading-*`, `.reader-toast`, `.tunnel-note`, `.downloads-progress`, `.dl-page-loading-*`, `.library-empty`).
-- `komiku-reader/src/HomeLayout.css` dan `HomeMobile.css`: hero, front page desktop, kepadatan dan urutan section mobile.
-- `komiku-reader/src/AuthShared.css` dan `Auth.css`: showcase auth, kartu kaca, form, akun.
-- `komiku-reader/src/Catalog.css`: splash catalog pertama kali.
+- `toonamora-reader/src/index.css`: token tema, tipografi dasar, tombol, tile, pengaturan, pager, rail, bottom nav, motion, reduced motion, scrollbar, serta kelas lintas halaman dan fallback loading (`.reader-main`, `.reader-loading-*`, `.reader-toast`, `.tunnel-note`, `.downloads-progress`, `.dl-page-loading-*`, `.library-empty`).
+- `toonamora-reader/src/HomeLayout.css` dan `HomeMobile.css`: hero, front page desktop, kepadatan dan urutan section mobile.
+- `toonamora-reader/src/AuthShared.css` dan `Auth.css`: showcase auth, kartu kaca, form, akun.
+- `toonamora-reader/src/Catalog.css`: splash catalog pertama kali.
 - CSS per halaman diimpor oleh modul halaman lazy masing-masing agar Vite memecahnya menjadi chunk CSS terpisah dan tidak ikut bundle awal: `pages/Reader.css`, `pages/MangaDetail.css`, `pages/Downloads.css`, `pages/DownloadApp.css`, `pages/Bookmark.css`, `pages/Pustaka.css`, `pages/Notifications.css`, `pages/Settings.css`.
 - Komponen terkait: `Navbar`, `SideRail`, `MobileNav`, `MobileTabPager`, `Wordmark`, `HomeMobileHero`, `RailDiamond`, `DiamondAvatar`, `OriginFlag`, `RailOriginIcon`, `SiteFooter`, `Reader`, `Sheet`, `Settings`.
 

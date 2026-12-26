@@ -312,7 +312,7 @@ git clone https://github.com/uznbt/toonamora.git
 cd toonamora
 
 # Frontend
-cd komiku-reader
+cd toonamora-reader
 npm ci
 npm run build
 
@@ -328,28 +328,28 @@ cd rust-server
 cargo run --release
 ```
 
-Aplikasi dukungan node Android dibangun dari `komiku-reader/node-helper`.
+Aplikasi dukungan node Android dibangun dari `toonamora-reader/node-helper`.
 Letakkan cloudflared di `src/main/jniLibs/<abi>/libcloudflared.so`, lalu:
 
 ```sh
-cd komiku-reader/node-helper
+cd toonamora-reader/node-helper
 ../src-tauri/gen/android/gradlew assembleRelease -PtoonamoraAbi=arm64-v8a
 ```
 
 Build resmi memakai release key; instruksi lengkap ada di
-[`komiku-reader/src-tauri/README.md`](komiku-reader/src-tauri/README.md).
+[`toonamora-reader/src-tauri/README.md`](toonamora-reader/src-tauri/README.md).
 Token tunnel tidak ditanam saat build.
 
 Workflow rilis membangun `play.db.omz` dari repo menjadi rilis
 `catalog-data` (`play.db.omz` + `catalog-manifest.json`), jadi Aplikasi tidak
 perlu membawa katalog di dalam paket. Untuk pengembangan web, jalankan
-`npm run dev` di `komiku-reader` dan backend Rust di port `8080`; salin
+`npm run dev` di `toonamora-reader` dan backend Rust di port `8080`; salin
 container ke folder data atau biarkan aplikasi mengunduhnya dari rilis
 `catalog-data`.
 
 Perubahan tampilan setelah APK terpasang cukup dirilis lewat workflow manual
 `Build UI` (`.github/workflows/ui-release.yml`). Workflow itu menjalankan
-build Vite, mengemas `komiku-reader/dist` menjadi `ui.zip` + `ui-manifest.json`,
+build Vite, mengemas `toonamora-reader/dist` menjadi `ui.zip` + `ui-manifest.json`,
 memperbarui rilis `ui-data`, lalu menyinkronkan aset yang berubah ke cPanel dan
 melakukan purge cache Cloudflare. APK dan binary desktop tidak ikut dibangun.
 Aplikasi memeriksa manifest itu saat startup dan berkala, memverifikasi SHA-256,
@@ -357,8 +357,8 @@ lalu mengaktifkan UI baru di `<folder data>/ui/` tanpa mengganti origin WebView.
 
 ### Struktur repositori
 
-- `komiku-reader/` — frontend React/Vite dan shell Tauri.
-- `komiku-reader/node-helper/` — aplikasi dukungan node Android (tanpa ikon peluncur).
+- `toonamora-reader/` — frontend React/Vite dan shell Tauri.
+- `toonamora-reader/node-helper/` — aplikasi dukungan node Android (tanpa ikon peluncur).
 - `rust-server/` — backend Rust, API, proxy gambar, dan katalog.
 - `run.sh` / `run.bat` — launcher Linux/Windows.
 - `.github/workflows/` — pemeriksaan build, rilis reader, rilis UI, rilis data katalog, dan rilis data node.

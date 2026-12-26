@@ -2,7 +2,7 @@ NOTICE
 Copyright (c) 2026 uznbt
 
 Source code in this repository, including the node support module under
-komiku-reader/node-helper, is licensed under GPL-3.0-only. See LICENSE.
+toonamora-reader/node-helper, is licensed under GPL-3.0-only. See LICENSE.
 
 The "node-data" release also contains separate components:
 - cloudflared binaries (Cloudflare, Apache-2.0)

@@ -2,17 +2,17 @@
 # Build output
 # ============================================
 node_modules/
-komiku-reader/dist/
-komiku-reader/node_modules/
-komiku-reader/dist/
+toonamora-reader/dist/
+toonamora-reader/node_modules/
+toonamora-reader/dist/
 dist-ssr/
 rust-server/target/
-komiku-reader/src-tauri/target/
-komiku-reader/src-tauri/gen/schemas/
-komiku-reader/src-tauri/gen/android/app/src/main/assets/
-komiku-reader/src-tauri/gen/android/app/src/main/jniLibs/
-komiku-reader/src-tauri/gen/android/**/build/
-komiku-reader/src-tauri/gen/android/.gradle/
+toonamora-reader/src-tauri/target/
+toonamora-reader/src-tauri/gen/schemas/
+toonamora-reader/src-tauri/gen/android/app/src/main/assets/
+toonamora-reader/src-tauri/gen/android/app/src/main/jniLibs/
+toonamora-reader/src-tauri/gen/android/**/build/
+toonamora-reader/src-tauri/gen/android/.gradle/
 .kotlin/
 
 # Data node sementara untuk rilis node-data
@@ -68,7 +68,7 @@ keystore.properties
 rust-server/play.db
 
 # Firebase Android config (decoded from GOOGLE_SERVICES_JSON_B64 in CI)
-komiku-reader/src-tauri/gen/android/app/google-services.json
+toonamora-reader/src-tauri/gen/android/app/google-services.json
 
 # Snapshot bot notifikasi pustaka (disimpan di Actions cache)
 .state/

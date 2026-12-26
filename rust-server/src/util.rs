@@ -259,7 +259,7 @@ pub fn base_dir() -> PathBuf {
             return PathBuf::from(value);
         }
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        if cwd.join("play.db").exists() || cwd.join("komiku-reader").exists() {
+        if cwd.join("play.db").exists() || cwd.join("toonamora-reader").exists() {
             return cwd;
         }
         let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -306,7 +306,7 @@ pub fn dist_dir() -> PathBuf {
     std::env::var("MANGATERMUX_DIST")
         .or_else(|_| std::env::var("TOONAMORA_DIST"))
         .map(PathBuf::from)
-        .unwrap_or_else(|_| base_dir().join("komiku-reader").join("dist"))
+        .unwrap_or_else(|_| base_dir().join("toonamora-reader").join("dist"))
 }
 
 pub fn host_matches(host: &str, suffixes: &[&str]) -> bool {

@@ -170,9 +170,9 @@ echo [+] Backend Rust siap.
 
 if not exist "logs\" mkdir logs
 
-if not exist "komiku-reader\dist\index.html" (
+if not exist "toonamora-reader\dist\index.html" (
     echo [!] Frontend belum dibangun. Jalankan:
-    echo     cd komiku-reader ^&^& npm install ^&^& npm run build
+    echo     cd toonamora-reader ^&^& npm install ^&^& npm run build
     echo     atau unduh folder dist dari repositori.
 )
 

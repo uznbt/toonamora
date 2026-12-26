@@ -79,7 +79,7 @@ aplikasi untuk membuat fitur reset sendiri.
 Untuk build lokal:
 
 ```bash
-cd komiku-reader
+cd toonamora-reader
 cp .env.example .env.local
 # edit .env.local
 npm run build
