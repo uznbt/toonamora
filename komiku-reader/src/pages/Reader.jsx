@@ -2181,6 +2181,7 @@ export default function Reader() {
         title={mangaInfo?.title || ''}
         onBack={goBackToDetail}
         backLabel="Kembali ke detail"
+        standalone
       />
     );
   }
