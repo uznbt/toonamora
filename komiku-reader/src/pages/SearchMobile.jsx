@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useContext } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
-import { Search, Loader2, X } from 'lucide-react';
+import { ArrowRight, Search, Loader2, X } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
 import GenreIndexSection from '../components/GenreIndexSection';
@@ -209,6 +209,7 @@ export default function SearchMobile() {
           role="search"
         >
           <div className="search-line">
+            <Search className="search-line-lead" aria-hidden="true" />
             <input
               id="mobile-search-input"
               name="q"
@@ -217,7 +218,7 @@ export default function SearchMobile() {
               autoComplete="off"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Cari judul komik..."
+              placeholder="Cari judul..."
               aria-label="Cari judul komik"
               required
             />
@@ -235,7 +236,8 @@ export default function SearchMobile() {
               </button>
             )}
             <button type="submit" aria-label="Cari" disabled={unlocking}>
-              <Search className="h-5 w-5" aria-hidden="true" />
+              <Search className="search-line-submit-search h-5 w-5" aria-hidden="true" />
+              <ArrowRight className="search-line-submit-arrow" aria-hidden="true" />
             </button>
           </div>
         </form>

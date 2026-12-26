@@ -110,7 +110,7 @@ Skala aktual (nilai CSS, bukan perkiraan):
 | Label mikro | 0.52 sampai 0.68rem, uppercase, tracking 0.06 sampai 0.16em | 0.62rem untuk kicker, 0.63rem untuk `.settings-label` |
 | Tombol `.btn-primary` / `.btn-secondary` | 0.78rem, 800 / 700 | 0.78rem |
 | Judul auth | `clamp(1.75rem, 3vw, 2.2rem)`, `-0.045em` | `clamp(2rem, 8.8vw, 2.55rem)`, `-0.05em` |
-| Search ponsel | `clamp(1.4rem, 4vw, 2rem)` Bricolage 700, `-0.03em`; mulai 768 menjadi Manrope 1rem di field berbingkai | 1.05rem mulai 639 ke bawah |
+| Search ponsel | `clamp(1.4rem, 4vw, 2rem)` Bricolage 700, `-0.03em`; mulai 768 menjadi Manrope 1rem di field tablet berbingkai dengan kaca pembesar di kiri dan panah di kanan | 1.05rem mulai 639 ke bawah |
 | 404 `.notfound-code` | `clamp(6rem, 24vw, 12rem)`, 800, `-0.09em`, line-height 0.75 | sama |
 | Age gate `.age-gate-display` | `clamp(5rem, 20vw, 11rem)`, 800, `-0.08em`, line-height 0.8 | sama |
 
@@ -199,7 +199,7 @@ Scrollbar disembunyikan di seluruh aplikasi lewat `scrollbar-width: none`, `-ms-
 - Switch pengaturan: 2.6rem x 1.5rem, padding 0.2rem, thumb 1.1rem, radius pil, border garis saat mati; saat aktif latar dan border aksen, thumb `--ui-accent-ink` bergeser ke kanan.
 - Field auth memakai label mengambang di dalam control. Desktop (`>=901px`): tinggi control 3rem, label 0.88rem di tengah lalu naik ke border menjadi 0.7rem 700 saat fokus atau terisi, latar label memotong border dengan gradien dua warna permukaan. Ikon dekoratif di dalam field disembunyikan; tombol reveal tetap ada. Fokus memakai border aksen dan `inset 0 0 0 1px` aksen. Ponsel (`<=900px`): tinggi 3.35rem, radius 8 px, latar `--ui-surface-raised`, border `--ui-line-soft`, input 1rem, label awal 1rem, reveal 2.75rem.
 - Search desktop di navbar: `.search-shell` memakai `--ui-surface-raised`, radius 8 px, input tinggi 2.25rem 0.8rem; fokus mengubah border menjadi aksen dan latar menjadi `--ui-bg`. Tombol submit berupa ikon panah.
-- Search halaman: ponsel bergaya editorial, input Bricolage besar dengan garis bawah 2 px dan tombol submit aksen 2.5rem; mulai 768 px menjadi field berbingkai radius 12 px, latar surface, lebar maks 680 px, input Manrope 1rem, submit 2.25rem. Form halaman disembunyikan mulai 1024 px karena navbar sudah punya field.
+- Search halaman: ponsel bergaya editorial, input Bricolage besar tanpa garis bawah dan tombol submit berlian aksen 2.5rem; mulai 768 px menjadi field tablet radius 12 px, latar `--ui-surface-raised`, lebar maks 680 px, ikon kaca pembesar di kiri, input Manrope 1rem, tombol panah di kanan; fokus memakai border aksen. Form halaman disembunyikan mulai 1024 px karena navbar sudah punya field.
 
 ### Tile manga
 
@@ -337,7 +337,7 @@ Rak lain di desktop menjadi grid 6 kolom dengan maksimal 6 tile (5 kolom dan mak
 
 ### Pencarian dan Koleksi
 
-- Pencarian ponsel memakai `.search-main` maks 1040 px, form editorial besar tanpa garis bawah; kaca pembesar berada di dalam tombol kirim berbentuk berlian aksen isi penuh, bukan di depan input. Grid hasil 3 kolom rapat mulai 639 px ke bawah. Mulai 768 px field menjadi field tools dan grid 4 kolom; mulai 1024 px grid 5 kolom dan form halaman disembunyikan karena field navbar tersedia.
+- Pencarian ponsel memakai `.search-main` maks 1040 px, form editorial besar tanpa garis bawah; kaca pembesar berada di dalam tombol kirim berbentuk berlian aksen isi penuh, bukan di depan input. Grid hasil 3 kolom rapat mulai 639 px ke bawah. Mulai 768 px field menjadi field tablet berbingkai dengan ikon kaca pembesar di kiri dan panah di kanan, grid 4 kolom; mulai 1024 px grid 5 kolom dan form halaman disembunyikan karena field navbar tersedia.
 - Koleksi ponsel (`#library-section`) memakai ritme rak beranda: 3 kolom rapat, judul tile 0.74rem, deskripsi disembunyikan, foot 0.62rem. Empty state ringkas tanpa border atas, dengan rekomendasi di bawahnya. Di desktop koleksi memakai baris horizontal untuk kartu pustaka.
 
 ## Notifikasi
