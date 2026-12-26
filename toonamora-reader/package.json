@@ -1,7 +1,7 @@
 {
   "name": "toonamora-reader",
   "private": true,
-  "version": "1.0.105",
+  "version": "1.0.106",
   "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
