@@ -8,7 +8,7 @@
 }
 
 @media (min-width: 768px) {
-  .detail-main { padding: 1.75rem 1.5rem 5rem; }
+  .detail-main { padding: 0.5rem 1.5rem 5rem; }
 }
 
 .detail-topbar {
@@ -16,7 +16,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding-bottom: 0.85rem;
+  padding-bottom: 0.25rem;
 }
 
 .detail-back {
@@ -100,7 +100,7 @@
     display: grid;
     grid-template-columns: 235px minmax(0, 1fr);
     gap: 3rem;
-    padding: 2rem 0 2.75rem;
+    padding: 0.5rem 0 2.5rem;
   }
 }
 

@@ -664,7 +664,7 @@ export default function MangaDetail() {
       cancelled = true;
       window.removeEventListener('resize', measure);
     };
-  }, [manga?.desc, showFullInfo, isDesktop, canonicalSlug]);
+  }, [manga?.desc, blockedInfo?.desc, showFullInfo, isDesktop, canonicalSlug]);
 
   useEffect(() => {
     const key = `${slug}::${requestedSource}`;
@@ -949,14 +949,24 @@ export default function MangaDetail() {
   };
 
   const handleShare = async () => {
-    if (!manga) return;
+    const shareTitle = String(manga?.title || blockedInfo?.title || canonicalSlug || '').trim();
+    if (!shareTitle) return;
+    const shareType = manga ? canonicalType : mangaTypeFor({
+      type: blockedInfo?.type || '',
+      metadata: blockedInfo?.metadata || {},
+      slug: canonicalSlug,
+    });
+    const shareSource = manga
+      ? selectedSource
+      : String(blockedInfo?.source || '').trim().toLowerCase();
+    const sharePrimary = manga ? primarySource : shareSource;
     const result = await shareLink({
-      title: manga.title,
-      text: `${manga.title} di ToonAmora`,
+      title: shareTitle,
+      text: `${shareTitle} di ToonAmora`,
       url: mangaShareUrl(canonicalSlug, {
-        type: canonicalType,
-        source: selectedSource,
-        primary: primarySource,
+        type: shareType,
+        source: shareSource,
+        primary: sharePrimary,
       }),
     });
     if (result === 'copied') {
@@ -1265,6 +1275,8 @@ export default function MangaDetail() {
         displayValue = value.split(',').reverse().map((part, i) => (
           <span key={i} className="detail-meta-line">{part.trim()}</span>
         ));
+      } else if (cleanKey.toLowerCase() === 'genre' && displayedGenres.length > 0) {
+        displayValue = displayedGenres.join(', ');
       }
       return (
         <div
@@ -1283,9 +1295,20 @@ export default function MangaDetail() {
           <button type="button" onClick={goBack} className="detail-back" aria-label="Kembali" title="Kembali">
             <BackIcon />
           </button>
-          <p className="detail-breadcrumb">
-            Katalog <span aria-hidden="true">/</span> {blockedTypeLabel}
-          </p>
+          <div className="detail-topbar-end">
+            <p className="detail-breadcrumb">
+              Katalog <span aria-hidden="true">/</span> {blockedTypeLabel}
+            </p>
+            <button
+              type="button"
+              onClick={handleShare}
+              className="detail-share"
+              title={`Bagikan ${blockedTypeLabel.toLowerCase()}`}
+              aria-label={`Bagikan ${blockedTypeLabel.toLowerCase()}`}
+            >
+              <Share2 aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <section className="detail-hero">
@@ -1377,30 +1400,38 @@ export default function MangaDetail() {
               </div>
             )}
 
-            <div className="detail-synopsis is-expanded">
+            <div className={`detail-synopsis ${showFullInfo ? 'is-expanded' : ''}`}>
               <h2>Sinopsis</h2>
-              <p>{blockedDesc || 'Belum ada sinopsis untuk judul ini.'}</p>
+              <p ref={synopsisRef}>{blockedDesc || 'Belum ada sinopsis untuk judul ini.'}</p>
             </div>
 
             {blockedMetaEntries.length > 0 && (
-              <>
-                <div className="detail-meta">
-                  {blockedVisibleEntries.map((entry) => renderBlockedMetaEntry(entry))}
-                  {blockedHiddenEntries.map((entry) => renderBlockedMetaEntry(entry, true))}
-                </div>
-                {blockedHiddenEntries.length > 0 && (
-                  <div className="detail-more-wrap">
-                    <button
-                      type="button"
-                      className="detail-more"
-                      aria-expanded={showFullInfo}
-                      onClick={() => setShowFullInfo((prev) => !prev)}
-                    >
-                      {showFullInfo ? 'Ringkas info' : 'Info lengkap'}
-                    </button>
-                  </div>
-                )}
-              </>
+              <div className="detail-meta">
+                {blockedVisibleEntries.map((entry) => renderBlockedMetaEntry(entry))}
+                {blockedHiddenEntries.map((entry) => renderBlockedMetaEntry(entry, true))}
+              </div>
+            )}
+
+            {(blockedHiddenEntries.length > 0 || hasClippedSynopsis || showFullInfo) && (
+              <div ref={infoSectionRef} className="detail-more-wrap">
+                <button
+                  type="button"
+                  className="detail-more"
+                  aria-expanded={showFullInfo}
+                  onClick={() => {
+                    if (showFullInfo) {
+                      setShowFullInfo(false);
+                      window.setTimeout(() => {
+                        infoSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      }, 50);
+                    } else {
+                      setShowFullInfo(true);
+                    }
+                  }}
+                >
+                  {showFullInfo ? 'Ringkas info' : 'Info lengkap'}
+                </button>
+              </div>
             )}
           </div>
         </section>
