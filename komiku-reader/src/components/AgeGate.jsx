@@ -61,9 +61,9 @@ export default function AgeGate() {
       <div className="age-gate-grid">
         <div>
           <p className="kicker">ToonAmora / Konfirmasi</p>
-          <h1 id="age-gate-title" className="age-gate-display">
+          <p id="age-gate-title" className="age-gate-display">
             Umur<span>.</span>
-          </h1>
+          </p>
           <p className="age-gate-lede">
             Sebagian judul punya batasan umur. Kami menanyakan umur sekali saja untuk menyesuaikan filter konten sebelum kamu mulai membaca.
           </p>

@@ -26,6 +26,18 @@ try {
         $routePath = '/';
     }
 
+    // URL kanonik tanpa trailing slash. Query string dipertahankan apa adanya.
+    if (
+        ($path !== '/' && str_ends_with($path, '/'))
+        && (Http::method() === 'GET' || Http::method() === 'HEAD')
+        && $routePath !== '/'
+        && !str_starts_with($routePath, '//')
+    ) {
+        $queryString = (string)(parse_url($uri, PHP_URL_QUERY) ?? '');
+        header('Location: ' . $routePath . ($queryString !== '' ? '?' . $queryString : ''), true, 301);
+        exit;
+    }
+
     // Redirect kanonik: alias mirror dan prefix tipe yang salah diarahkan ke
     // satu URL kanonik sambil mempertahankan pilihan sumber.
     $redirectPath = null;

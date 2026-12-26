@@ -644,6 +644,8 @@ export default function MangaActionSheet({ manga, onClose }) {
             <img
               src={cover}
               alt=""
+              width="48"
+              height="64"
               decoding="async"
               draggable="false"
               onError={() => setCoverFailed(true)}

@@ -29,7 +29,12 @@ export default function AuthLoadingSkeleton() {
       </section>
 
       <aside className="auth-showcase" aria-hidden="true">
-        <img src="/assets/brand/auth-cover-wall.webp" alt="" />
+        <img
+          src="/assets/brand/auth-cover-wall.webp"
+          alt=""
+          width="1362"
+          height="1320"
+        />
       </aside>
     </main>
   );

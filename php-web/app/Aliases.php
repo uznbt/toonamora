@@ -406,6 +406,7 @@ final class Aliases
                 'type' => $member['type'],
                 'chapter_count' => $member['chapter_count'],
                 'canonical' => $member['canonical'],
+                'title' => (string)($member['title'] ?? ''),
             ];
         }
         return $options;

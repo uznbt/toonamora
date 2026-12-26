@@ -35,11 +35,95 @@ import {
   SITE_URL,
   DEFAULT_ROBOTS,
   applySeo,
-  excerpt,
+  truncateText,
   absoluteUrl,
   pageGraph,
 } from '../lib/seo';
+import {
+  catalogErrorText,
+  isAbortError,
+  isCatalogRequiredError,
+  readCatalogJson,
+} from '../lib/catalogApi';
 import './MangaDetail.css';
+
+const MAX_TITLE_LENGTH = 60;
+const MAX_DESCRIPTION_LENGTH = 160;
+
+function rawUrlDecode(value) {
+  const encoder = new TextEncoder();
+  const bytes = [];
+  for (let i = 0; i < value.length; i += 1) {
+    const char = value[i];
+    if (char === '%' && /^[0-9a-fA-F]{2}$/.test(value.slice(i + 1, i + 3))) {
+      bytes.push(parseInt(value.slice(i + 1, i + 3), 16));
+      i += 2;
+      continue;
+    }
+    const code = value.codePointAt(i);
+    if (code > 0xffff) i += 1;
+    bytes.push(...encoder.encode(String.fromCodePoint(code)));
+  }
+  return new TextDecoder('utf-8').decode(new Uint8Array(bytes));
+}
+
+function decodeShareText(raw) {
+  let clean = String(raw || '');
+  if (clean) {
+    if (typeof DOMParser !== 'undefined') {
+      const parsed = new DOMParser().parseFromString(clean, 'text/html');
+      clean = parsed.body?.textContent || '';
+    } else {
+      clean = clean.replace(/<[^>]*>/g, '');
+    }
+  }
+  clean = clean.replace(/\s+/g, ' ').trim();
+  if (clean === '') return '';
+  if (clean.includes('%')) {
+    const decoded = rawUrlDecode(clean);
+    if (decoded) clean = decoded.replace(/\s+/g, ' ').trim();
+  }
+  return clean;
+}
+
+function compareCodePoints(a, b) {
+  const left = Array.from(a);
+  const right = Array.from(b);
+  const len = Math.min(left.length, right.length);
+  for (let i = 0; i < len; i += 1) {
+    const diff = left[i].codePointAt(0) - right[i].codePointAt(0);
+    if (diff !== 0) return diff < 0 ? -1 : 1;
+  }
+  return left.length - right.length;
+}
+
+function alternateTitlesFor(manga, title) {
+  const titleKey = String(title || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const seen = new Set();
+  const list = [];
+  const add = (raw) => {
+    const value = String(raw || '').trim().replace(/\s+/g, ' ');
+    if (!value) return;
+    const key = value.toLowerCase();
+    if (key === titleKey || seen.has(key)) return;
+    seen.add(key);
+    list.push(value);
+  };
+  if (Array.isArray(manga?.sources)) {
+    manga.sources.forEach((source) => add(source?.title));
+  }
+  const altRaw = manga?.alt_title
+    || manga?.metadata?.['Judul Alternatif:']
+    || manga?.metadata?.['Judul alternatif:']
+    || '';
+  if (altRaw) {
+    String(altRaw).split(/[,;|\n]|\s\/\s/).forEach(add);
+  }
+  return list.sort((a, b) => (
+    Array.from(a).length - Array.from(b).length
+    || compareCodePoints(a, b)
+  ));
+}
 
 const chapterTitle = (chapter) => {
   const label = cleanChapterLabel(chapter?.label || '');
@@ -700,7 +784,9 @@ export default function MangaDetail() {
         // A timeout or an offline server error is not a content block.
         // Only a real 403 may hide this title from the home feed.
         if (err?.status === 403) addBlocked(slug);
-        setError(err.message);
+        if (!isCatalogRequiredError(err)) {
+          setError(catalogErrorText(err, err?.message || 'Detail judul gagal dimuat.'));
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -847,31 +933,47 @@ export default function MangaDetail() {
   };
 
   useEffect(() => {
-    if (activeTab === 'preview' && !manga?.readerExternal && manga?.chapters?.length > 0 && !previewData && !previewError && !previewLoading) {
-      const fetchPreview = async () => {
-        setPreviewLoading(true);
-        try {
-          const firstChapter = manga.chapters[manga.chapters.length - 1];
-          const res = await fetch(`/api/chapter?url=${encodeURIComponent(firstChapter.url)}`);
-          const data = await res.json();
-          if (data.error) throw new Error(data.error);
-          setPreviewData(data);
-        } catch (err) {
-          setPreviewError(err.message);
-        } finally {
-          setPreviewLoading(false);
-        }
-      };
-      fetchPreview();
+    if (!(activeTab === 'preview' && !manga?.readerExternal && manga?.chapters?.length > 0 && !previewData && !previewError)) {
+      return undefined;
     }
-  }, [activeTab, manga, previewData, previewError, previewLoading]);
+    const controller = new AbortController();
+    let cancelled = false;
+    const fetchPreview = async () => {
+      setPreviewLoading(true);
+      try {
+        const firstChapter = manga.chapters[manga.chapters.length - 1];
+        const res = await fetch(
+          `/api/chapter?url=${encodeURIComponent(firstChapter.url)}`,
+          { signal: controller.signal },
+        );
+        const data = await readCatalogJson(res);
+        if (cancelled) return;
+        if (data.error) throw new Error(data.error);
+        setPreviewData(data);
+      } catch (err) {
+        if (cancelled || isAbortError(err)) return;
+        if (!isCatalogRequiredError(err)) {
+          setPreviewError(catalogErrorText(err, 'Preview gagal dimuat.'));
+        }
+      } finally {
+        if (!cancelled) setPreviewLoading(false);
+      }
+    };
+    fetchPreview();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [activeTab, manga, previewData, previewError]);
 
   useEffect(() => {
-    if (!(activeTab === 'similar' || isDesktop) || similarData || similarError || similarLoading) return;
+    if (!(activeTab === 'similar' || isDesktop) || similarData || similarError) return undefined;
 
     const mangaGenres = [...new Set((manga?.genres || []).map(g => String(g).trim()).filter(Boolean))];
-    if (mangaGenres.length === 0) return;
+    if (mangaGenres.length === 0) return undefined;
 
+    const controller = new AbortController();
+    let cancelled = false;
     const fetchSimilar = async () => {
       setSimilarLoading(true);
       setSimilarError(null);
@@ -884,14 +986,22 @@ export default function MangaDetail() {
 
         const settled = await Promise.allSettled(sourceGenres.map(async (genre) => {
           const genreSlug = normalizeGenreKey(genre);
-          const res = await fetch(`/api/pustaka?genre=genre/${encodeURIComponent(genreSlug)}`);
-          const data = await res.json();
+          const res = await fetch(
+            `/api/pustaka?genre=genre/${encodeURIComponent(genreSlug)}`,
+            { signal: controller.signal },
+          );
+          const data = await readCatalogJson(res);
           if (data.error) throw new Error(data.error);
           return { genre, results: data.results || [] };
         }));
+        if (cancelled) return;
 
         const responses = settled.filter(r => r.status === 'fulfilled').map(r => r.value);
-        if (responses.length === 0) throw new Error('Gagal memuat rekomendasi.');
+        if (responses.length === 0) {
+          const failed = settled.find(r => r.status === 'rejected');
+          if (failed && isAbortError(failed.reason)) return;
+          throw failed?.reason || new Error('Gagal memuat rekomendasi.');
+        }
 
         const candidates = new Map();
         responses.forEach(({ genre, results }) => {
@@ -924,13 +1034,20 @@ export default function MangaDetail() {
 
         setSimilarData(ranked);
       } catch (err) {
-        setSimilarError(err.message);
+        if (cancelled || isAbortError(err)) return;
+        if (!isCatalogRequiredError(err)) {
+          setSimilarError(catalogErrorText(err, 'Gagal memuat rekomendasi.'));
+        }
       } finally {
-        setSimilarLoading(false);
+        if (!cancelled) setSimilarLoading(false);
       }
     };
     fetchSimilar();
-  }, [activeTab, isDesktop, manga, similarData, similarError, similarLoading, canonicalSlug, canonicalType]);
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [activeTab, isDesktop, manga, similarData, similarError, canonicalSlug, canonicalType]);
 
   useEffect(() => {
     if (!manga || !detailReady || error || blockedGenre) return;
@@ -938,9 +1055,39 @@ export default function MangaDetail() {
     const typeLabel = mangaTypeLabel(manga);
     const canonicalPath = mangaDetailPath(canonicalSlug, canonicalType);
     const canonical = `${SITE_URL}${canonicalPath}`;
-    const description = excerpt(manga.desc || '')
-      || `Baca ${title} (${typeLabel}) bahasa Indonesia lengkap di ToonAmora. Sinopsis, daftar chapter, dan link baca cepat.`;
-    const pageTitle = `${title} — Baca ${typeLabel} di ToonAmora`;
+    const alternates = alternateTitlesFor(manga, title);
+    const synopsis = decodeShareText(manga.desc || '');
+    let description = truncateText(synopsis, MAX_DESCRIPTION_LENGTH);
+    if (!description) {
+      description = truncateText(
+        `Baca ${title} bahasa Indonesia gratis di ToonAmora.`,
+        MAX_DESCRIPTION_LENGTH,
+      );
+    }
+    if (alternates.length > 0) {
+      const altList = alternates.slice(0, 3).join(', ');
+      const suffix = ` Judul alternatif: ${altList}.`;
+      const firstAlt = alternates[0].toLowerCase();
+      if (
+        !description.toLowerCase().includes(firstAlt)
+        && Array.from(description + suffix).length <= MAX_DESCRIPTION_LENGTH
+      ) {
+        description += suffix;
+      }
+    }
+    const titleSuffix = ` — Baca ${typeLabel} di ToonAmora`;
+    const maxDisplay = MAX_TITLE_LENGTH - Array.from(titleSuffix).length;
+    let displayTitle = title.replace(/\s+/g, ' ').trim();
+    if (alternates.length > 0 && maxDisplay > 12) {
+      const candidate = `${displayTitle} (${alternates[0]})`;
+      if (Array.from(candidate).length <= maxDisplay) displayTitle = candidate;
+    }
+    const pageTitle = maxDisplay > 8
+      ? `${truncateText(displayTitle, maxDisplay)}${titleSuffix}`
+      : truncateText(`${displayTitle}${titleSuffix}`, MAX_TITLE_LENGTH);
+
+    const sourceQuery = sourceQueryValue(selectedSource, primarySource);
+    const shareImage = `${SITE_URL}/api/share_image?slug=${encodeURIComponent(canonicalSlug)}&v=2${sourceQuery ? `&sumber=${encodeURIComponent(sourceQuery)}` : ''}`;
     const comic = {
       '@type': 'ComicStory',
       '@id': `${canonical}#comic`,
@@ -950,6 +1097,9 @@ export default function MangaDetail() {
       inLanguage: 'id-ID',
       isPartOf: { '@id': `${SITE_URL}/#website` },
     };
+    if (alternates.length > 0) {
+      comic.alternateName = alternates.length === 1 ? alternates[0] : alternates;
+    }
     if (Array.isArray(manga.genres) && manga.genres.length > 0) {
       comic.genre = manga.genres.map(String);
     }
@@ -961,13 +1111,18 @@ export default function MangaDetail() {
       canonicalPath,
       robots: DEFAULT_ROBOTS,
       type: 'article',
+      image: shareImage,
+      imageAlt: `Sampul ${title}`,
+      imageType: 'image/jpeg',
+      imageWidth: 1200,
+      imageHeight: 630,
       jsonLd: pageGraph('WebPage', pageTitle, description, canonical, [
         ['Beranda', `${SITE_URL}/`],
         ['Pustaka', `${SITE_URL}/pustaka`],
         [title, canonical],
       ], [comic]),
     });
-  }, [manga, detailReady, canonicalSlug, canonicalType, error, blockedGenre]);
+  }, [manga, detailReady, canonicalSlug, canonicalType, error, blockedGenre, selectedSource, primarySource]);
 
   if (loading) {
     return (
@@ -1201,7 +1356,14 @@ export default function MangaDetail() {
         <aside className="detail-aside">
           <div className="detail-cover">
             {cover ? (
-              <img src={cover} alt={manga.title} loading="lazy" decoding="async" />
+              <img
+                src={cover}
+                alt={manga.title}
+                width="400"
+                height="500"
+                loading="lazy"
+                decoding="async"
+              />
             ) : (
               <span className="detail-cover-empty">Tanpa sampul</span>
             )}
@@ -1392,9 +1554,21 @@ export default function MangaDetail() {
             </div>
           ) : previewData?.pages ? (
             <div className="detail-preview">
-              {previewData.pages.slice(0, 15).map((imageUrl, i) => (
-                <img key={i} src={imageUrl} alt={`Halaman preview ${i + 1}`} loading="lazy" />
-              ))}
+              {previewData.pages.slice(0, 15).map((imageUrl, i) => {
+                const meta = previewData.page_meta?.[i];
+                const width = Number(meta?.width) > 0 ? Number(meta.width) : 720;
+                const height = Number(meta?.height) > 0 ? Number(meta.height) : 1080;
+                return (
+                  <img
+                    key={i}
+                    src={imageUrl}
+                    alt={`Halaman preview ${i + 1}`}
+                    width={width}
+                    height={height}
+                    loading="lazy"
+                  />
+                );
+              })}
               {previewData.pages.length > 15 && (
                 <div className="detail-preview-foot">
                   <p>{previewData.pages.length - 15} halaman lagi.</p>

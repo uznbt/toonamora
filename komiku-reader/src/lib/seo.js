@@ -3,6 +3,21 @@ export const SITE_NAME = 'ToonAmora';
 export const DEFAULT_TITLE = 'ToonAmora — Baca Manga, Manhwa, Manhua Indonesia';
 export const DEFAULT_DESCRIPTION = 'Baca manga, manhwa, dan manhua bahasa Indonesia gratis di ToonAmora. Jelajahi katalog lengkap, update chapter terbaru, tanpa akun, langsung dari HP.';
 export const DEFAULT_ROBOTS = 'index, follow, max-image-preview:large';
+export const DEFAULT_IMAGE = `${SITE_URL}/toonamora-share-v5.jpg`;
+export const DEFAULT_IMAGE_ALT = 'ToonAmora, aplikasi baca manga, manhwa, dan manhua bahasa Indonesia.';
+export const DEFAULT_IMAGE_WIDTH = 1200;
+export const DEFAULT_IMAGE_HEIGHT = 630;
+
+export function truncateText(text, limit) {
+  const value = String(text || '');
+  if (limit <= 0) return '';
+  const chars = Array.from(value);
+  if (chars.length <= limit) return value;
+  let cut = chars.slice(0, limit - 1).join('');
+  const space = cut.lastIndexOf(' ');
+  if (space > Math.floor(limit / 2)) cut = cut.slice(0, space);
+  return `${cut}…`;
+}
 
 export function excerpt(text, limit = 155) {
   const clean = String(text || '')
@@ -93,9 +108,16 @@ export function applySeo({
   robots = DEFAULT_ROBOTS,
   type = 'website',
   jsonLd = null,
+  image = null,
+  imageAlt = null,
+  imageType = 'image/jpeg',
+  imageWidth = DEFAULT_IMAGE_WIDTH,
+  imageHeight = DEFAULT_IMAGE_HEIGHT,
 }) {
   if (!title) return;
   const canonical = canonicalPath ? `${SITE_URL}${canonicalPath}` : null;
+  const resolvedImage = absoluteUrl(image) || DEFAULT_IMAGE;
+  const resolvedImageAlt = imageAlt || (image ? title : DEFAULT_IMAGE_ALT);
   document.title = title;
   setMeta('name', 'description', description);
   setMeta('name', 'robots', robots);
@@ -105,8 +127,15 @@ export function applySeo({
   setMeta('property', 'og:type', type);
   if (canonical) setMeta('property', 'og:url', canonical);
   else removeMeta('property', 'og:url');
+  setMeta('property', 'og:image', resolvedImage);
+  setMeta('property', 'og:image:type', imageType);
+  setMeta('property', 'og:image:width', String(imageWidth));
+  setMeta('property', 'og:image:height', String(imageHeight));
+  setMeta('property', 'og:image:alt', resolvedImageAlt);
+  setMeta('name', 'twitter:card', 'summary_large_image');
   setMeta('name', 'twitter:title', title);
   setMeta('name', 'twitter:description', description);
+  setMeta('name', 'twitter:image', resolvedImage);
   setRouteJsonLd(jsonLd);
 }
 

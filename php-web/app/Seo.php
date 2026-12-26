@@ -6,11 +6,36 @@ final class Seo
     public const DEFAULT_TITLE = 'ToonAmora — Baca Manga, Manhwa, Manhua Indonesia';
     public const DEFAULT_DESCRIPTION = 'Baca manga, manhwa, dan manhua bahasa Indonesia gratis di ToonAmora. Jelajahi katalog lengkap, update chapter terbaru, tanpa akun, langsung dari HP.';
     public const DEFAULT_ROBOTS = 'index, follow, max-image-preview:large';
+    public const MAX_TITLE_LENGTH = 60;
+    public const MAX_DESCRIPTION_LENGTH = 160;
 
     private const TYPE_LABELS = [
         'manga' => 'Manga',
         'manhwa' => 'Manhwa',
         'manhua' => 'Manhua',
+    ];
+
+    private const TRUST_PAGES = [
+        '/privasi' => [
+            'heading' => 'Kebijakan Privasi',
+            'title' => 'Kebijakan Privasi | ToonAmora',
+            'description' => 'Kebijakan privasi ToonAmora: data yang tersimpan di perangkat, akun opsional, notifikasi, dan cara menghapus data kamu.',
+        ],
+        '/ketentuan' => [
+            'heading' => 'Ketentuan Layanan',
+            'title' => 'Ketentuan Layanan | ToonAmora',
+            'description' => 'Ketentuan penggunaan ToonAmora untuk membaca manga, manhwa, dan manhua bahasa Indonesia di web dan aplikasi.',
+        ],
+        '/tentang' => [
+            'heading' => 'Tentang ToonAmora',
+            'title' => 'Tentang ToonAmora | Rak Baca Manga Indonesia',
+            'description' => 'ToonAmora adalah rak baca independen untuk manga, manhwa, dan manhua bahasa Indonesia di web, Android, dan desktop.',
+        ],
+        '/kontak' => [
+            'heading' => 'Kontak',
+            'title' => 'Kontak dan Laporan | ToonAmora',
+            'description' => 'Hubungi pengelola ToonAmora untuk laporan bug, usulan fitur, atau permintaan konten melalui GitHub Issues resmi.',
+        ],
     ];
 
     private const PRIVATE_PAGES = [
@@ -25,6 +50,21 @@ final class Seo
 
     /** @return array<string,mixed> */
     public static function metaForRoute(string $path, array $query = []): array
+    {
+        $meta = self::resolveMetaForRoute($path, $query);
+        $title = trim((string)($meta['title'] ?? ''));
+        if ($title !== '') {
+            $meta['title'] = ShareCard::truncateText($title, self::MAX_TITLE_LENGTH);
+        }
+        $description = trim((string)($meta['description'] ?? ''));
+        if ($description !== '') {
+            $meta['description'] = ShareCard::truncateText($description, self::MAX_DESCRIPTION_LENGTH);
+        }
+        return $meta;
+    }
+
+    /** @return array<string,mixed> */
+    private static function resolveMetaForRoute(string $path, array $query = []): array
     {
         $base = Config::siteUrl();
         $rawPath = '/' . ltrim($path, '/');
@@ -64,6 +104,24 @@ final class Seo
                 return self::notFoundMeta();
             }
             return self::readerMeta($base, $rawPath, $slug, $query);
+        }
+        if (isset(self::TRUST_PAGES[$rawPath])) {
+            $page = self::TRUST_PAGES[$rawPath];
+            $canonical = $base . $rawPath;
+            $breadcrumbs = [
+                ['Beranda', $base . '/'],
+                [$page['heading'], $canonical],
+            ];
+            $pageType = $rawPath === '/kontak' ? 'ContactPage' : 'WebPage';
+            return [
+                'title' => $page['title'],
+                'description' => $page['description'],
+                'heading' => $page['heading'],
+                'canonical' => $canonical,
+                'robots' => self::DEFAULT_ROBOTS,
+                'type' => 'website',
+                'jsonld' => self::pageGraph($pageType, $page['heading'], $page['description'], $canonical, $breadcrumbs),
+            ];
         }
         if (isset(self::PRIVATE_PAGES[$rawPath])) {
             [$label, $description] = self::PRIVATE_PAGES[$rawPath];
@@ -231,40 +289,72 @@ final class Seo
             $title = $canonicalSlug;
         }
         $alternateTitles = [];
-        $titleLower = mb_strtolower($title, 'UTF-8');
-        foreach (($selection['members'] ?? []) as $member) {
-            $memberTitle = trim((string)($member['title'] ?? ''));
-            if ($memberTitle === '' || mb_strtolower($memberTitle, 'UTF-8') === $titleLower) {
-                continue;
+        $titleKey = mb_strtolower(
+            trim((string)(preg_replace('/\s+/u', ' ', $title) ?? $title)),
+            'UTF-8'
+        );
+        $addAlternate = static function (string $candidate) use (&$alternateTitles, $titleKey): void {
+            $candidate = trim((string)(preg_replace('/\s+/u', ' ', $candidate) ?? $candidate));
+            if ($candidate === '') {
+                return;
             }
-            $alternateTitles[$memberTitle] = true;
+            $key = mb_strtolower($candidate, 'UTF-8');
+            if ($key === $titleKey) {
+                return;
+            }
+            if (!isset($alternateTitles[$key])) {
+                $alternateTitles[$key] = $candidate;
+            }
+        };
+        foreach (($selection['members'] ?? []) as $member) {
+            $addAlternate((string)($member['title'] ?? ''));
         }
-        $alternateTitles = array_keys($alternateTitles);
-        usort($alternateTitles, static fn(string $a, string $b): int => mb_strlen($a, 'UTF-8') <=> mb_strlen($b, 'UTF-8'));
+        $meta = Models::parseMetadata((string)($row['metadata'] ?? ''));
+        $altRaw = (string)($meta['Judul Alternatif:'] ?? '');
+        if ($altRaw === '') {
+            $altRaw = (string)($meta['Judul alternatif:'] ?? '');
+        }
+        if ($altRaw !== '') {
+            foreach (preg_split('/[,;|\n]|\s\/\s/u', $altRaw) ?: [] as $alt) {
+                $addAlternate((string)$alt);
+            }
+        }
+        $alternateTitles = array_values($alternateTitles);
+        usort($alternateTitles, static function (string $a, string $b): int {
+            $byLength = mb_strlen($a, 'UTF-8') <=> mb_strlen($b, 'UTF-8');
+            return $byLength !== 0 ? $byLength : strcmp($a, $b);
+        });
         $synopsis = ShareCard::decodeText((string)($row['desc'] ?? ''));
-        $description = ShareCard::truncateText($synopsis, 165);
+        $description = ShareCard::truncateText($synopsis, self::MAX_DESCRIPTION_LENGTH);
         if ($description === '') {
-            $description = 'Baca ' . $title . ' bahasa Indonesia gratis di ToonAmora.';
+            $description = ShareCard::truncateText(
+                'Baca ' . $title . ' bahasa Indonesia gratis di ToonAmora.',
+                self::MAX_DESCRIPTION_LENGTH
+            );
         }
         if ($alternateTitles !== []) {
             $altList = implode(', ', array_slice($alternateTitles, 0, 3));
             $suffix = ' Judul alternatif: ' . $altList . '.';
             if (
                 mb_stripos($description, $alternateTitles[0], 0, 'UTF-8') === false
-                && mb_strlen($description . $suffix, 'UTF-8') <= 240
+                && mb_strlen($description . $suffix, 'UTF-8') <= self::MAX_DESCRIPTION_LENGTH
             ) {
                 $description .= $suffix;
             }
         }
-        $typeLabel = Aliases::typeLabel(Aliases::typeFromRow($row));
-        $displayTitle = $title;
-        if ($alternateTitles !== []) {
-            $candidate = $title . ' (' . $alternateTitles[0] . ')';
-            if (mb_strlen($candidate, 'UTF-8') <= 75) {
+        $typeLabel = Aliases::typeLabel($canonicalType);
+        $titleSuffix = ' — Baca ' . $typeLabel . ' di ToonAmora';
+        $maxDisplay = self::MAX_TITLE_LENGTH - mb_strlen($titleSuffix, 'UTF-8');
+        $displayTitle = trim((string)(preg_replace('/\s+/u', ' ', $title) ?? $title));
+        if ($alternateTitles !== [] && $maxDisplay > 12) {
+            $candidate = $displayTitle . ' (' . $alternateTitles[0] . ')';
+            if (mb_strlen($candidate, 'UTF-8') <= $maxDisplay) {
                 $displayTitle = $candidate;
             }
         }
-        $pageTitle = $displayTitle . ' — Baca ' . $typeLabel . ' di ToonAmora';
+        $pageTitle = $maxDisplay > 8
+            ? ShareCard::truncateText($displayTitle, $maxDisplay) . $titleSuffix
+            : ShareCard::truncateText($displayTitle . $titleSuffix, self::MAX_TITLE_LENGTH);
         $shareImage = $base . '/api/share_image?slug=' . rawurlencode($canonicalSlug) . '&v=2';
         $sourceQuery = Aliases::sourceQuery(
             (string)($selection['source'] ?? ''),
@@ -336,9 +426,11 @@ final class Seo
     /** @return array<string,mixed> */
     private static function readerMeta(string $base, string $rawPath, string $slug, array $query = []): array
     {
-        $segments = explode('/', trim(substr($rawPath, 6), '/'));
+        $segments = explode('/', trim(substr($rawPath, 6), '/'), 2);
         $chapterSegment = rawurldecode((string)($segments[1] ?? ''));
-        $chapterLabel = self::chapterLabel($chapterSegment);
+        if ($chapterSegment === '') {
+            return self::notFoundMeta();
+        }
         $title = '';
         $row = null;
         $selection = Aliases::selectionForRequest(
@@ -365,6 +457,32 @@ final class Seo
             } catch (Throwable) {
             }
         }
+        if ($row === null || $title === '') {
+            return self::notFoundMeta();
+        }
+        $matched = null;
+        $chapters = Models::decodeChapters((string)($row['chapters'] ?? ''));
+        foreach ($chapters as $chapter) {
+            if (
+                is_array($chapter)
+                && self::chapterMatches((string)($chapter['url'] ?? ''), $chapterSegment)
+            ) {
+                $matched = $chapter;
+                break;
+            }
+        }
+        if ($matched === null) {
+            return self::notFoundMeta();
+        }
+        $label = self::normalizeChapterLabel(
+            ShareCard::decodeText((string)($matched['label'] ?? ''))
+        );
+        if ($label === '') {
+            $label = self::chapterLabel($chapterSegment);
+        }
+        if ($label === '') {
+            $label = self::guessedChapterLabel($chapterSegment) ?? 'Chapter';
+        }
         $canonical = $base . '/read/' . rawurlencode($canonicalSlug !== '' ? $canonicalSlug : $slug)
             . '/' . rawurlencode($chapterSegment);
         $sourceQuery = Aliases::sourceQuery(
@@ -374,67 +492,20 @@ final class Seo
         if ($sourceQuery !== []) {
             $canonical .= '?sumber=' . rawurlencode((string)$sourceQuery['sumber']);
         }
-        if ($title !== '' && $chapterSegment !== '') {
-            $label = null;
-            $matched = null;
-            $chapters = is_array($row) ? Models::decodeChapters((string)($row['chapters'] ?? '')) : [];
-            foreach ($chapters as $chapter) {
-                if (
-                    is_array($chapter)
-                    && self::chapterMatches((string)($chapter['url'] ?? ''), $chapterSegment)
-                ) {
-                    $matched = $chapter;
-                    break;
-                }
-            }
-            if ($matched !== null) {
-                $normalized = self::normalizeChapterLabel(
-                    ShareCard::decodeText((string)($matched['label'] ?? ''))
-                );
-                if ($normalized !== '') {
-                    $label = $normalized;
-                }
-            }
-            if ($label === null) {
-                $label = self::guessedChapterLabel($chapterSegment);
-            }
-            $shareImage = $base . '/api/share_image?slug=' . rawurlencode($canonicalSlug !== '' ? $canonicalSlug : $slug) . '&v=2';
-            if ($sourceQuery !== []) {
-                $shareImage .= '&sumber=' . rawurlencode((string)$sourceQuery['sumber']);
-            }
-            if ($label !== null) {
-                $pageTitle = $title . ' ' . $label . ' — ToonAmora';
-                $description = 'Baca ' . $title . ' ' . $label . ' bahasa Indonesia gratis di ToonAmora.';
-                $shareImage .= '&chapter=' . rawurlencode($label);
-            } else {
-                $pageTitle = $title . ' — Baca Chapter di ToonAmora';
-                $description = 'Baca chapter ' . $title . ' bahasa Indonesia gratis di ToonAmora.';
-            }
-            return [
-                'title' => $pageTitle,
-                'description' => $description,
-                'canonical' => $canonical,
-                'robots' => self::DEFAULT_ROBOTS,
-                'type' => 'article',
-                'jsonld' => null,
-                'image' => $shareImage,
-                'image_type' => 'image/jpeg',
-                'image_width' => ShareCard::WIDTH,
-                'image_height' => ShareCard::HEIGHT,
-                'image_alt' => 'Sampul ' . $title,
-            ];
+        $shareImage = $base . '/api/share_image?slug=' . rawurlencode($canonicalSlug !== '' ? $canonicalSlug : $slug) . '&v=2';
+        if ($sourceQuery !== []) {
+            $shareImage .= '&sumber=' . rawurlencode((string)$sourceQuery['sumber']);
         }
-        if ($title !== '') {
-            $pageTitle = $chapterLabel !== ''
-                ? 'Baca ' . $title . ' ' . $chapterLabel . ' — ToonAmora'
-                : 'Baca ' . $title . ' — ToonAmora';
-            $description = $chapterLabel !== ''
-                ? 'Baca ' . $chapterLabel . ' dari ' . $title . ' bahasa Indonesia di ToonAmora. Pengalaman baca cepat, nyaman, dan bisa dilanjutkan kapan saja.'
-                : 'Baca chapter ' . $title . ' bahasa Indonesia di ToonAmora. Pengalaman baca cepat, nyaman, dan bisa dilanjutkan kapan saja.';
-        } else {
-            $pageTitle = 'Baca Chapter — ToonAmora';
-            $description = 'Baca chapter manga, manhwa, dan manhua bahasa Indonesia di ToonAmora.';
-        }
+        $shareImage .= '&chapter=' . rawurlencode($label);
+        $titleSuffix = ' ' . $label . ' — ToonAmora';
+        $maxBase = self::MAX_TITLE_LENGTH - mb_strlen($titleSuffix, 'UTF-8');
+        $pageTitle = $maxBase > 8
+            ? ShareCard::truncateText($title, $maxBase) . $titleSuffix
+            : ShareCard::truncateText($title . $titleSuffix, self::MAX_TITLE_LENGTH);
+        $description = ShareCard::truncateText(
+            'Baca ' . $title . ' ' . $label . ' bahasa Indonesia gratis di ToonAmora.',
+            self::MAX_DESCRIPTION_LENGTH
+        );
         return [
             'title' => $pageTitle,
             'description' => $description,
@@ -442,6 +513,11 @@ final class Seo
             'robots' => self::DEFAULT_ROBOTS,
             'type' => 'article',
             'jsonld' => null,
+            'image' => $shareImage,
+            'image_type' => 'image/jpeg',
+            'image_width' => ShareCard::WIDTH,
+            'image_height' => ShareCard::HEIGHT,
+            'image_alt' => 'Sampul ' . $title,
         ];
     }
 
@@ -465,12 +541,24 @@ final class Seo
         if ($segment === '') {
             return false;
         }
-        $trimmed = rtrim($url, '/');
-        if ($trimmed === $segment || str_ends_with($trimmed, '/' . $segment)) {
-            return true;
+        $needle = mb_strtolower(trim($segment), 'UTF-8');
+        if ($needle === '') {
+            return false;
         }
-        $decoded = rawurldecode($trimmed);
-        return $decoded === $segment || str_ends_with($decoded, '/' . $segment);
+        $trimmed = rtrim($url, '/');
+        if ($trimmed === '' || str_contains($segment, '/')) {
+            return false;
+        }
+        $path = explode('?', explode('#', $trimmed, 2)[0], 2)[0];
+        $path = rtrim($path, '/');
+        foreach ([$path, rawurldecode($path)] as $candidate) {
+            $slash = strrpos($candidate, '/');
+            $tail = $slash === false ? $candidate : substr($candidate, $slash + 1);
+            if (mb_strtolower($tail, 'UTF-8') === $needle) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static function guessedChapterLabel(string $segment): ?string
@@ -654,31 +742,35 @@ final class Seo
         $html = self::upsertCanonical($html, $canonical);
 
         $image = isset($meta['image']) && is_string($meta['image']) ? trim($meta['image']) : '';
-        if ($image !== '') {
+        $defaultImage = Config::siteUrl() . '/toonamora-share-v5.jpg';
+        if ($image === '') {
+            $image = $defaultImage;
+            $imageAlt = 'ToonAmora, aplikasi baca manga, manhwa, dan manhua bahasa Indonesia.';
+        } else {
             $imageAlt = trim((string)($meta['image_alt'] ?? ''));
             if ($imageAlt === '') {
                 $imageAlt = $title;
             }
-            $imageType = trim((string)($meta['image_type'] ?? ''));
-            if ($imageType === '') {
-                $imageType = 'image/jpeg';
-            }
-            $imageWidth = trim((string)($meta['image_width'] ?? ''));
-            if ($imageWidth === '') {
-                $imageWidth = (string)ShareCard::WIDTH;
-            }
-            $imageHeight = trim((string)($meta['image_height'] ?? ''));
-            if ($imageHeight === '') {
-                $imageHeight = (string)ShareCard::HEIGHT;
-            }
-            $html = self::upsertMeta($html, 'property', 'og:image', $image);
-            $html = self::upsertMeta($html, 'property', 'og:image:type', $imageType);
-            $html = self::upsertMeta($html, 'property', 'og:image:width', $imageWidth);
-            $html = self::upsertMeta($html, 'property', 'og:image:height', $imageHeight);
-            $html = self::upsertMeta($html, 'property', 'og:image:alt', $imageAlt);
-            $html = self::upsertMeta($html, 'name', 'twitter:card', 'summary_large_image');
-            $html = self::upsertMeta($html, 'name', 'twitter:image', $image);
         }
+        $imageType = trim((string)($meta['image_type'] ?? ''));
+        if ($imageType === '') {
+            $imageType = 'image/jpeg';
+        }
+        $imageWidth = trim((string)($meta['image_width'] ?? ''));
+        if ($imageWidth === '') {
+            $imageWidth = (string)ShareCard::WIDTH;
+        }
+        $imageHeight = trim((string)($meta['image_height'] ?? ''));
+        if ($imageHeight === '') {
+            $imageHeight = (string)ShareCard::HEIGHT;
+        }
+        $html = self::upsertMeta($html, 'property', 'og:image', $image);
+        $html = self::upsertMeta($html, 'property', 'og:image:type', $imageType);
+        $html = self::upsertMeta($html, 'property', 'og:image:width', $imageWidth);
+        $html = self::upsertMeta($html, 'property', 'og:image:height', $imageHeight);
+        $html = self::upsertMeta($html, 'property', 'og:image:alt', $imageAlt);
+        $html = self::upsertMeta($html, 'name', 'twitter:card', 'summary_large_image');
+        $html = self::upsertMeta($html, 'name', 'twitter:image', $image);
 
         $jsonLd = $meta['jsonld'] ?? null;
         $html = preg_replace('~<script\b[^>]*\bid=(["\'])route-jsonld\1[^>]*>.*?</script>\s*~is', '', $html) ?? $html;
@@ -691,7 +783,49 @@ final class Seo
                 $html = self::beforeHead($html, '<script type="application/ld+json" id="route-jsonld">' . $encoded . '</script>');
             }
         }
+
+        $heading = trim((string)($meta['heading'] ?? ''));
+        if ($heading === '') {
+            $heading = $title;
+        }
+        $shell = self::staticShell($heading, $description);
+        $html = preg_replace_callback(
+            '~<div\s+id=(["\'])root\1\s*>\s*</div>~i',
+            static fn(array $match): string => '<div id="root">' . $shell . '</div>',
+            $html,
+            1
+        ) ?? $html;
         return $html;
+    }
+
+    private static function staticShell(string $heading, string $description): string
+    {
+        $esc = static fn(string $value): string => htmlspecialchars(
+            $value,
+            ENT_QUOTES | ENT_SUBSTITUTE,
+            'UTF-8'
+        );
+        $links = [
+            ['Beranda', '/'],
+            ['Pustaka', '/pustaka'],
+            ['Cari', '/cari'],
+            ['Unduh aplikasi', '/download'],
+            ['Kebijakan Privasi', '/privasi'],
+            ['Ketentuan Layanan', '/ketentuan'],
+            ['Tentang', '/tentang'],
+            ['Kontak', '/kontak'],
+        ];
+        $nav = [];
+        foreach ($links as [$label, $href]) {
+            $nav[] = '<a href="' . $esc($href) . '" style="color:inherit;text-decoration:underline;text-underline-offset:.18em">'
+                . $esc($label) . '</a>';
+        }
+        return '<main style="max-width:44rem;margin:0 auto;padding:3rem 1.25rem;font-family:system-ui,-apple-system,sans-serif;line-height:1.6">'
+            . '<p style="margin:0 0 .75rem;font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;opacity:.65">ToonAmora</p>'
+            . '<h1 style="margin:0 0 1rem;font-size:clamp(1.75rem,5vw,2.4rem);line-height:1.15">' . $esc($heading) . '</h1>'
+            . '<p style="margin:0 0 1.5rem;opacity:.78">' . $esc($description) . '</p>'
+            . '<nav aria-label="Navigasi utama" style="display:flex;flex-wrap:wrap;gap:.75rem 1.25rem;font-size:.9rem">'
+            . implode('', $nav) . '</nav></main>';
     }
 
     private static function upsertMeta(string $html, string $attr, string $key, string $content): string

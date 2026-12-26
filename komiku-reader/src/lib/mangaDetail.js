@@ -1,3 +1,5 @@
+import { announceCatalogRequired } from './catalogApi';
+
 const detailCache = new Map();
 const pendingRequests = new Map();
 
@@ -34,8 +36,11 @@ export function loadMangaDetail(slug, { source = '', refresh = false } = {}) {
     .then(async (response) => {
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data?.error) {
+        const code = typeof data?.code === 'string' ? data.code : '';
+        if (code === 'catalog_required') announceCatalogRequired();
         const error = new Error(data?.error || `Server membalas ${response.status}.`);
         error.status = response.status;
+        error.code = code;
         error.data = data;
         throw error;
       }

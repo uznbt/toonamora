@@ -217,11 +217,9 @@ export default function MobileTabPager({ pages, fallback, children }) {
   }, [activeIndex, tabs, ensureKeys]);
 
   useEffect(() => {
-    if (!showPager || activeIndex < 0) return undefined;
+    if (!showPager || activeIndex < 0) return;
     ensureKeys([activeKey]);
-    const timer = window.setTimeout(mountNeighbors, 450);
-    return () => window.clearTimeout(timer);
-  }, [showPager, activeIndex, activeKey, ensureKeys, mountNeighbors]);
+  }, [showPager, activeIndex, activeKey, ensureKeys]);
 
   // Hanya detail yang mempertahankan pane. Halaman pengaturan/reader/auth
   // melepas pane agar memori dan effect-nya tidak menumpuk saat tidak dipakai.
@@ -351,7 +349,6 @@ export default function MobileTabPager({ pages, fallback, children }) {
     if (touch.clientX <= EDGE_GUARD_PX || touch.clientX >= window.innerWidth - EDGE_GUARD_PX) return;
     if (isBlockedTarget(event.target)) return;
 
-    mountNeighbors();
     window.clearTimeout(resetTimerRef.current);
     resetTimerRef.current = 0;
     dragRef.current = {
@@ -403,6 +400,7 @@ export default function MobileTabPager({ pages, fallback, children }) {
       state.nextKey = next.key;
       state.nextTo = next.to;
       state.width = viewportRef.current?.clientWidth || window.innerWidth;
+      mountNeighbors();
       paneRefs.current[next.key]?.classList.add('is-peek');
       window.clearTimeout(resetTimerRef.current);
       resetTimerRef.current = 0;

@@ -36,6 +36,12 @@ import {
 } from '../lib/downloadQueue';
 import { readReaderPosition, saveReaderPosition, readPageSizes, savePageSizes, clearReaderPosition } from '../lib/readerScroll';
 import {
+  catalogErrorText,
+  isAbortError,
+  isCatalogRequiredError,
+  readCatalogJson,
+} from '../lib/catalogApi';
+import {
   READER_ORIENTATIONS,
   applyNativeKeepScreenOn,
   applyReaderOrientation,
@@ -190,6 +196,8 @@ function ReaderTile({ src, alt, width, height, eager = false, onError }) {
         <img
           src={src}
           alt={alt}
+          width={width || undefined}
+          height={height || undefined}
           draggable={false}
           loading="eager"
           decoding="sync"
@@ -286,7 +294,7 @@ function ReaderPageBase({ src, index, size, tiles, eager = false, onSize }) {
               src={withRetryParam(tile.url, attempt)}
               alt={tileIndex === 0 ? alt : ''}
               width={tile.width || size?.[0]}
-              height={tile.height}
+              height={tile.height || size?.[1]}
               eager={eager && tileIndex === 0}
               onError={handleError}
             />
@@ -303,6 +311,8 @@ function ReaderPageBase({ src, index, size, tiles, eager = false, onSize }) {
             key={attempt}
             src={retrySrc}
             alt={alt}
+            width={size?.[0] || undefined}
+            height={size?.[1] || undefined}
             draggable={false}
             loading="eager"
             decoding="sync"
@@ -474,6 +484,7 @@ export default function Reader() {
   const desktopProgressRef = useRef(null);
   const mobileProgressRef = useRef(null);
   const readProgressRef = useRef(0);
+  const nextLoadControllerRef = useRef(null);
 
   const initialDetail = readCachedMangaDetail(routeSlug, requestedSource);
   const [mangaInfo, setMangaInfo] = useState(initialDetail);
@@ -1410,7 +1421,7 @@ export default function Reader() {
         if (!cached) {
           setMangaInfo(null);
           setMangaChapters([]);
-          setDetailError(err?.message || 'Gagal memuat detail judul.');
+          setDetailError(catalogErrorText(err, err?.message || 'Gagal memuat detail judul.'));
         }
       });
     return () => { cancelled = true; };
@@ -1650,10 +1661,19 @@ export default function Reader() {
     dirtySizesRef.current.clear();
   }, [slug]);
 
+  useEffect(() => () => {
+    const controller = nextLoadControllerRef.current;
+    nextLoadControllerRef.current = null;
+    controller?.abort();
+  }, []);
+
   // Helper to fetch a single chapter's data
-  const fetchChapterData = async (url) => {
-    const res = await fetch(`/api/chapter?url=${encodeURIComponent(decodeURIComponent(url))}`);
-    const data = await res.json();
+  const fetchChapterData = async (url, signal) => {
+    const res = await fetch(
+      `/api/chapter?url=${encodeURIComponent(decodeURIComponent(url))}`,
+      { signal },
+    );
+    const data = await readCatalogJson(res);
     if (data.error) throw new Error(data.error);
     const merged = { url, ...data };
     const pageMeta = Array.isArray(data.page_meta) ? data.page_meta : [];
@@ -1690,6 +1710,7 @@ export default function Reader() {
       return undefined;
     }
     let cancelled = false;
+    const controller = new AbortController();
     const loadInitial = async () => {
       restoredRef.current = false;
       restoreRef.current = null;
@@ -1703,22 +1724,25 @@ export default function Reader() {
         return;
       }
       try {
-        const data = await fetchChapterData(fullUrl);
+        const data = await fetchChapterData(fullUrl, controller.signal);
         if (cancelled) return;
         restoreRef.current = readReaderPosition(slug, data.url);
         setLoadedChapters([data]);
         setActiveChapter(data);
         setReadingQueueUnavailable(slug, data.url, false);
       } catch (err) {
-        if (cancelled) return;
+        if (cancelled || isAbortError(err)) return;
         setReadingQueueUnavailable(slug, fullUrl, true);
-        setError(err.message);
+        setError(catalogErrorText(err, err.message || 'Gagal memuat chapter.'));
       } finally {
         if (!cancelled) setLoading(false);
       }
     };
     loadInitial();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [
     chapterUrl,
     slug,
@@ -1765,9 +1789,13 @@ export default function Reader() {
 
     if (currentIndex >= 0 && currentIndex < mangaChapters.length - 1) {
       const nextChapterUrl = mangaChapters[currentIndex + 1].url;
+      const controller = new AbortController();
+      nextLoadControllerRef.current?.abort();
+      nextLoadControllerRef.current = controller;
       setLoadingNext(true);
       try {
-        const data = await fetchChapterData(nextChapterUrl);
+        const data = await fetchChapterData(nextChapterUrl, controller.signal);
+        if (controller.signal.aborted) return false;
         setNextLoadError('');
         paintReadProgress(0);
         // Hanya chapter aktif yang dipertahankan di DOM. Chapter sebelumnya
@@ -1777,13 +1805,21 @@ export default function Reader() {
         setActiveChapter(data);
         return true;
       } catch (err) {
-        console.error("Gagal memuat chapter selanjutnya:", err);
+        if (isAbortError(err)) return false;
+        if (!isCatalogRequiredError(err)) {
+          console.error("Gagal memuat chapter selanjutnya:", err);
+        }
         setNextLoadError(
-          'Gagal memuat chapter berikutnya. Tarik layar ke atas lagi untuk mencoba.'
+          isCatalogRequiredError(err)
+            ? catalogErrorText(err, 'Gagal memuat chapter berikutnya. Tarik layar ke atas lagi untuk mencoba.')
+            : 'Gagal memuat chapter berikutnya. Tarik layar ke atas lagi untuk mencoba.'
         );
         return false;
       } finally {
-        setLoadingNext(false);
+        if (nextLoadControllerRef.current === controller) {
+          nextLoadControllerRef.current = null;
+          setLoadingNext(false);
+        }
       }
     }
     return false;

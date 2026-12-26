@@ -25,9 +25,19 @@ import {
 } from '../lib/format';
 import { buildProfileSignature, readRecommendationCache, writeRecommendationCache } from '../lib/recommendations';
 import { coverFullSize, coverHeroSize } from '../lib/covers';
-import { createCatalogFilter, DEFAULT_HIDDEN_GENRES, normalizeGenreKey } from '../lib/genreFilters';
+import {
+  createCatalogFilter,
+  normalizeGenreKey,
+  readCatalogFilterSettings,
+} from '../lib/genreFilters';
 import { writeHomeCache } from '../lib/homeCache';
-import { fetchHome } from '../lib/catalogApi';
+import {
+  catalogErrorText,
+  fetchHome,
+  isAbortError,
+  isCatalogRequiredError,
+  readCatalogJson,
+} from '../lib/catalogApi';
 import {
   collectionTabFromParams,
   readStoredCollectionTab,
@@ -66,6 +76,15 @@ const orderGenreSections = (sections, priority) => {
   let cursor = 0;
   return sections.map(section => (genreSectionName(section) ? genreSections[cursor++] : section));
 };
+
+function readDailyHeroCache() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem('komiku_daily_hero') || 'null');
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 const formatCompactCount = (value) => {
   const count = Number(value);
@@ -120,10 +139,13 @@ export default function Home() {
       return [];
     }
   });
+  const [storedLibraryTab, setStoredLibraryTab] = useState(() => readStoredCollectionTab());
+  const [filterSettings, setFilterSettings] = useState(() => readCatalogFilterSettings());
+  const [dailyHeroCache, setDailyHeroCache] = useState(() => readDailyHeroCache());
   const explicitLibraryTab = collectionTabFromParams(searchParams, mobileView);
   const libraryTab = resolveCollectionTab({
     explicit: explicitLibraryTab,
-    stored: readStoredCollectionTab(),
+    stored: storedLibraryTab,
     hasContinue: history.some((item) => (Number(item.progress) || 0) < 100),
     hasHistory: history.length > 0,
     hasQueue: readingQueue.count > 0,
@@ -138,6 +160,16 @@ export default function Home() {
   const shouldFetchHomeFeed = isHomeView
     || (needsBookmarkSuggestions && !(homeCache && homeCache.length > 0));
 
+  const catalogFilter = useMemo(
+    () => createCatalogFilter(filterSettings),
+    [filterSettings],
+  );
+  const { isGenreHidden, isAllowed, isTextHidden } = catalogFilter;
+  const filterSignature = useMemo(
+    () => `${filterSettings.hiddenGenres.join('\u0001')}|${[...filterSettings.blockedSlugs].sort().join('\u0001')}|${filterSettings.userAge}`,
+    [filterSettings],
+  );
+
   const observer = useRef();
   const lastElementRef = useCallback(node => {
     if (loading) return;
@@ -150,8 +182,25 @@ export default function Home() {
     if (node) observer.current.observe(node);
   }, [loading, hasMore]);
 
+  useEffect(() => () => {
+    observer.current?.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const refresh = () => setFilterSettings(readCatalogFilterSettings());
+    window.addEventListener('toonamora:genres-changed', refresh);
+    window.addEventListener('toonamora:settings', refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener('toonamora:genres-changed', refresh);
+      window.removeEventListener('toonamora:settings', refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
+
   const selectLibraryTab = (next) => {
     rememberCollectionTab(next);
+    setStoredLibraryTab(next);
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('tab', next);
     setSearchParams(nextParams, { replace: true });
@@ -189,8 +238,6 @@ export default function Home() {
       setGenrePriority([]);
       return undefined;
     }
-
-    const { isAllowed, isGenreHidden } = createCatalogFilter();
 
     const visits = JSON.parse(localStorage.getItem('komiku_visits') || '[]');
     const profileSignature = buildProfileSignature(history, bookmarks, visits);
@@ -316,6 +363,7 @@ export default function Home() {
     }
 
     let cancelled = false;
+    const controller = new AbortController();
 
     // === STEP 3: Fetch candidates from ALL genres ===
     const fetchRekomendasi = async () => {
@@ -323,62 +371,73 @@ export default function Home() {
         const historySlugs = new Set(history.map(h => h.slug));
         const allCandidates = new Map(); // slug -> manga object with score
 
-        // Fetch from ALL genres, batched 3 at a time agar tidak overload
-        // Remove blocked genres from the fetch list entirely
+        // Fetch from ALL genres with a small worker pool: maksimal 3 request
+        // berjalan bersamaan, tanpa menunggu batch lain selesai dulu.
         const safeGenres = allGenres.filter(g => !isGenreHidden(g, g));
-
-        for (let i = 0; i < safeGenres.length; i += 3) {
-          const batch = safeGenres.slice(i, i + 3);
-          const fetches = batch.map(async (genre) => {
+        const resultsByGenre = new Map();
+        const queue = [...safeGenres];
+        const worker = async () => {
+          while (!cancelled && !controller.signal.aborted) {
+            const genre = queue.shift();
+            if (!genre) return;
             try {
               const slug = genre.toLowerCase().replace(/\s+/g, '-');
-              const res = await fetch(`/api/pustaka?genre=genre/${encodeURIComponent(slug)}`);
-              const data = await res.json();
-              return { genre, results: data.results || [] };
-            } catch { return { genre, results: [] }; }
-          });
+              const res = await fetch(
+                `/api/pustaka?genre=genre/${encodeURIComponent(slug)}`,
+                { signal: controller.signal },
+              );
+              const data = await readCatalogJson(res);
+              resultsByGenre.set(genre, { genre, results: data.results || [] });
+            } catch (err) {
+              if (isAbortError(err) || isCatalogRequiredError(err)) return;
+              console.error('Failed to fetch recommendation genre', genre, err);
+            }
+          }
+        };
+        await Promise.all(
+          Array.from({ length: Math.min(3, queue.length) }, () => worker()),
+        );
+        if (cancelled) return;
 
-          const batchResults = await Promise.all(fetches);
+        safeGenres.forEach((genre) => {
+          const { results } = resultsByGenre.get(genre) || { results: [] };
+          const genreRank = allGenres.indexOf(genre);
+          // Rank bonus: #1 genre → 0.30, descending, min 0.05
+          const rankBonus = Math.max(0.05, 0.30 - genreRank * 0.025);
 
-          batchResults.forEach(({ genre, results }) => {
-            const genreRank = allGenres.indexOf(genre);
-            // Rank bonus: #1 genre → 0.30, descending, min 0.05
-            const rankBonus = Math.max(0.05, 0.30 - genreRank * 0.025);
+          results.forEach(manga => {
+            if (historySlugs.has(manga.slug) || !isAllowed(manga)) return;
 
-            results.forEach(manga => {
-              if (historySlugs.has(manga.slug) || !isAllowed(manga)) return;
+            const existing = allCandidates.get(manga.slug);
 
-              const existing = allCandidates.get(manga.slug);
-
-              // Skor kecocokan genre memakai genre asli kandidat (db_genres).
-              // Deskripsi dari API biasanya berisi jumlah view, bukan genre.
-              const candidateGenres = Array.isArray(manga.db_genres) && manga.db_genres.length > 0
-                ? manga.db_genres
-                : [genre];
-              let genreMatch = 0;
-              candidateGenres.forEach(g => {
-                genreMatch += genreLookup[String(g).toLowerCase()] || 0;
-              });
-              genreMatch = Math.min(1, genreMatch);
-
-              genreMatch += rankBonus;
-
-              // Type bonus
-              const mangaType = (manga.type || 'manga').toLowerCase();
-              const typeBonus = mangaType === preferredType ? 0.15 : 0;
-
-              const finalScore = genreMatch + typeBonus;
-
-              if (existing) {
-                // Muncul di beberapa genre → akumulasi (cross-genre bonus)
-                existing._score += finalScore * 0.5;
-                existing._genreHits = (existing._genreHits || 1) + 1;
-              } else {
-                allCandidates.set(manga.slug, { ...manga, _score: finalScore, _genreHits: 1 });
-              }
+            // Skor kecocokan genre memakai genre asli kandidat (db_genres).
+            // Deskripsi dari API biasanya berisi jumlah view, bukan genre.
+            const candidateGenres = Array.isArray(manga.db_genres) && manga.db_genres.length > 0
+              ? manga.db_genres
+              : [genre];
+            let genreMatch = 0;
+            candidateGenres.forEach(g => {
+              genreMatch += genreLookup[String(g).toLowerCase()] || 0;
             });
+            genreMatch = Math.min(1, genreMatch);
+
+            genreMatch += rankBonus;
+
+            // Type bonus
+            const mangaType = (manga.type || 'manga').toLowerCase();
+            const typeBonus = mangaType === preferredType ? 0.15 : 0;
+
+            const finalScore = genreMatch + typeBonus;
+
+            if (existing) {
+              // Muncul di beberapa genre → akumulasi (cross-genre bonus)
+              existing._score += finalScore * 0.5;
+              existing._genreHits = (existing._genreHits || 1) + 1;
+            } else {
+              allCandidates.set(manga.slug, { ...manga, _score: finalScore, _genreHits: 1 });
+            }
           });
-        }
+        });
 
         // === STEP 4: Cross-genre diversity bonus ===
         allCandidates.forEach((manga) => {
@@ -400,25 +459,32 @@ export default function Home() {
         setRecommendations(recData);
         writeRecommendationCache(recData, profileSignature);
       } catch (e) {
-        console.error("Failed to fetch recommendations", e);
+        if (isAbortError(e)) return;
+        if (!isCatalogRequiredError(e)) {
+          console.error("Failed to fetch recommendations", e);
+        }
       }
     };
     fetchRekomendasi();
-    return () => { cancelled = true; };
-  }, [history, bookmarks, isHomeView, needsBookmarkSuggestions]);
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [history, bookmarks, isHomeView, needsBookmarkSuggestions, filterSignature]);
 
   useEffect(() => {
     let retryTimer = null;
+    let cancelled = false;
+    const controller = new AbortController();
     const fetchLatest = async () => {
       if (!homeCache || homeCache.length === 0) {
         setLoadingLatest(true);
       }
       let gotFeed = false;
       try {
-        const data = await fetchHome({ force: homeRetry > 0 });
+        const data = await fetchHome({ force: homeRetry > 0, signal: controller.signal });
+        if (cancelled) return;
         if (data.sections) {
-          const { isAllowed, isGenreHidden, isTextHidden } = createCatalogFilter();
-
           const filteredSections = data.sections
             .filter(sec => {
               const sectionGenre = genreSectionName(sec);
@@ -471,13 +537,18 @@ export default function Home() {
           if (gotFeed) writeHomeCache(listRes);
         }
       } catch (err) {
-        console.error("Failed to fetch latest:", err);
+        if (cancelled || isAbortError(err)) return;
+        if (!isCatalogRequiredError(err)) {
+          console.error("Failed to fetch latest:", err);
+        }
       } finally {
-        setLoadingLatest(false);
-        // A fresh install answers with genres first while the catalog is still
-        // being scraped. Retry quietly until real comic sections arrive.
-        if (!gotFeed && homeRetry < 6) {
-          retryTimer = setTimeout(() => setHomeRetry(count => count + 1), 2500);
+        if (!cancelled) {
+          setLoadingLatest(false);
+          // A fresh install answers with genres first while the catalog is still
+          // being scraped. Retry quietly until real comic sections arrive.
+          if (!gotFeed && homeRetry < 6) {
+            retryTimer = setTimeout(() => setHomeRetry(count => count + 1), 2500);
+          }
         }
       }
     };
@@ -485,9 +556,11 @@ export default function Home() {
       fetchLatest();
     }
     return () => {
+      cancelled = true;
+      controller.abort();
       if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [query, tipe, genre, homeRetry, shouldFetchHomeFeed]);
+  }, [query, tipe, genre, homeRetry, shouldFetchHomeFeed, filterSignature]);
 
   useEffect(() => {
     setResults([]);
@@ -495,17 +568,16 @@ export default function Home() {
     setHasMore(true);
     setHomeRetry(0);
     window.scrollTo(0, 0);
-  }, [query, tipe, genre]);
+  }, [query, tipe, genre, filterSignature]);
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     const fetchResults = async () => {
       if (!query.trim() && !tipe.trim() && !genre.trim()) {
         return;
       }
       if (!hasMore) return;
-
-      const { isAllowed, isGenreHidden } = createCatalogFilter();
 
       if (genre) {
         const slugPart = (genre || '').split('/').pop();
@@ -528,10 +600,9 @@ export default function Home() {
           endpoint = `/api/pustaka?tipe=${encodeURIComponent(tipe)}&page=${page}`;
         }
 
-        const res = await fetch(endpoint);
-        const data = await res.json();
+        const res = await fetch(endpoint, { signal: controller.signal });
+        const data = await readCatalogJson(res);
         if (cancelled) return;
-        if (data.error) throw new Error(data.error);
 
         const rawResults = data.results || [];
         const newResults = rawResults.filter(isAllowed);
@@ -552,7 +623,8 @@ export default function Home() {
           }
         }
       } catch (err) {
-        if (!cancelled) setError(err.message);
+        if (cancelled || isAbortError(err)) return;
+        setError(catalogErrorText(err, 'Katalog tidak dapat dimuat.'));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -564,9 +636,10 @@ export default function Home() {
     }, 100);
     return () => {
       cancelled = true;
+      controller.abort();
       clearTimeout(timeout);
     };
-  }, [query, tipe, genre, page]);
+  }, [query, tipe, genre, page, filterSignature]);
 
   const getPageTitle = () => {
     if (query) return `Hasil Pencarian: "${query}"`;
@@ -580,36 +653,19 @@ export default function Home() {
     return "Hasil Pencarian";
   };
 
-  const hiddenGenresRaw = localStorage.getItem('hidden_genres')
-    || JSON.stringify(DEFAULT_HIDDEN_GENRES);
-  const localBlockedRaw = localStorage.getItem('local_blocked_slugs') || '[]';
-  const userAgeRaw = localStorage.getItem('komiku_user_age') || '99';
-  const filterSignature = `${hiddenGenresRaw}|${localBlockedRaw}|${userAgeRaw}`;
-  const { isGenreHidden, isAllowed } = useMemo(
-    () => createCatalogFilter(),
-    [filterSignature],
-  );
-
   // Get daily manga for the lead hero
-  let dailyHeroManga = null;
   const todaySeed = Math.floor(Date.now() / 86400000);
-  if (isHomeView) {
-    let cachedHero = null;
-    try {
-      cachedHero = JSON.parse(localStorage.getItem('komiku_daily_hero') || 'null');
-    } catch {
-      cachedHero = null;
-    }
-
+  const dailyHeroManga = useMemo(() => {
+    if (!isHomeView) return null;
+    const cachedHero = dailyHeroCache;
     if (cachedHero && cachedHero.seed === todaySeed && cachedHero.manga && isAllowed(cachedHero.manga)) {
-      dailyHeroManga = cachedHero.manga;
-    } else if (recommendations && recommendations.list && recommendations.list.length > 0) {
+      return cachedHero.manga;
+    }
+    if (recommendations && recommendations.list && recommendations.list.length > 0) {
       const allowedRecs = recommendations.list.filter(isAllowed);
-      if (allowedRecs.length > 0) {
-        dailyHeroManga = allowedRecs[todaySeed % allowedRecs.length];
-        localStorage.setItem('komiku_daily_hero', JSON.stringify({ seed: todaySeed, manga: dailyHeroManga }));
-      }
-    } else if (latest && latest.length > 0) {
+      if (allowedRecs.length > 0) return allowedRecs[todaySeed % allowedRecs.length];
+    }
+    if (latest && latest.length > 0) {
       const allMangas = [];
       latest.forEach(section => {
         if (section.mangas) allMangas.push(...section.mangas);
@@ -619,12 +675,24 @@ export default function Home() {
         }
       });
       const allowedAll = allMangas.filter(isAllowed);
-      if (allowedAll.length > 0) {
-        dailyHeroManga = allowedAll[todaySeed % allowedAll.length];
-        localStorage.setItem('komiku_daily_hero', JSON.stringify({ seed: todaySeed, manga: dailyHeroManga }));
-      }
+      if (allowedAll.length > 0) return allowedAll[todaySeed % allowedAll.length];
     }
-  }
+    return null;
+  }, [isHomeView, dailyHeroCache, todaySeed, recommendations, latest, catalogFilter]);
+
+  useEffect(() => {
+    if (!isHomeView || !dailyHeroManga) return;
+    if (dailyHeroCache?.seed === todaySeed && dailyHeroCache?.manga?.slug === dailyHeroManga.slug) {
+      return;
+    }
+    const next = { seed: todaySeed, manga: dailyHeroManga };
+    try {
+      localStorage.setItem('komiku_daily_hero', JSON.stringify(next));
+    } catch {
+      /* localStorage can be unavailable; the hero still renders for this session. */
+    }
+    setDailyHeroCache(next);
+  }, [isHomeView, dailyHeroManga, dailyHeroCache, todaySeed]);
 
   const toggleBookmark = (manga) => {
     if (!manga) return;

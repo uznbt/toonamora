@@ -19,6 +19,7 @@ export default function CatalogGate({ children }) {
   const [retrying, setRetrying] = useState(false);
   const [pollKey, setPollKey] = useState(0);
   const readyNotified = useRef(false);
+  const nativeReadyCalled = useRef(false);
 
   const ready = status?.ready === true;
   const checking = status === null && connectionError === null;
@@ -37,9 +38,10 @@ export default function CatalogGate({ children }) {
   // katalog sudah terpasang, aplikasi langsung tampil tanpa sempat
   // mem-flash layar "Katalog pertama".
   useEffect(() => {
-    if (checking) return;
+    if (checking || nativeReadyCalled.current) return;
     const bridge = window.ToonAmoraNative;
     if (!bridge || typeof bridge.ready !== 'function') return;
+    nativeReadyCalled.current = true;
     try {
       bridge.ready();
     } catch {
@@ -48,10 +50,30 @@ export default function CatalogGate({ children }) {
   }, [checking]);
 
   useEffect(() => {
-    if (!ready || readyNotified.current) return;
+    if (!ready) {
+      readyNotified.current = false;
+      return;
+    }
+    if (readyNotified.current) return;
     readyNotified.current = true;
     window.dispatchEvent(new Event('toonamora:catalog-ready'));
   }, [ready]);
+
+  // Endpoint katalog membalas 503 catalog_required saat katalog belum siap.
+  // Langsung tampilkan gate dan mulai cek status lagi supaya pengguna tidak
+  // melihat pesan error dari tiap halaman.
+  useEffect(() => {
+    const onCatalogRequired = () => {
+      setStatus((current) => {
+        if (current === null) return { ready: false, phase: 'pending' };
+        if (current.ready === true) return { ...current, ready: false, phase: 'pending' };
+        return current;
+      });
+      setPollKey((value) => value + 1);
+    };
+    window.addEventListener('toonamora:catalog-required', onCatalogRequired);
+    return () => window.removeEventListener('toonamora:catalog-required', onCatalogRequired);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -86,19 +108,22 @@ export default function CatalogGate({ children }) {
     setRetrying(true);
     try {
       const response = await fetch('/api/catalog/download', { method: 'POST' });
-      if (!response.ok) throw new Error(`status ${response.status}`);
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data?.error || `Server membalas ${response.status}`);
+      }
       setStatus(data);
       setConnectionError(null);
-    } catch {
-      setConnectionError('Tidak dapat menghubungi server ToonAmora di perangkat ini.');
+    } catch (error) {
+      setConnectionError(error?.message || 'Tidak dapat menghubungi server ToonAmora di perangkat ini.');
     } finally {
       setRetrying(false);
       setPollKey((value) => value + 1);
     }
   }
 
-  if (ready) return children;
+  // Selama pengecekan pertama belum selesai, render aplikasi optimistis.
+  if (ready || checking) return children;
 
   const phase = connectionError && !status ? 'checking' : status?.phase || 'pending';
   const isError = Boolean(connectionError) || phase === 'error';

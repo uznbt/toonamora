@@ -24,6 +24,8 @@ export default function GenreCard({
           className="genre-card-art"
           src={coverUrl(cover)}
           alt=""
+          width="360"
+          height="200"
           loading={loading}
           decoding="async"
           aria-hidden="true"

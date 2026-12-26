@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useContext } from 'react';
+import { useState, useEffect, useRef, useCallback, useContext, useMemo } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { ArrowRight, Search, Loader2, X } from 'lucide-react';
 import { MangaCacheContext } from '../App';
@@ -8,8 +8,14 @@ import MangaTileSkeleton from '../components/MangaTileSkeleton';
 import GenreCardSkeleton from '../components/GenreCardSkeleton';
 import { readRecommendationCache } from '../lib/recommendations';
 import { writeHomeCache } from '../lib/homeCache';
-import { fetchHome } from '../lib/catalogApi';
-import { createCatalogFilter } from '../lib/genreFilters';
+import {
+  catalogErrorText,
+  fetchHome,
+  isAbortError,
+  isCatalogRequiredError,
+  readCatalogJson,
+} from '../lib/catalogApi';
+import { createCatalogFilter, readCatalogFilterSettings } from '../lib/genreFilters';
 import { isTunnelCommand, tunnelToken, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
 import { mangaDetailPathFor } from '../lib/format';
 
@@ -22,7 +28,7 @@ export default function SearchMobile() {
   const { homeCache, setHomeCache } = useContext(MangaCacheContext);
 
   const [results, setResults] = useState([]);
-  const [resultsQuery, setResultsQuery] = useState('');
+  const [resultsKey, setResultsKey] = useState('');
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -32,10 +38,33 @@ export default function SearchMobile() {
   const [loadingLatest, setLoadingLatest] = useState(!homeCache && !query);
   const [keyNote, setKeyNote] = useState(null);
   const [unlocking, setUnlocking] = useState(false);
+  const [filterSettings, setFilterSettings] = useState(() => readCatalogFilterSettings());
+  const catalogFilter = useMemo(
+    () => createCatalogFilter(filterSettings),
+    [filterSettings],
+  );
+  const { isAllowed, isGenreHidden } = catalogFilter;
+  const filterSignature = useMemo(
+    () => `${filterSettings.hiddenGenres.join('\u0001')}|${[...filterSettings.blockedSlugs].sort().join('\u0001')}|${filterSettings.userAge}`,
+    [filterSettings],
+  );
+  const searchKey = `${query}\u0001${filterSignature}`;
 
   useEffect(() => {
     setSearchInput(query);
   }, [query]);
+
+  useEffect(() => {
+    const refresh = () => setFilterSettings(readCatalogFilterSettings());
+    window.addEventListener('toonamora:genres-changed', refresh);
+    window.addEventListener('toonamora:settings', refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener('toonamora:genres-changed', refresh);
+      window.removeEventListener('toonamora:settings', refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
 
   useEffect(() => {
     if (!keyNote || unlocking) return;
@@ -44,25 +73,29 @@ export default function SearchMobile() {
   }, [keyNote, unlocking]);
 
   const observer = useRef();
+  useEffect(() => () => {
+    observer.current?.disconnect();
+  }, []);
   const lastElementRef = useCallback(node => {
     if (observer.current) observer.current.disconnect();
-    if (!node || loading || !hasMore || !query || resultsQuery !== query) return;
+    if (!node || loading || !hasMore || !query || resultsKey !== searchKey) return;
     observer.current = new IntersectionObserver(entries => {
       if (entries[0].isIntersecting) {
         setPage(prevPage => prevPage + 1);
       }
     });
     observer.current.observe(node);
-  }, [loading, hasMore, query, resultsQuery]);
+  }, [loading, hasMore, query, resultsKey, searchKey]);
 
   // Load rekomendasi personal dari cache yang sama dengan Home.jsx
   useEffect(() => {
-    if (query) return; // Don't need recommendations if searching
+    if (query) return undefined; // Don't need recommendations if searching
+    let cancelled = false;
+    const controller = new AbortController();
     const cached = readRecommendationCache();
     const parsedRecs = cached?.data;
     if (parsedRecs) {
       try {
-        const { isAllowed } = createCatalogFilter();
         if (parsedRecs.list) {
           parsedRecs.list = parsedRecs.list.filter(isAllowed);
         }
@@ -72,10 +105,8 @@ export default function SearchMobile() {
     
     // Fetch discovery sections
     const fetchDiscovery = async () => {
-      const { isGenreHidden, isAllowed } = createCatalogFilter();
-
       const processData = (data) => {
-        if (!data || !data.sections) return [];
+        if (cancelled || !data || !data.sections) return [];
         const filteredSections = data.sections
           .filter(sec => {
             if (sec.title) {
@@ -118,26 +149,34 @@ export default function SearchMobile() {
       } else {
         setLoadingLatest(true);
         try {
-          const data = await fetchHome();
+          const data = await fetchHome({ signal: controller.signal });
+          if (cancelled) return;
           const filteredSections = processData(data);
-          if (filteredSections.length > 0) {
+          if (!cancelled && filteredSections.length > 0) {
             setHomeCache(filteredSections);
             writeHomeCache(filteredSections);
           }
         } catch (err) {
-          console.error("Failed to fetch discovery:", err);
+          if (cancelled || isAbortError(err)) return;
+          if (!isCatalogRequiredError(err)) {
+            console.error("Failed to fetch discovery:", err);
+          }
         } finally {
-          setLoadingLatest(false);
+          if (!cancelled) setLoadingLatest(false);
         }
       }
     };
     fetchDiscovery();
-  }, [query]);
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [query, filterSignature]);
 
   // Handle Search Fetching
   useEffect(() => {
-    if (resultsQuery !== query) {
-      setResultsQuery(query);
+    if (resultsKey !== searchKey) {
+      setResultsKey(searchKey);
       setResults([]);
       setPage(1);
       setHasMore(true);
@@ -147,19 +186,21 @@ export default function SearchMobile() {
     }
 
     let cancelled = false;
+    const controller = new AbortController();
     const fetchResults = async () => {
       if (!query.trim() || !hasMore) return;
 
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(query)}&page=${page}`);
-        const data = await res.json();
+        const res = await fetch(
+          `/api/search?q=${encodeURIComponent(query)}&page=${page}`,
+          { signal: controller.signal },
+        );
+        const data = await readCatalogJson(res);
         if (cancelled) return;
-        if (data.error) throw new Error(data.error);
 
         const rawResults = data.results || [];
-        const { isAllowed } = createCatalogFilter();
         const filtered = rawResults.filter(isAllowed);
         setResults(prev => {
           const existingSlugs = new Set(prev.map(p => p.slug));
@@ -171,15 +212,26 @@ export default function SearchMobile() {
           setHasMore(false);
         }
       } catch (err) {
-        if (!cancelled) setError(err.message);
+        if (cancelled || isAbortError(err)) return;
+        setError(catalogErrorText(err, 'Pencarian gagal. Coba lagi.'));
       } finally {
         if (!cancelled) setLoading(false);
       }
     };
 
     fetchResults();
-    return () => { cancelled = true; };
-  }, [query, page, resultsQuery, hasMore]);
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [query, page, resultsKey, searchKey, hasMore]);
+
+  useEffect(() => {
+    setResults((prev) => {
+      const next = prev.filter(isAllowed);
+      return next.length === prev.length ? prev : next;
+    });
+  }, [isAllowed]);
 
   return (
     <main className="search-main">
@@ -258,8 +310,8 @@ export default function SearchMobile() {
       </div>
 
       {error && (
-        <div className="text-red-400 text-center mb-8 bg-red-400/10 py-3 border border-red-400/20">
-          Error: {error}
+        <div role="alert" className="text-red-400 text-center mb-8 bg-red-400/10 py-3 border border-red-400/20">
+          {error}
         </div>
       )}
 

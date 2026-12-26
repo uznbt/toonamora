@@ -124,6 +124,8 @@ function MangaCard({
           <img
             src={cover}
             alt={manga.title}
+            width="120"
+            height="160"
             className="h-full w-full object-cover"
             loading="lazy"
             decoding="async"
@@ -177,6 +179,8 @@ function MangaCard({
           <img
             src={cover}
             alt={manga.title || ''}
+            width="240"
+            height="320"
             loading="lazy"
             decoding="async"
             onLoad={() => setCoverState('loaded')}

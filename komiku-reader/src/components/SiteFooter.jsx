@@ -12,6 +12,10 @@ const FOOTER_LINKS = [
   { label: 'GitHub', href: 'https://github.com/uznbt/toonamora' },
   { label: 'Rilis', href: 'https://github.com/uznbt/toonamora/releases' },
   { label: 'Lisensi', href: 'https://github.com/uznbt/toonamora/blob/main/LICENSE' },
+  { label: 'Privasi', to: '/privasi' },
+  { label: 'Ketentuan', to: '/ketentuan' },
+  { label: 'Tentang', to: '/tentang' },
+  { label: 'Kontak', to: '/kontak' },
 ];
 
 export default function SiteFooter() {

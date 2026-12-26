@@ -99,7 +99,14 @@ function DownloadCover({ src: rawSrc, title, className }) {
   return (
     <span className={className} aria-hidden="true">
       {src ? (
-        <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" />
+        <img
+          src={src}
+          alt=""
+          width="96"
+          height="96"
+          loading="lazy"
+          referrerPolicy="no-referrer"
+        />
       ) : (
         title.slice(0, 1)
       )}

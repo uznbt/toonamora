@@ -5,7 +5,13 @@ import MangaCard from '../components/MangaCard';
 import GenreCard from '../components/GenreCard';
 import MangaTileSkeleton from '../components/MangaTileSkeleton';
 import { createGenreMatcher, normalizeGenreKey, readHiddenGenres } from '../lib/genreFilters';
-import { fetchGenres } from '../lib/catalogApi';
+import {
+  catalogErrorText,
+  fetchGenres,
+  isAbortError,
+  isCatalogRequiredError,
+  readCatalogJson,
+} from '../lib/catalogApi';
 import './Pustaka.css';
 
 const DEFAULT_SHELF = 'populer-update';
@@ -105,21 +111,29 @@ export default function Pustaka() {
     return list;
   }, [rawGenreParam]);
   const [apiGenres, setApiGenres] = useState([]);
-  const [genreRevision, setGenreRevision] = useState(0);
+  const [hiddenGenres, setHiddenGenres] = useState(() => readHiddenGenres());
+  const [reloadToken, setReloadToken] = useState(0);
   const [genreOpen, setGenreOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    fetchGenres()
+    const controller = new AbortController();
+    fetchGenres({ signal: controller.signal })
       .then((data) => {
         if (!cancelled && Array.isArray(data?.genres)) setApiGenres(data.genres);
       })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
+      .catch((err) => {
+        if (cancelled || isAbortError(err)) return;
+        if (!isCatalogRequiredError(err)) console.error('Failed to load genres:', err);
+      });
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [reloadToken]);
 
   useEffect(() => {
-    const refresh = () => setGenreRevision((value) => value + 1);
+    const refresh = () => setHiddenGenres(readHiddenGenres());
     window.addEventListener('toonamora:genres-changed', refresh);
     window.addEventListener('toonamora:settings', refresh);
     return () => {
@@ -164,11 +178,9 @@ export default function Pustaka() {
     return merged;
   }, [apiGenres]);
 
-  const hiddenGenres = readHiddenGenres();
-  const hiddenKey = hiddenGenres.map(genreMatchKey).filter(Boolean).sort().join('|');
   const genreMatcher = useMemo(
-    () => createGenreMatcher(readHiddenGenres()),
-    [hiddenKey],
+    () => createGenreMatcher(hiddenGenres),
+    [hiddenGenres],
   );
   const visibleGenres = useMemo(
     () => allGenres.filter((item) => !genreMatcher.isGenreHidden(item.slug, item.label)),
@@ -193,10 +205,10 @@ export default function Pustaka() {
   const blockedOnly = selectedGenres.length > 0 && activeSelectedGenres.length === 0;
   const blockedGenreNames = blockedSelectedGenres.map(genreLabelFor);
   const genreParam = activeSelectedGenres.join(',');
-  const activeKey = `${tipe}|${genreParam}|${blockedOnly ? 'blocked' : 'open'}`;
+  const hiddenGenresKey = hiddenGenres.map(genreMatchKey).filter(Boolean).sort().join('|');
+  const activeKey = `${tipe}|${genreParam}|${blockedOnly ? 'blocked' : 'open'}|${hiddenGenresKey}`;
   const activeGenreKeys = new Set(activeSelectedGenres.map(genreMatchKey));
   const [genreQuery, setGenreQuery] = useState('');
-  const [reloadToken, setReloadToken] = useState(0);
   const [catalog, setCatalog] = useState({
     key: activeKey,
     page: 1,
@@ -261,11 +273,7 @@ export default function Pustaka() {
     params.set('page', String(catalog.page));
 
     fetch(`/api/pustaka?${params.toString()}`, { signal: controller.signal })
-      .then(async (response) => {
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data?.error || 'Katalog tidak dapat dimuat.');
-        return data;
-      })
+      .then((response) => readCatalogJson(response))
       .then((data) => {
         if (cancelled) return;
         const list = Array.isArray(data?.results) ? data.results : [];
@@ -284,14 +292,14 @@ export default function Pustaka() {
         });
       })
       .catch((error) => {
-        if (cancelled || error?.name === 'AbortError') return;
+        if (cancelled || isAbortError(error)) return;
         setCatalog((current) => (
           current.key === activeKey
             ? {
                 ...current,
                 loading: false,
                 loadingMore: false,
-                error: error?.message || 'Katalog tidak dapat dimuat.',
+                error: catalogErrorText(error, 'Katalog tidak dapat dimuat.'),
               }
             : current
         ));

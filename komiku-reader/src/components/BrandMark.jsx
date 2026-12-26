@@ -20,6 +20,8 @@ export default function BrandMark({ className = '', decorative = true }) {
     <img
       src={celebrationIconUrl(theme, 512)}
       alt={decorative ? '' : 'ToonAmora'}
+      width="512"
+      height="512"
       className={className}
       aria-hidden={decorative ? 'true' : undefined}
       draggable="false"

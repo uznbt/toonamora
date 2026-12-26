@@ -264,7 +264,7 @@ export function isGenreHidden(slug, label, hiddenGenres) {
   return createGenreMatcher(hiddenGenres).isGenreHidden(slug, label);
 }
 
-function readBlockedSlugs() {
+export function readBlockedSlugs() {
   try {
     const parsed = JSON.parse(localStorage.getItem('local_blocked_slugs') || '[]');
     if (!Array.isArray(parsed)) return new Set();
@@ -274,7 +274,7 @@ function readBlockedSlugs() {
   }
 }
 
-function readUserAge() {
+export function readUserAge() {
   try {
     return parseInt(localStorage.getItem('komiku_user_age') || '99', 10) || 99;
   } catch {
@@ -282,25 +282,37 @@ function readUserAge() {
   }
 }
 
+export function readCatalogFilterSettings() {
+  return {
+    hiddenGenres: readHiddenGenres(),
+    blockedSlugs: readBlockedSlugs(),
+    userAge: readUserAge(),
+  };
+}
+
 /**
- * Build the catalog visibility predicate once from localStorage. Hidden genres,
- * blocked slugs and user age are precomputed so list filtering doesn't parse
- * or re-normalize settings for every card.
+ * Build the catalog visibility predicate once from explicit settings or
+ * localStorage. Passing the settings from React state keeps render paths free
+ * of storage reads.
  */
-export function createCatalogFilter() {
-  const hiddenGenres = readHiddenGenres();
-  const matcher = createGenreMatcher(hiddenGenres);
-  const blockedSlugs = readBlockedSlugs();
-  const userAge = readUserAge();
+export function createCatalogFilter({ hiddenGenres, blockedSlugs, userAge } = {}) {
+  const resolvedHidden = hiddenGenres !== undefined ? hiddenGenres : readHiddenGenres();
+  const matcher = createGenreMatcher(resolvedHidden);
+  const resolvedBlocked = blockedSlugs instanceof Set
+    ? blockedSlugs
+    : (Array.isArray(blockedSlugs) ? new Set(blockedSlugs) : readBlockedSlugs());
+  const resolvedAge = Number.isFinite(Number(userAge)) && Number(userAge) > 0
+    ? Number(userAge)
+    : readUserAge();
 
   const isAllowed = (item) => {
     if (!item) return false;
-    if (item.slug && blockedSlugs.has(item.slug)) return false;
+    if (item.slug && resolvedBlocked.has(item.slug)) return false;
     if (item.rating) {
       const match = String(item.rating).match(/(\d+)\+/);
       if (match) {
         const reqAge = parseInt(match[1], 10);
-        if (userAge < reqAge) return false;
+        if (resolvedAge < reqAge) return false;
       }
     }
     const itemGenres = [
@@ -313,9 +325,9 @@ export function createCatalogFilter() {
   };
 
   return {
-    hiddenGenres,
-    blockedSlugs,
-    userAge,
+    hiddenGenres: resolvedHidden,
+    blockedSlugs: resolvedBlocked,
+    userAge: resolvedAge,
     isGenreHidden: matcher.isGenreHidden,
     isTextHidden: matcher.isTextHidden,
     isAllowed,

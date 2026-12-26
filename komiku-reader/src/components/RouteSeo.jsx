@@ -15,6 +15,29 @@ const TYPE_LABELS = {
   manhua: 'Manhua',
 };
 
+const TRUST_PAGES = {
+  '/privasi': {
+    heading: 'Kebijakan Privasi',
+    title: 'Kebijakan Privasi | ToonAmora',
+    description: 'Kebijakan privasi ToonAmora: data yang tersimpan di perangkat, akun opsional, notifikasi, dan cara menghapus data kamu.',
+  },
+  '/ketentuan': {
+    heading: 'Ketentuan Layanan',
+    title: 'Ketentuan Layanan | ToonAmora',
+    description: 'Ketentuan penggunaan ToonAmora untuk membaca manga, manhwa, dan manhua bahasa Indonesia di web dan aplikasi.',
+  },
+  '/tentang': {
+    heading: 'Tentang ToonAmora',
+    title: 'Tentang ToonAmora | Rak Baca Manga Indonesia',
+    description: 'ToonAmora adalah rak baca independen untuk manga, manhwa, dan manhua bahasa Indonesia di web, Android, dan desktop.',
+  },
+  '/kontak': {
+    heading: 'Kontak',
+    title: 'Kontak dan Laporan | ToonAmora',
+    description: 'Hubungi pengelola ToonAmora untuk laporan bug, usulan fitur, atau permintaan konten melalui GitHub Issues resmi.',
+  },
+};
+
 const PRIVATE_PAGES = {
   '/bookmark': ['Koleksi', 'Koleksi manga yang disimpan di perangkat dan akun ToonAmora.'],
   '/notifikasi': ['Notifikasi', 'Notifikasi pembaruan chapter dan pengumuman dari ToonAmora.'],
@@ -119,6 +142,24 @@ function seoForLocation(pathname, search) {
       jsonLd: pageGraph('SearchResultsPage', title, description, `${base}${canonicalPath}`, [
         ['Beranda', `${base}/`],
         ['Cari', `${base}${canonicalPath}`],
+      ]),
+    };
+  }
+
+  if (TRUST_PAGES[pathname]) {
+    const page = TRUST_PAGES[pathname];
+    const canonicalPath = pathname;
+    const url = `${base}${canonicalPath}`;
+    const pageType = pathname === '/kontak' ? 'ContactPage' : 'WebPage';
+    return {
+      title: page.title,
+      description: page.description,
+      canonicalPath,
+      robots: DEFAULT_ROBOTS,
+      type: 'website',
+      jsonLd: pageGraph(pageType, page.heading, page.description, url, [
+        ['Beranda', `${base}/`],
+        [page.heading, url],
       ]),
     };
   }

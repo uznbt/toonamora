@@ -5,7 +5,8 @@ final class Sitemap
 {
     public const CHUNK_SIZE = 5000;
     private const CACHE_TTL = 3600;
-    private const CACHE_VERSION = 'v3';
+    private const CACHE_VERSION = 'v4';
+    private const PAGES_LASTMOD = '2026-12-26';
 
     public static function handle(string $part): void
     {
@@ -84,11 +85,16 @@ final class Sitemap
             'pustaka?tipe=manhua',
             'download',
             'cari',
+            'privasi',
+            'ketentuan',
+            'tentang',
+            'kontak',
         ];
         $out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
         $out .= "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n";
         foreach ($paths as $path) {
-            $out .= '  <url><loc>' . self::xml($base . '/' . $path) . '</loc></url>' . "\n";
+            $out .= '  <url><loc>' . self::xml($base . '/' . $path) . '</loc>'
+                . '<lastmod>' . self::PAGES_LASTMOD . '</lastmod></url>' . "\n";
         }
         $out .= "</urlset>\n";
         return $out;

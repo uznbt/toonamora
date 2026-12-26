@@ -184,16 +184,22 @@ final class Http
         if ($host !== 'toonamora.my.id' && $host !== 'www.toonamora.my.id') {
             return;
         }
+        $method = self::method();
+        $uri = (string)($_SERVER['REQUEST_URI'] ?? '/');
+        if ($uri === '' || $uri[0] !== '/') {
+            $uri = '/';
+        }
+        // Host kanonik adalah apex. www -> apex hanya untuk GET/HEAD;
+        // permintaan API non-GET tetap dilayani agar body tidak hilang.
+        if ($host === 'www.toonamora.my.id' && ($method === 'GET' || $method === 'HEAD')) {
+            header('Location: https://toonamora.my.id' . $uri, true, 301);
+            exit;
+        }
         if (self::isSecure()) {
             return;
         }
-        $method = self::method();
         if ($method === 'GET' || $method === 'HEAD') {
-            $uri = (string)($_SERVER['REQUEST_URI'] ?? '/');
-            if ($uri === '' || $uri[0] !== '/') {
-                $uri = '/';
-            }
-            header('Location: https://' . $host . $uri, true, 301);
+            header('Location: https://toonamora.my.id' . $uri, true, 301);
             exit;
         }
         // Redirect 301 pada POST akan menghilangkan body (termasuk token/body

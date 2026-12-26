@@ -35,6 +35,10 @@ const Login = lazy(() => import('./pages/Login'));
 const Signup = lazy(() => import('./pages/Signup'));
 const Account = lazy(() => import('./pages/Account'));
 const SettingsPage = lazy(() => import('./pages/Settings'));
+const PrivacyPage = lazy(() => import('./pages/Trust').then((mod) => ({ default: mod.PrivacyPage })));
+const TermsPage = lazy(() => import('./pages/Trust').then((mod) => ({ default: mod.TermsPage })));
+const AboutPage = lazy(() => import('./pages/Trust').then((mod) => ({ default: mod.AboutPage })));
+const ContactPage = lazy(() => import('./pages/Trust').then((mod) => ({ default: mod.ContactPage })));
 
 // Objek halaman harus stabil: kalau dibuat ulang di body App, referensinya
 // berubah tiap navigasi dan memaksa pager membandingkan ulang semua pane.
@@ -268,6 +272,10 @@ export default function App() {
                 <Route path="/cari" element={<SearchMobile />} />
                 <Route path="/unduhan" element={<Downloads />} />
                 <Route path="/download" element={<DownloadApp />} />
+                <Route path="/privasi" element={<PrivacyPage />} />
+                <Route path="/ketentuan" element={<TermsPage />} />
+                <Route path="/tentang" element={<AboutPage />} />
+                <Route path="/kontak" element={<ContactPage />} />
                 <Route path="/manga/:slug" element={<MangaDetail />} />
                 <Route path="/manhwa/:slug" element={<MangaDetail />} />
                 <Route path="/manhua/:slug" element={<MangaDetail />} />
