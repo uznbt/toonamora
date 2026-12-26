@@ -876,6 +876,10 @@ jobs:
           - Judul yang sudah punya chapter offline menunggu penyegaran detail
             dari sumber paling lama 1 detik; pembaruan chapter tetap berjalan
             di latar belakang.
+          - Pemrosesan chapter offline lebih cepat: halaman tinggi cukup
+            didecode sekali lalu dipotong paralel maksimal 4 thread, daftar
+            unduhan hanya memeriksa satu berkas per chapter, dan posisi chapter
+            di Reader tidak dicari ulang di setiap render.
 
           Periksa SHA256SUMS.txt untuk checksum semua berkas.
           EOF
