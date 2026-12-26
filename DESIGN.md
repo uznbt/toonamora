@@ -184,7 +184,7 @@ Scrollbar disembunyikan di seluruh aplikasi lewat `scrollbar-width: none`, `-ms-
 
 ### Tab, chip, dan filter
 
-- `.segmented`: deretan tab underline, gap 1.15rem, border bawah `--ui-line`, tombol min-height 2.25rem, 0.73rem 700; aktif memakai teks utama dan `inset 0 -2px 0 var(--ui-accent)`. Di beranda ponsel tab melebar sama rata, min-height 2.5rem.
+- `.segmented`: deretan tab underline, gap 1.15rem, border bawah `--ui-line`, tombol min-height 2.25rem, 0.73rem 700, label rata tengah vertikal (inline-flex center, padding bawah 2 px setebal indikator); aktif memakai teks utama dan `inset 0 -2px 0 var(--ui-accent)`. Di beranda ponsel tab melebar sama rata, min-height 2.5rem.
 - `.detail-tabs` hanya tampil di 767 px ke bawah: scroll horizontal, gap 1.2rem, min-height 2.5rem, underline aksen 2 px.
 - `.chip`: min-height 1.9rem, radius 8 px, border `--ui-line`, 0.58rem 800; pressed mengisi aksen penuh dengan tinta aksen. Dipakai untuk filter chapter.
 - Chip genre detail `.detail-genre`: radius 4 px, 0.55rem 700 uppercase, border garis; berupa tautan ke `/pustaka?genre=<slug>` memakai normalisasi `normalizeGenreKey` sehingga mengetuk genre langsung membuka Pustaka dengan filter genre tersebut.
