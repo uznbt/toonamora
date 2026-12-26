@@ -786,6 +786,11 @@ button.chapter-link {
 }
 
 /* ---------- Detail judul yang tertahan filter genre ---------- */
+.detail-main.blocked-genre-page .detail-hero { border-bottom: 0; }
+.detail-main.blocked-genre-page .detail-meta { border-top: 0; }
+.detail-main.blocked-genre-page .detail-meta-item { border-bottom: 0; }
+.app:has(.detail-main.blocked-genre-page) .site-footer { border-top: 0; }
+
 .detail-main.blocked-genre-page .blocked-work-title {
   font-family: var(--font-display);
 }
