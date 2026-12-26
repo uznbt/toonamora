@@ -629,7 +629,12 @@ final class Seo
         $esc = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
         if (preg_match('~<title>.*?</title>~is', $html)) {
-            $html = preg_replace('~<title>.*?</title>~is', '<title>' . $esc($title) . '</title>', $html, 1) ?? $html;
+            $html = preg_replace_callback(
+                '~<title>.*?</title>~is',
+                static fn(): string => '<title>' . $esc($title) . '</title>',
+                $html,
+                1
+            ) ?? $html;
         } else {
             $html = self::beforeHead($html, '<title>' . $esc($title) . '</title>');
         }

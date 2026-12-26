@@ -209,8 +209,13 @@ final class WebPush
     }
 
     /** @param array<string,string> $headers */
-    public static function authorizeAdmin(array $headers, string $method, string $path, ?int $now = null): void
-    {
+    public static function authorizeAdmin(
+        array $headers,
+        string $method,
+        string $path,
+        string $body = '',
+        ?int $now = null
+    ): void {
         $publicKey = self::adminPublicKey();
         $now ??= time();
         $lower = [];
@@ -235,7 +240,10 @@ final class WebPush
         if (!is_string($signature) || strlen($signature) !== 64) {
             throw new RuntimeException('tanda tangan admin push tidak valid');
         }
-        $message = $timestampRaw . "\n" . $nonce . "\n" . strtoupper($method) . "\n" . $path;
+        // Body ikut ditandatangani agar daftar `fids` pada prune tidak bisa
+        // diubah di perjalanan tanpa merusak tanda tangan.
+        $message = $timestampRaw . "\n" . $nonce . "\n" . strtoupper($method) . "\n" . $path
+            . "\n" . hash('sha256', $body);
         if (!self::verifyEd25519($publicKey, $message, $signature)) {
             throw new RuntimeException('tanda tangan admin push salah');
         }

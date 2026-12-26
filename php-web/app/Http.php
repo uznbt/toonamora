@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 final class Http
 {
+    private const MAX_JSON_BODY = 2 * 1024 * 1024;
+
     /** @var array<string,string> */
     private static array $headers = [];
     private static string $corsOrigin = '';
@@ -186,14 +188,21 @@ final class Http
             return;
         }
         $method = self::method();
-        if ($method !== 'GET' && $method !== 'HEAD') {
-            return;
+        if ($method === 'GET' || $method === 'HEAD') {
+            $uri = (string)($_SERVER['REQUEST_URI'] ?? '/');
+            if ($uri === '' || $uri[0] !== '/') {
+                $uri = '/';
+            }
+            header('Location: https://' . $host . $uri, true, 301);
+            exit;
         }
-        $uri = (string)($_SERVER['REQUEST_URI'] ?? '/');
-        if ($uri === '' || $uri[0] !== '/') {
-            $uri = '/';
-        }
-        header('Location: https://' . $host . $uri, true, 301);
+        // Redirect 301 pada POST akan menghilangkan body (termasuk token/body
+        // JSON), jadi tolak di origin bila koneksi belum HTTPS. Edge Cloudflare
+        // tetap wajib mengaktifkan Always Use HTTPS / redirect rule.
+        http_response_code(426);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo Util::jsonEncode(['error' => 'HTTPS wajib untuk permintaan ini.', 'code' => 'https_required']);
         exit;
     }
 
@@ -411,14 +420,22 @@ final class Http
         exit;
     }
 
+    /** @return string|null null bila body melebihi batas. */
+    public static function rawBody(int $maxBytes = self::MAX_JSON_BODY): ?string
+    {
+        $limit = max(1, $maxBytes);
+        $raw = file_get_contents('php://input', false, null, 0, $limit + 1);
+        if ($raw === false || strlen($raw) > $limit) {
+            return null;
+        }
+        return $raw;
+    }
+
     /** @return array{0:bool,1:mixed} */
     public static function jsonBody(): array
     {
-        $raw = file_get_contents('php://input', false, null, 0, 2 * 1024 * 1024 + 1);
-        if ($raw === false || strlen($raw) > 2 * 1024 * 1024) {
-            return [false, null];
-        }
-        if (trim($raw) === '') {
+        $raw = self::rawBody();
+        if ($raw === null || trim($raw) === '') {
             return [false, null];
         }
         $decoded = json_decode($raw, true);

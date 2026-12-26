@@ -28,7 +28,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::extract::{ConnectInfo, Query, Request};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
@@ -3834,10 +3834,16 @@ async fn api_push_unregister(
 
 /// Workflow-only listing. Requests are signed with the service key that
 /// matches `web_push::ADMIN_PUBLIC_KEY_B64`.
-async fn api_push_subscriptions(headers: HeaderMap) -> Response {
+async fn api_push_subscriptions(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Response {
     if let Err(err) =
-        web_push::authorize_admin(&headers, "GET", "/api/push/subscriptions")
+        web_push::authorize_admin(&headers, "GET", "/api/push/subscriptions", b"")
     {
+        if !allow_push_request(peer, &headers, "push_admin_fail") {
+            return push_rate_limited();
+        }
         return error(StatusCode::UNAUTHORIZED, err);
     }
     match web_push::list_subscriptions() {
@@ -3847,17 +3853,24 @@ async fn api_push_subscriptions(headers: HeaderMap) -> Response {
 }
 
 async fn api_push_prune(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
-    payload: Result<Json<Value>, axum::extract::rejection::JsonRejection>,
+    body: Bytes,
 ) -> Response {
-    if let Err(err) = web_push::authorize_admin(&headers, "POST", "/api/push/prune") {
+    if body.len() > 2 * 1024 * 1024 {
+        return error(StatusCode::PAYLOAD_TOO_LARGE, "Permintaan terlalu besar");
+    }
+    if let Err(err) = web_push::authorize_admin(&headers, "POST", "/api/push/prune", &body) {
+        if !allow_push_request(peer, &headers, "push_admin_fail") {
+            return push_rate_limited();
+        }
         return error(StatusCode::UNAUTHORIZED, err);
     }
-    let body = match payload {
-        Ok(Json(value)) => value,
+    let value: Value = match serde_json::from_slice(&body) {
+        Ok(value) => value,
         Err(_) => return error(StatusCode::BAD_REQUEST, "JSON tidak valid"),
     };
-    let fids: Vec<String> = body
+    let fids: Vec<String> = value
         .get("fids")
         .and_then(Value::as_array)
         .map(|items| {

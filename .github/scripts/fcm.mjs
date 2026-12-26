@@ -1,4 +1,4 @@
-import { createPrivateKey, createSign, randomBytes, sign } from 'node:crypto';
+import { createHash, createPrivateKey, createSign, randomBytes, sign } from 'node:crypto';
 
 /** Reads the Firebase service account secret and validates its key fields. */
 export function loadServiceAccount() {
@@ -79,10 +79,11 @@ export function loadPushAdminKey() {
   }
 }
 
-function signedPushHeaders(key, method, path) {
+function signedPushHeaders(key, method, path, bodyText) {
   const timestamp = Math.floor(Date.now() / 1000);
   const nonce = randomBytes(18).toString('base64url');
-  const message = `${timestamp}\n${nonce}\n${method}\n${path}`;
+  const bodyHash = createHash('sha256').update(bodyText ?? '', 'utf8').digest('hex');
+  const message = `${timestamp}\n${nonce}\n${method}\n${path}\n${bodyHash}`;
   const signature = sign(null, Buffer.from(message), key).toString('base64');
   return {
     'x-toonamora-timestamp': String(timestamp),
@@ -92,12 +93,13 @@ function signedPushHeaders(key, method, path) {
 }
 
 async function pushAdminRequest(path, method, body, key) {
-  const headers = signedPushHeaders(key, method, path);
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const bodyText = body === undefined ? undefined : JSON.stringify(body);
+  const headers = signedPushHeaders(key, method, path, bodyText);
+  if (bodyText !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch(`${PUSH_API_BASE}${path}`, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: bodyText,
     signal: AbortSignal.timeout(30000),
   });
   const text = await response.text();

@@ -14,7 +14,7 @@ declare(strict_types=1);
 final class RateLimit
 {
     /** @var array<int,string> */
-    private const FAIL_CLOSED_BUCKETS = ['pdf_attempt', 'share_render', 'tool'];
+    private const FAIL_CLOSED_BUCKETS = ['pdf_attempt', 'share_render', 'tool', 'push_admin_fail'];
 
     /**
      * @return bool true bila request masih dalam batas, false bila melebihi.

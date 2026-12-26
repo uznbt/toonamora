@@ -11,6 +11,7 @@ require_once __DIR__ . '/app/bootstrap.php';
 Config::load();
 Http::init();
 Http::maybeHttpsRedirect();
+Http::securityHeaders();
 
 function toonamora_tool_respond(int $status, array $payload): void
 {
@@ -23,7 +24,9 @@ function toonamora_tool_respond(int $status, array $payload): void
 }
 
 $token = Config::get('tool_token', '');
-if (!is_string($token) || trim($token) === '') {
+// Token minimal 32 karakter agar endpoint maintenance tidak aktif dengan
+// token pendek/placeholder.
+if (!is_string($token) || strlen(trim($token)) < 32) {
     http_response_code(404);
     header('Content-Type: text/plain; charset=utf-8');
     echo "Not Found\n";
@@ -38,7 +41,11 @@ if ($method !== 'POST') {
 
 $input = $_POST;
 if ($input === [] && str_contains(strtolower(Http::header('content-type')), 'application/json')) {
-    $decoded = json_decode((string)file_get_contents('php://input'), true);
+    $raw = Http::rawBody();
+    if ($raw === null) {
+        toonamora_tool_respond(413, ['error' => 'Permintaan terlalu besar']);
+    }
+    $decoded = json_decode((string)$raw, true);
     if (is_array($decoded)) {
         $input = $decoded;
     }

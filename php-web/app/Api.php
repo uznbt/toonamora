@@ -1724,19 +1724,29 @@ final class Api
         Http::ok(['ok' => true, 'removed' => $removed > 0]);
     }
 
-    private static function apiPushSubscriptions(): void
+    private static function authorizePushAdmin(string $method, string $path, string $body = ''): void
     {
         try {
-            WebPush::authorizeAdmin(
-                WebPush::requestHeaders(),
-                Http::method(),
-                '/api/push/subscriptions'
-            );
+            WebPush::authorizeAdmin(WebPush::requestHeaders(), $method, $path, $body);
         } catch (Throwable $e) {
-            error_log('[TOONAMORA] ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+            if (!RateLimit::allow(
+                'push_admin_fail',
+                Http::clientIp(),
+                self::PUSH_RATE_LIMIT,
+                self::PUSH_RATE_WINDOW_SECONDS
+            )) {
+                Http::error(429, 'Terlalu banyak permintaan.', [
+                    'Retry-After' => (string)self::PUSH_RATE_WINDOW_SECONDS,
+                ]);
+            }
+            error_log('[TOONAMORA] push admin auth gagal: ' . $e->getMessage());
             Http::error(401, 'Tidak diizinkan.');
-            return;
         }
+    }
+
+    private static function apiPushSubscriptions(): void
+    {
+        self::authorizePushAdmin('GET', '/api/push/subscriptions');
         try {
             $subscriptions = WebPush::listSubscriptions();
         } catch (Throwable $e) {
@@ -1748,19 +1758,13 @@ final class Api
 
     private static function apiPushPrune(): void
     {
-        try {
-            WebPush::authorizeAdmin(
-                WebPush::requestHeaders(),
-                'POST',
-                '/api/push/prune'
-            );
-        } catch (Throwable $e) {
-            error_log('[TOONAMORA] ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
-            Http::error(401, 'Tidak diizinkan.');
-            return;
+        $rawBody = Http::rawBody();
+        if ($rawBody === null) {
+            Http::error(413, 'Permintaan terlalu besar');
         }
-        [$ok, $body] = self::jsonPayload();
-        if (!$ok) {
+        self::authorizePushAdmin('POST', '/api/push/prune', $rawBody);
+        $body = json_decode($rawBody, true);
+        if (trim($rawBody) === '' || json_last_error() !== JSON_ERROR_NONE) {
             Http::error(400, 'JSON tidak valid');
         }
         $fids = [];

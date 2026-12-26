@@ -15,6 +15,7 @@ use base64::Engine as _;
 use ring::signature::{ED25519, UnparsedPublicKey};
 use rusqlite::{Connection, params};
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 
 use crate::util;
 
@@ -276,6 +277,7 @@ fn verify_admin_request_with_key(
     headers: &HeaderMap,
     method: &str,
     path: &str,
+    body: &[u8],
     now: u64,
     public_key: &[u8],
 ) -> Result<(), String> {
@@ -303,7 +305,10 @@ fn verify_admin_request_with_key(
     if signature.len() != 64 {
         return Err("tanda tangan admin push tidak valid".to_string());
     }
-    let message = format!("{timestamp}\n{nonce}\n{method}\n{path}");
+    // Body ikut ditandatangani agar daftar `fids` pada prune tidak bisa
+    // diubah di perjalanan tanpa merusak tanda tangan.
+    let body_hash = hex::encode(Sha256::digest(body));
+    let message = format!("{timestamp}\n{nonce}\n{method}\n{path}\n{body_hash}");
     if !verify_ed25519(public_key, message.as_bytes(), &signature) {
         return Err("tanda tangan admin push salah".to_string());
     }
@@ -311,9 +316,14 @@ fn verify_admin_request_with_key(
 }
 
 /// Authenticate a workflow request signed with `PUSH_API_PRIVATE_KEY`.
-pub fn authorize_admin(headers: &HeaderMap, method: &str, path: &str) -> Result<(), String> {
+pub fn authorize_admin(
+    headers: &HeaderMap,
+    method: &str,
+    path: &str,
+    body: &[u8],
+) -> Result<(), String> {
     let public_key = admin_public_key()?;
-    verify_admin_request_with_key(headers, method, path, now_secs(), &public_key)
+    verify_admin_request_with_key(headers, method, path, body, now_secs(), &public_key)
 }
 
 #[cfg(test)]
@@ -389,7 +399,8 @@ mod tests {
         let public_key = keypair.public_key().as_ref().to_vec();
         let now = 1_800_000_000u64;
         let nonce = format!("nonce-web-push-{}", now);
-        let message = format!("{now}\n{nonce}\nGET\n/api/push/subscriptions");
+        let empty_hash = hex::encode(Sha256::digest(b""));
+        let message = format!("{now}\n{nonce}\nGET\n/api/push/subscriptions\n{empty_hash}");
         let signature = base64::engine::general_purpose::STANDARD
             .encode(keypair.sign(message.as_bytes()).as_ref());
         let mut headers = HeaderMap::new();
@@ -401,6 +412,7 @@ mod tests {
             &headers,
             "GET",
             "/api/push/subscriptions",
+            b"",
             now,
             &public_key
         )
@@ -409,6 +421,7 @@ mod tests {
             &headers,
             "GET",
             "/api/push/subscriptions",
+            b"",
             now,
             &public_key
         )
@@ -417,6 +430,7 @@ mod tests {
             &headers,
             "GET",
             "/api/push/prune",
+            b"",
             now,
             &public_key
         )
@@ -425,7 +439,55 @@ mod tests {
             &headers,
             "GET",
             "/api/push/subscriptions",
+            b"",
             now + MAX_CLOCK_SKEW_SECS + 1,
+            &public_key
+        )
+        .is_err());
+
+        let prune_body = br#"{"fids":["dL7xQ2m9Vk3pR8sT1uW4yA"]}"#;
+        let tampered_body = br#"{"fids":[]}"#;
+        let prune_nonce = format!("nonce-prune-{}", now);
+        let prune_hash = hex::encode(Sha256::digest(prune_body));
+        let prune_message =
+            format!("{now}\n{prune_nonce}\nPOST\n/api/push/prune\n{prune_hash}");
+        let prune_signature = base64::engine::general_purpose::STANDARD
+            .encode(keypair.sign(prune_message.as_bytes()).as_ref());
+        let mut prune_headers = HeaderMap::new();
+        prune_headers.insert(TIMESTAMP_HEADER, HeaderValue::from_str(&now.to_string()).unwrap());
+        prune_headers.insert(
+            NONCE_HEADER,
+            HeaderValue::from_str(&prune_nonce).unwrap(),
+        );
+        prune_headers.insert(
+            SIGNATURE_HEADER,
+            HeaderValue::from_str(&prune_signature).unwrap(),
+        );
+
+        assert!(verify_admin_request_with_key(
+            &prune_headers,
+            "POST",
+            "/api/push/prune",
+            tampered_body,
+            now,
+            &public_key
+        )
+        .is_err());
+        assert!(verify_admin_request_with_key(
+            &prune_headers,
+            "POST",
+            "/api/push/prune",
+            prune_body,
+            now,
+            &public_key
+        )
+        .is_ok());
+        assert!(verify_admin_request_with_key(
+            &prune_headers,
+            "POST",
+            "/api/push/prune",
+            prune_body,
+            now,
             &public_key
         )
         .is_err());

@@ -44,6 +44,7 @@ return [
     // Opsional: token GitHub untuk endpoint /api/releases (menaikkan kuota API GitHub).
     'github_token' => '',
 
-    // Opsional: rahasia untuk menjalankan tools lewat web (tidak diaktifkan bila kosong).
+    // Opsional: rahasia acak minimal 32 karakter untuk tools lewat web
+    // (tidak diaktifkan bila kosong atau kurang dari 32 karakter).
     'tool_token' => '',
 ];

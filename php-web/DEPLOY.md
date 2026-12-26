@@ -29,11 +29,16 @@ Upload **isi** folder `php-web/` ke document root situs (misalnya
 - `frontend/.well-known/assetlinks.json`
 
 Jangan hapus `.htaccess` karena mengatur rewrite API, SPA, service worker, dan
-memblokir akses langsung ke `storage/`, `app/`, `tools/`, `cron/`.
+memblokir akses langsung ke `storage/`, `app/`, `tools/`, `cron/`. Aturan
+`.htaccess` hanya berlaku di Apache/LiteSpeed; jika memakai Nginx atau server
+lain, blokir path yang sama di konfigurasi server dan pastikan
+`storage/config.php` tidak dapat diakses publik.
 
 Folder `storage/` harus dapat ditulis proses PHP (umumnya `755` atau `775`,
 jangan `777`). Subfolder `storage/cache`, `storage/tmp`, `storage/logs`, dan
 `storage/catalog` dibuat otomatis oleh aplikasi/importer bila belum ada.
+Batasi izin `storage/config.php` ke `600` (atau `640` bila perlu dibaca grup
+proses PHP) karena berisi kredensial database dan token.
 
 ## 3. Konfigurasi
 
@@ -55,8 +60,10 @@ Salin `config.example.php` menjadi `storage/config.php`, lalu sesuaikan:
 - `push_public_key`: public key admin push (32 byte base64). Default sudah
   berisi key produksi ToonAmora; samakan dengan key di GitHub Actions pengirim
   notifikasi.
-- `tool_token`: isi dengan rahasia acak panjang **hanya saat ingin memakai
-  `tool.php`**. Bila kosong, `tool.php` mengembalikan 404.
+- `tool_token`: isi dengan rahasia acak **minimal 32 karakter** (mis.
+  `php -r 'echo bin2hex(random_bytes(32)), "\n";'`) hanya saat ingin memakai
+  `tool.php`. Bila kosong atau kurang dari 32 karakter, `tool.php` mengembalikan
+  404. Kosongkan lagi setelah maintenance selesai.
 
 Jangan pernah commit `storage/config.php` atau membagikan token/password.
 
@@ -162,7 +169,9 @@ curl -X POST -H 'X-Toonamora-Tool-Token: TOKEN' \
 - Pengiriman notifikasi tetap dilakukan oleh GitHub Actions (v1.0.97+) yang
   membaca `GET /api/push/subscriptions` dan memanggil `POST /api/push/prune`
   dengan tanda tangan admin Ed25519. Pastikan `push_public_key` di
-  `storage/config.php` sama dengan public key yang dipakai Actions.
+  `storage/config.php` sama dengan public key yang dipakai Actions. Tanda
+  tangan mencakup timestamp, nonce, method, path, dan SHA-256 body; workflow
+  Actions dan server harus memakai format yang sama.
 - Bila memakai domain selain `toonamora.my.id`, sesuaikan `site_url` dan
   tambahkan domain tersebut ke Authorized Domains di Firebase Console.
 
@@ -206,7 +215,10 @@ Langkah aktivasi (butuh akses akun Cloudflare + DNS registrar):
 1. Tambahkan `toonamora.my.id` ke Cloudflare, lalu ganti nameserver di
    registrar (saat ini `ns1/ns2.domainmurah.net`) ke nameserver Cloudflare.
 2. Atur SSL/TLS ke **Full (strict)**.
-3. Buat **Cache Rules**:
+3. Aktifkan **Always Use HTTPS** (SSL/TLS → Edge Certificates) atau Redirect
+   Rule HTTP→HTTPS. Aplikasi juga menolak POST non-HTTPS ke domain kanonik
+   dengan `426`, karena redirect 301 pada POST akan menghilangkan body.
+4. Buat **Cache Rules**:
    - `/api/proxy_image*` → cache eligible, Edge TTL dan Browser TTL
      **respect origin** (origin mengirim cache publik + `immutable`).
    - Opsional endpoint publik: `/api/genres`, `/api/catalog/status`,
@@ -218,7 +230,7 @@ Langkah aktivasi (butuh akses akun Cloudflare + DNS registrar):
      browser saja.
    - Aset statis `/assets/*` sudah memakai `immutable` 1 tahun dan bisa
      dicache otomatis oleh Cloudflare.
-4. Setelah aktif, uji header respons: gambar harus memiliki `cf-cache-status`
+5. Setelah aktif, uji header respons: gambar harus memiliki `cf-cache-status`
    dan request kedua sebaiknya `HIT`.
 
 ## 9. Cek pasca-deploy
