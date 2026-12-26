@@ -1121,6 +1121,7 @@ pub async fn detail(slug: &str, filters: &UserFilters) -> Result<Value, (u16, Va
                     &detail.metadata,
                     &detail.source,
                     &detail.source_label,
+                    &[],
                 ),
             ),
         ));

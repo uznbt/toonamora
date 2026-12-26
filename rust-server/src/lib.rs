@@ -78,6 +78,7 @@ pub(crate) fn blocked_identity(
     metadata: &BTreeMap<String, String>,
     source: &str,
     source_label: &str,
+    sources: &[Value],
 ) -> Value {
     let title = title.trim();
     let cover = util::to_proxy_image_url(cover);
@@ -127,6 +128,9 @@ pub(crate) fn blocked_identity(
     let source_label = source_label.trim();
     if !source_label.is_empty() {
         identity.insert("sourceLabel".to_string(), json!(source_label));
+    }
+    if !sources.is_empty() {
+        identity.insert("sources".to_string(), json!(sources));
     }
     Value::Object(identity)
 }
@@ -608,6 +612,9 @@ fn detail_response(
         return None;
     }
     if let Some(reason) = util::is_manga_blocked(&detail.genres, &detail.metadata, filters) {
+        let sources = selection
+            .map(|selection| selection.source_options())
+            .unwrap_or_default();
         return Some(blocked_response(
             &detail.genres,
             &detail.metadata,
@@ -621,6 +628,7 @@ fn detail_response(
                 &detail.metadata,
                 &detail.source,
                 &detail.source_label,
+                &sources,
             ),
         ));
     }
@@ -827,6 +835,7 @@ async fn api_external_manga(
                     && (filters.age < 18 || filters.blocked.iter().any(|genre| genre == "adult"));
                 let reason = util::is_manga_blocked(&genres, &metadata, filters);
                 if adult_blocked || reason.is_some() {
+                    let sources = selection.source_options();
                     let identity = blocked_identity(
                         value.get("title").and_then(Value::as_str).unwrap_or(""),
                         value.get("cover").and_then(Value::as_str).unwrap_or(""),
@@ -835,6 +844,7 @@ async fn api_external_manga(
                         &metadata,
                         value.get("source").and_then(Value::as_str).unwrap_or(""),
                         value.get("sourceLabel").and_then(Value::as_str).unwrap_or(""),
+                        &sources,
                     );
                     return blocked_response(
                         &genres,
@@ -1099,6 +1109,7 @@ async fn api_chapter(
                         &detail.metadata,
                         &detail.source,
                         &detail.source_label,
+                        &[],
                     ),
                 );
             }
@@ -5686,6 +5697,15 @@ mod tests {
             "Harem".to_string(),
             "Action".to_string(),
         ];
+        let sources = vec![json!({
+            "source": "cgbum",
+            "label": "CGBUM",
+            "slug": "cgbum~uji",
+            "type": "manhwa",
+            "chapter_count": 12,
+            "canonical": true,
+            "title": "Judul Uji",
+        })];
         let identity = blocked_identity(
             "Judul Uji",
             "https://img.cgbum.com/covers/uji/cover.webp",
@@ -5694,6 +5714,7 @@ mod tests {
             &metadata,
             "cgbum",
             "CGBUM",
+            &sources,
         );
         let payload = blocked_payload(&genres, &metadata, &filters, "", identity);
         assert_eq!(payload["code"], "genre_blocked");
@@ -5705,6 +5726,8 @@ mod tests {
         assert_eq!(payload["metadata"]["Penulis:"], "Penulis Uji");
         assert_eq!(payload["source"], "cgbum");
         assert_eq!(payload["sourceLabel"], "CGBUM");
+        assert_eq!(payload["sources"][0]["source"], "cgbum");
+        assert_eq!(payload["sources"][0]["chapter_count"], 12);
         assert!(payload["metadata"].get("_is_adult").is_none());
         assert!(
             payload["cover"]

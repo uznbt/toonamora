@@ -697,6 +697,7 @@ export default function MangaDetail() {
           metadata: cached.metadata && typeof cached.metadata === 'object' ? cached.metadata : {},
           source: cached.source || '',
           sourceLabel: cached.sourceLabel || '',
+          sources: Array.isArray(cached.sources) ? cached.sources : [],
         });
       } else {
         setBlockedGenres(null);
@@ -782,6 +783,7 @@ export default function MangaDetail() {
               metadata: data.metadata && typeof data.metadata === 'object' ? data.metadata : {},
               source: data.source || '',
               sourceLabel: data.sourceLabel || '',
+              sources: Array.isArray(data.sources) ? data.sources : [],
             });
             addBlocked(loadedCanonical);
             addBlocked(slug);
@@ -1232,6 +1234,17 @@ export default function MangaDetail() {
     const blockedSourceKey = String(blockedInfo?.source || manga?.source || '').trim().toLowerCase();
     const blockedSourceName = String(blockedInfo?.sourceLabel || manga?.sourceLabel || '').trim()
       || (blockedSourceKey ? sourceLabelFor(blockedSourceKey) : '');
+    const blockedSourceOptions = (Array.isArray(blockedInfo?.sources) && blockedInfo.sources.length > 0
+      ? blockedInfo.sources
+      : (Array.isArray(manga?.sources) ? manga.sources : []))
+      .filter((option) => option && String(option.source || '').trim() !== '');
+    const blockedSourcePicker = blockedSourceOptions.length > 1 ? blockedSourceOptions : [];
+    const blockedPrimarySource = blockedSourcePicker.find((option) => option.canonical)?.source
+      || blockedSourceKey
+      || 'komiku';
+    const blockedReaderMode = (blockedInfo?.readerExternal ?? manga?.readerExternal)
+      ? 'Katalog sumber luar'
+      : 'Reader in-app';
     const blockedMetaEntries = Object.entries(blockedMetaSource)
       .filter(([key, value]) => !key.startsWith('_') && typeof value === 'string' && value.trim() !== '');
     let blockedSplitIndex = blockedMetaEntries.findIndex(
@@ -1306,13 +1319,41 @@ export default function MangaDetail() {
           </aside>
 
           <div className="detail-content">
-            {blockedSourceName && (
+            {blockedSourcePicker.length > 0 ? (
+              <div className="detail-source-line detail-source-picker-wrap">
+                <span className="detail-source-picker-label">Sumber</span>
+                <div className="detail-source-picker" role="group" aria-label="Pilih sumber judul">
+                  {blockedSourcePicker.map((option) => {
+                    const optionSource = String(option.source || '').trim().toLowerCase();
+                    const isActive = optionSource === blockedSourceKey;
+                    const query = sourceQueryValue(optionSource, blockedPrimarySource);
+                    const href = `${mangaDetailPath(canonicalSlug, blockedTypeRaw || 'manga')}${query ? `?sumber=${encodeURIComponent(query)}` : ''}`;
+                    const label = option.label || sourceLabelFor(optionSource) || optionSource;
+                    const count = Number(option.chapter_count) || 0;
+                    return (
+                      <Link
+                        key={optionSource}
+                        to={href}
+                        replace
+                        aria-current={isActive ? 'true' : undefined}
+                        className={`detail-source-chip is-${optionSource}${isActive ? ' is-active' : ''}`}
+                        title={count > 0 ? `${label} · ${count} chapter` : label}
+                      >
+                        {label}
+                      </Link>
+                    );
+                  })}
+                </div>
+                <span className="detail-source-mode">{blockedReaderMode}</span>
+              </div>
+            ) : blockedSourceName ? (
               <div className="detail-source-line">
                 <span className={`detail-source${blockedSourceKey ? ` is-${blockedSourceKey}` : ''}`}>
                   {blockedSourceName}
                 </span>
+                <span>{blockedReaderMode}</span>
               </div>
-            )}
+            ) : null}
 
             {blockedTitle && <p className="detail-title blocked-work-title">{blockedTitle}</p>}
 

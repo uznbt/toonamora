@@ -701,9 +701,10 @@ final class Util
      *
      * @param array<string,mixed> $detail
      * @param array<string,mixed> $metadata
+     * @param array<int,mixed> $sources
      * @return array{title?:string,cover?:string,type?:string}
      */
-    private static function blockedIdentity(array $detail, array $metadata): array
+    private static function blockedIdentity(array $detail, array $metadata, array $sources = []): array
     {
         $identity = [];
         $title = trim((string)($detail['title'] ?? ''));
@@ -762,6 +763,28 @@ final class Util
         if ($sourceLabel !== '') {
             $identity['sourceLabel'] = $sourceLabel;
         }
+        $publicSources = [];
+        foreach ($sources as $option) {
+            if (!is_array($option)) {
+                continue;
+            }
+            $optionSource = trim((string)($option['source'] ?? ''));
+            if ($optionSource === '') {
+                continue;
+            }
+            $publicSources[] = [
+                'source' => $optionSource,
+                'label' => trim((string)($option['label'] ?? '')),
+                'slug' => trim((string)($option['slug'] ?? '')),
+                'type' => trim((string)($option['type'] ?? '')),
+                'chapter_count' => (int)($option['chapter_count'] ?? 0),
+                'canonical' => (bool)($option['canonical'] ?? false),
+                'title' => trim((string)($option['title'] ?? '')),
+            ];
+        }
+        if ($publicSources !== []) {
+            $identity['sources'] = $publicSources;
+        }
         return $identity;
     }
 
@@ -770,10 +793,16 @@ final class Util
      * @param array<string,mixed> $metadata
      * @param array{age:int,blocked:array<int,string>} $filters
      * @param array<string,mixed> $detail
+     * @param array<int,mixed> $sources
      * @return array{error:string,code:string,blocked_genres:array<int,string>}
      */
-    public static function blockedPayload(array $genres, array $metadata, array $filters, array $detail = []): array
-    {
+    public static function blockedPayload(
+        array $genres,
+        array $metadata,
+        array $filters,
+        array $detail = [],
+        array $sources = []
+    ): array {
         $reason = self::isMangaBlocked($genres, $metadata, $filters);
         $names = self::blockedGenreNames($genres, $metadata, $filters);
         if ($names !== []) {
@@ -781,13 +810,13 @@ final class Util
                 'error' => 'Genre terblokir: ' . implode(', ', $names),
                 'code' => 'genre_blocked',
                 'blocked_genres' => $names,
-            ] + self::blockedIdentity($detail, $metadata);
+            ] + self::blockedIdentity($detail, $metadata, $sources);
         }
         return [
             'error' => 'Konten terblokir: ' . ($reason ?? 'Konten tidak tersedia'),
             'code' => 'content_blocked',
             'blocked_genres' => [],
-        ] + self::blockedIdentity($detail, $metadata);
+        ] + self::blockedIdentity($detail, $metadata, $sources);
     }
 
     public static function stripTitlePrefix(string $raw): string

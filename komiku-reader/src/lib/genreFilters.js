@@ -247,11 +247,27 @@ export function blockedContextFromError(error) {
       ).map(([key, value]) => [key, String(value)]),
     )
     : {};
+  const sources = Array.isArray(data.sources)
+    ? data.sources
+      .filter((item) => item && typeof item === 'object' && String(item.source || '').trim() !== '')
+      .map((item) => ({
+        source: String(item.source || '').trim(),
+        label: String(item.label || '').trim(),
+        slug: String(item.slug || '').trim(),
+        type: String(item.type || '').trim(),
+        chapter_count: Number(item.chapter_count) || 0,
+        canonical: Boolean(item.canonical),
+        title: String(item.title || '').trim(),
+      }))
+    : [];
   const hasMetadata = Object.keys(metadata).length > 0;
-  if (!title && !cover && !type && !desc && !source && !sourceLabel && genres.length === 0 && !hasMetadata) {
+  if (
+    !title && !cover && !type && !desc && !source && !sourceLabel
+    && genres.length === 0 && sources.length === 0 && !hasMetadata
+  ) {
     return null;
   }
-  return { title, cover, type, desc, source, sourceLabel, genres, metadata };
+  return { title, cover, type, desc, source, sourceLabel, genres, metadata, sources };
 }
 
 // Some English genre names appear in Indonesian descriptions/titles on the

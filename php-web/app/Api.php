@@ -588,7 +588,7 @@ final class Api
         $metadata = is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [];
         $reason = Util::isMangaBlocked($genres, $metadata, $filters);
         if ($reason !== null) {
-            self::sendBlockedError($genres, $metadata, $filters, $detail);
+            self::sendBlockedError($genres, $metadata, $filters, $detail, self::blockedSourcesFor($selection, $detail));
         }
         $value = Models::detailToValue($detail);
         if (is_array($selection)) {
@@ -691,7 +691,7 @@ final class Api
         }
         $reason = Util::isMangaBlocked($genres, $metadata, $filters);
         if ($reason !== null) {
-            self::sendBlockedError($genres, $metadata, $filters, $detail);
+            self::sendBlockedError($genres, $metadata, $filters, $detail, self::blockedSourcesFor($selection, $detail));
         }
         $value = self::decorateDetailValue(Models::detailToValue($detail), $selection ?? []);
         Util::translateCovers($value);
@@ -851,9 +851,32 @@ final class Api
      * @param array<string,mixed> $metadata
      * @param array{age:int,blocked:array<int,string>} $filters
      */
-    private static function sendBlockedError(array $genres, array $metadata, array $filters, array $detail = []): void
+    private static function sendBlockedError(
+        array $genres,
+        array $metadata,
+        array $filters,
+        array $detail = [],
+        array $sources = []
+    ): void {
+        Http::json(403, Util::blockedPayload($genres, $metadata, $filters, $detail, $sources));
+    }
+
+    /**
+     * @param array<string,mixed>|null $selection
+     * @param array<string,mixed> $detail
+     * @return array<int,array<string,mixed>>
+     */
+    private static function blockedSourcesFor(?array $selection, array $detail = []): array
     {
-        Http::json(403, Util::blockedPayload($genres, $metadata, $filters, $detail));
+        $canonical = trim((string)($selection['canonical'] ?? $detail['canonical_slug'] ?? $detail['slug'] ?? ''));
+        if ($canonical === '') {
+            return [];
+        }
+        try {
+            return Aliases::sourceOptions($canonical);
+        } catch (Throwable) {
+            return [];
+        }
     }
 
     // ---------------------------------------------------------------- chapter
@@ -1521,7 +1544,7 @@ final class Api
             }
             $genres = is_array($detail['genres'] ?? null) ? $detail['genres'] : [];
             if (Util::isMangaBlocked($genres, $metadata, $filters) !== null) {
-                self::sendBlockedError($genres, $metadata, $filters, $detail);
+                self::sendBlockedError($genres, $metadata, $filters, $detail, self::blockedSourcesFor(['canonical' => $canonicalSlug], $detail));
             }
         }
 
