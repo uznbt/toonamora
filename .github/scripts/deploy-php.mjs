@@ -1,5 +1,6 @@
-// Sinkronkan kode PHP web reader ke cPanel lewat UAPI Fileman. Kredensial
-// hanya dibaca dari env GitHub Actions dan tidak pernah dicetak ke log.
+// Sinkronkan kode PHP web reader ke cPanel lewat UAPI Fileman lalu purge
+// cache URL publik yang berubah di Cloudflare. Kredensial hanya dibaca dari
+// env GitHub Actions dan tidak pernah dicetak ke log.
 // Folder frontend dan data runtime (storage/config.php, cache, katalog)
 // sengaja tidak disentuh.
 
@@ -16,6 +17,7 @@ for (const key of required) {
 
 const sourceDir = path.resolve(process.env.PHP_SRC_DIR || 'php-web');
 const remoteRoot = (process.env.REMOTE_PHP_DIR || '/home/omnitoon/public_html').replace(/\/+$/, '');
+const siteUrl = (process.env.SITE_URL || 'https://toonamora.my.id').replace(/\/+$/, '');
 
 let hostUrl;
 try {
@@ -99,6 +101,51 @@ function shouldSkip(rel) {
   if (rel === 'storage') return false;
   if (rel.startsWith('storage/')) return rel !== 'storage/.htaccess';
   return false;
+}
+
+async function purgeCloudflare(files) {
+  const token = process.env.CLOUDFLARE_API_TOKEN;
+  const zone = process.env.CLOUDFLARE_ZONE_ID;
+  if (!token || !zone) {
+    console.log('::warning::CLOUDFLARE_API_TOKEN/CLOUDFLARE_ZONE_ID belum diatur; purge cache Cloudflare dilewati.');
+    return 0;
+  }
+  const urls = [...new Set(files)].sort();
+  let purged = 0;
+  for (let i = 0; i < urls.length; i += 30) {
+    const chunk = urls.slice(i, i + 30);
+    let body = null;
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      let res;
+      try {
+        res = await fetch(
+          `https://api.cloudflare.com/client/v4/zones/${encodeURIComponent(zone)}/purge_cache`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ files: chunk }),
+          },
+        );
+        body = await res.json().catch(() => null);
+      } catch {
+        res = null;
+        body = null;
+      }
+      if (res?.ok && body?.success) break;
+      if (attempt === 4) {
+        const status = res ? `HTTP ${res.status}` : 'koneksi gagal';
+        throw new Error(
+          body ? `Cloudflare purge_cache: gagal (${status})` : `Cloudflare purge_cache: respons tidak valid (${status})`,
+        );
+      }
+      await sleep(attempt * 1500);
+    }
+    purged += chunk.length;
+  }
+  return purged;
 }
 
 function walkLocal(dir, prefix = '') {
@@ -199,7 +246,12 @@ for (const file of localFiles) {
   console.error(`::error::Ukuran remote tidak cocok untuk ${file.rel}: lokal=${file.size}, remote=${remoteSize ?? 'hilang'}`);
 }
 
+let purged = 0;
+if (mismatched === 0) {
+  const purgeUrls = localFiles.some((file) => file.rel === 'robots.txt') ? [`${siteUrl}/robots.txt`] : [];
+  purged = await purgeCloudflare(purgeUrls);
+}
 console.log(
-  `Deploy PHP cPanel selesai: upload=${uploaded} verifikasi=${verified}/${localFiles.length} mismatch=${mismatched}`,
+  `Deploy PHP cPanel selesai: upload=${uploaded} verifikasi=${verified}/${localFiles.length} mismatch=${mismatched} purge=${purged}`,
 );
 if (mismatched > 0) process.exit(1);

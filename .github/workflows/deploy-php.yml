@@ -34,6 +34,9 @@ jobs:
           CPANEL_HOST: ${{ secrets.CPANEL_HOST }}
           CPANEL_USER: ${{ secrets.CPANEL_USER }}
           CPANEL_API_TOKEN: ${{ secrets.CPANEL_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
           PHP_SRC_DIR: php-web
           REMOTE_PHP_DIR: /home/omnitoon/public_html
+          SITE_URL: https://toonamora.my.id
         run: node .github/scripts/deploy-php.mjs
