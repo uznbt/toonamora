@@ -69,6 +69,33 @@ fn error(status: StatusCode, message: impl Into<String>) -> Response {
     (status, Json(json!({ "error": message.into() }))).into_response()
 }
 
+fn blocked_response(
+    genres: &[String],
+    metadata: &BTreeMap<String, String>,
+    filters: &util::UserFilters,
+    fallback_reason: &str,
+) -> Response {
+    let names = util::blocked_genre_names(genres, metadata, filters);
+    if !names.is_empty() {
+        return error_value(
+            StatusCode::FORBIDDEN,
+            json!({
+                "error": format!("Genre terblokir: {}", names.join(", ")),
+                "code": "genre_blocked",
+                "blocked_genres": names,
+            }),
+        );
+    }
+    error_value(
+        StatusCode::FORBIDDEN,
+        json!({
+            "error": format!("Konten terblokir: {fallback_reason}"),
+            "code": "content_blocked",
+            "blocked_genres": [],
+        }),
+    )
+}
+
 fn error_value(status: StatusCode, value: Value) -> Response {
     (status, Json(value)).into_response()
 }
@@ -504,9 +531,11 @@ fn detail_response(
         return None;
     }
     if let Some(reason) = util::is_manga_blocked(&detail.genres, &detail.metadata, filters) {
-        return Some(error(
-            StatusCode::FORBIDDEN,
-            format!("Content blocked: {reason}"),
+        return Some(blocked_response(
+            &detail.genres,
+            &detail.metadata,
+            filters,
+            &reason,
         ));
     }
     let mut value = detail.to_value();
@@ -697,23 +726,27 @@ async fn api_external_manga(
                             .collect()
                     })
                     .unwrap_or_default();
-                let metadata: BTreeMap<String, String> = value
+                let mut metadata: BTreeMap<String, String> = value
                     .get("metadata")
                     .and_then(|metadata| serde_json::from_value(metadata.clone()).ok())
                     .unwrap_or_default();
-                let adult_blocked = value
+                let is_adult = value
                     .get("is_adult")
                     .and_then(Value::as_bool)
-                    .unwrap_or(false)
-                    && (filters.age < 18 || filters.blocked.iter().any(|genre| genre == "adult"));
-                if adult_blocked {
-                    return error(
-                        StatusCode::FORBIDDEN,
-                        "Content blocked: Konten 18+ diblokir",
-                    );
+                    .unwrap_or(false);
+                if is_adult {
+                    metadata.insert("_is_adult".to_string(), "1".to_string());
                 }
-                if let Some(reason) = util::is_manga_blocked(&genres, &metadata, filters) {
-                    return error(StatusCode::FORBIDDEN, format!("Content blocked: {reason}"));
+                let adult_blocked = is_adult
+                    && (filters.age < 18 || filters.blocked.iter().any(|genre| genre == "adult"));
+                let reason = util::is_manga_blocked(&genres, &metadata, filters);
+                if adult_blocked || reason.is_some() {
+                    return blocked_response(
+                        &genres,
+                        &metadata,
+                        filters,
+                        reason.as_deref().unwrap_or("Konten 18+ diblokir"),
+                    );
                 }
             }
             decorate_detail_value(&mut value, selection);
@@ -957,7 +990,12 @@ async fn api_chapter(
         if let Some(detail) = db::read_detail(&manga_slug) {
             if let Some(reason) = util::is_manga_blocked(&detail.genres, &detail.metadata, &filters)
             {
-                return error(StatusCode::FORBIDDEN, format!("Content blocked: {reason}"));
+                return blocked_response(
+                    &detail.genres,
+                    &detail.metadata,
+                    &filters,
+                    &reason,
+                );
             }
         }
     }

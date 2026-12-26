@@ -588,7 +588,7 @@ final class Api
         $metadata = is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [];
         $reason = Util::isMangaBlocked($genres, $metadata, $filters);
         if ($reason !== null) {
-            Http::error(403, 'Content blocked: ' . $reason);
+            self::sendBlockedError($genres, $metadata, $filters);
         }
         $value = Models::detailToValue($detail);
         if (is_array($selection)) {
@@ -691,7 +691,7 @@ final class Api
         }
         $reason = Util::isMangaBlocked($genres, $metadata, $filters);
         if ($reason !== null) {
-            Http::error(403, 'Content blocked: ' . $reason);
+            self::sendBlockedError($genres, $metadata, $filters);
         }
         $value = self::decorateDetailValue(Models::detailToValue($detail), $selection ?? []);
         Util::translateCovers($value);
@@ -846,6 +846,16 @@ final class Api
         Http::json($e->status, ['error' => 'Gagal memuat data dari sumber.']);
     }
 
+    /**
+     * @param array<int,mixed> $genres
+     * @param array<string,mixed> $metadata
+     * @param array{age:int,blocked:array<int,string>} $filters
+     */
+    private static function sendBlockedError(array $genres, array $metadata, array $filters): void
+    {
+        Http::json(403, Util::blockedPayload($genres, $metadata, $filters));
+    }
+
     // ---------------------------------------------------------------- chapter
 
     /** Batasi request per IP yang memaksa server mengambil data dari luar. */
@@ -934,13 +944,9 @@ final class Api
             if (is_bool($detail['is_adult'] ?? null)) {
                 $metadata['_is_adult'] = $detail['is_adult'] ? '1' : '0';
             }
-            $reason = Util::isMangaBlocked(
-                is_array($detail['genres'] ?? null) ? $detail['genres'] : [],
-                $metadata,
-                $filters
-            );
-            if ($reason !== null) {
-                Http::error(403, 'Content blocked: ' . $reason);
+            $genres = is_array($detail['genres'] ?? null) ? $detail['genres'] : [];
+            if (Util::isMangaBlocked($genres, $metadata, $filters) !== null) {
+                self::sendBlockedError($genres, $metadata, $filters);
             }
             return;
         }
@@ -972,13 +978,9 @@ final class Api
         if (is_bool($detail['is_adult'] ?? null)) {
             $metadata['_is_adult'] = $detail['is_adult'] ? '1' : '0';
         }
-        $reason = Util::isMangaBlocked(
-            is_array($detail['genres'] ?? null) ? $detail['genres'] : [],
-            $metadata,
-            $filters
-        );
-        if ($reason !== null) {
-            Http::error(403, 'Content blocked: ' . $reason);
+        $genres = is_array($detail['genres'] ?? null) ? $detail['genres'] : [];
+        if (Util::isMangaBlocked($genres, $metadata, $filters) !== null) {
+            self::sendBlockedError($genres, $metadata, $filters);
         }
     }
 
@@ -1517,13 +1519,9 @@ final class Api
             if (is_bool($detail['is_adult'] ?? null)) {
                 $metadata['_is_adult'] = $detail['is_adult'] ? '1' : '0';
             }
-            $reason = Util::isMangaBlocked(
-                is_array($detail['genres'] ?? null) ? $detail['genres'] : [],
-                $metadata,
-                $filters
-            );
-            if ($reason !== null) {
-                Http::error(403, 'Content blocked: ' . $reason);
+            $genres = is_array($detail['genres'] ?? null) ? $detail['genres'] : [];
+            if (Util::isMangaBlocked($genres, $metadata, $filters) !== null) {
+                self::sendBlockedError($genres, $metadata, $filters);
             }
         }
 

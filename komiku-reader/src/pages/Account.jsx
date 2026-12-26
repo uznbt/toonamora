@@ -363,8 +363,8 @@ export default function Account() {
             chapter offline tidak ikut disinkronkan.
           </p>
           <p className="account-fine">
-            {sync.summary.settings} pengaturan ikut disinkronkan. Cache gambar,
-            unduhan chapter, dan verifikasi umur tetap di perangkat ini.
+            {sync.summary.settings} pengaturan ikut disinkronkan. Cache gambar
+            dan unduhan chapter tetap di perangkat ini.
           </p>
         </div>
       </section>

@@ -49,11 +49,13 @@ export async function readCatalogJson(response) {
     if (code === 'catalog_required') {
       announceCatalogRequired();
     }
-    throw catalogError(
+    const error = catalogError(
       data?.error || `Server membalas ${response.status}`,
       response.status,
       code,
     );
+    error.data = data;
+    throw error;
   }
   return data;
 }

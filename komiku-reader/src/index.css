@@ -1887,21 +1887,6 @@ html.light .footer-wordmark .footer-light { display: none; }
   transform: translateX(calc(2.6rem - 2px - 2 * var(--settings-switch-pad) - var(--settings-switch-thumb)));
   background: var(--ui-accent-ink);
 }
-.settings-age-input {
-  width: 4rem;
-  height: 2.5rem;
-  border: 1px solid var(--ui-line);
-  border-radius: 6px;
-  background: var(--ui-bg);
-  color: var(--ui-accent);
-  font-size: 0.95rem;
-  font-weight: 800;
-  text-align: center;
-  appearance: textfield;
-}
-.settings-age-input:focus { border-color: var(--ui-accent); outline: none; }
-.settings-age-input::-webkit-inner-spin-button,
-.settings-age-input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .settings-select {
   min-width: 7.5rem;
   height: 2.5rem;
@@ -2069,97 +2054,6 @@ button:disabled { cursor: not-allowed; }
     margin-top: 1.9rem;
     text-align: left;
   }
-}
-
-/* ---------- Age gate ---------- */
-.age-gate {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  overflow-y: auto;
-  background: var(--ui-bg);
-  padding: 1.5rem;
-}
-.age-gate-grid {
-  display: grid;
-  width: min(1080px, 100%);
-  min-height: calc(100dvh - 3rem);
-  margin: 0 auto;
-  align-content: center;
-  gap: 2.5rem;
-}
-.age-gate-display {
-  margin-top: 1.2rem;
-  color: var(--ui-text);
-  font-family: "Bricolage Grotesque", sans-serif;
-  font-size: clamp(5rem, 20vw, 11rem);
-  font-weight: 800;
-  line-height: 0.8;
-  letter-spacing: -0.08em;
-}
-.age-gate-display span { color: var(--ui-accent); }
-.age-gate-lede {
-  margin-top: 1.4rem;
-  max-width: 42ch;
-  color: var(--ui-muted);
-  font-size: 0.9rem;
-  line-height: 1.7;
-}
-.age-gate-form {
-  max-width: 420px;
-  border-top: 2px solid var(--ui-text);
-  padding-top: 1.4rem;
-}
-.age-gate-form input {
-  width: 100%;
-  margin-top: 0.5rem;
-  border: 0;
-  border-bottom: 1px solid var(--ui-line);
-  border-radius: 0;
-  background: transparent;
-  color: var(--ui-text);
-  font-family: "Bricolage Grotesque", sans-serif;
-  font-size: 2.6rem;
-  font-weight: 700;
-  line-height: 1;
-  outline: none;
-  padding: 0.4rem 0 0.6rem;
-}
-.age-gate-form input::placeholder { color: var(--ui-line); }
-.age-gate-form input:focus { border-color: var(--ui-accent); }
-.age-gate .btn-primary:disabled {
-  border-color: var(--ui-line);
-  background: transparent;
-  color: var(--ui-muted);
-  opacity: 0.7;
-}
-.age-gate-app {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.9rem;
-  max-width: 420px;
-  margin-top: 1.6rem;
-  padding: 1rem;
-  border: 1px solid var(--ui-line);
-  border-radius: var(--ui-radius);
-  background: var(--ui-surface);
-}
-.age-gate-app-copy {
-  max-width: 28ch;
-  margin-top: 0.3rem;
-  color: var(--ui-muted);
-  font-size: 0.8rem;
-  line-height: 1.6;
-}
-.age-gate-app-btn { flex-shrink: 0; gap: 0.4rem; }
-@media (max-width: 420px) {
-  .age-gate-app-btn { width: 100%; }
-}
-@media (min-width: 860px) {
-  .age-gate { padding: 3rem; }
-  .age-gate-grid { grid-template-columns: 1.1fr 0.9fr; align-items: center; gap: 5rem; min-height: calc(100dvh - 6rem); }
 }
 
 /* ---------- 404 ---------- */
@@ -2492,7 +2386,7 @@ body,
 #ranking-section h3 {
   font-family: "Manrope", "Noto Sans JP Manji", "Noto Sans JP", "Noto Sans CJK JP", "Hiragino Sans", ui-sans-serif, sans-serif;
 }
-h1, h2, h3, h4, .manga-title, .font-display, .hero-title, .brand-name, .feed-title, .page-title, .notfound-page h1, .age-gate-display {
+h1, h2, h3, h4, .manga-title, .font-display, .hero-title, .brand-name, .feed-title, .page-title, .notfound-page h1 {
   font-family: "Bricolage Grotesque", "Noto Sans JP Manji", "Noto Sans JP", "Noto Sans CJK JP", "Hiragino Sans", "Manrope", sans-serif;
 }
 
@@ -2929,22 +2823,6 @@ html.light .nav-pop { box-shadow: 0 18px 40px rgba(23, 19, 15, 0.12); }
   font-size: 0.6rem;
   line-height: 1.5;
 }
-
-.nav-age-input {
-  width: 3.6rem;
-  height: 1.9rem;
-  border: 1px solid var(--ui-line);
-  border-radius: var(--ui-radius-sm);
-  background: var(--ui-bg);
-  color: var(--ui-text);
-  font-size: 0.78rem;
-  font-weight: 800;
-  text-align: center;
-}
-
-.nav-age-input:focus { border-color: var(--ui-accent); outline: none; }
-.nav-age-input::-webkit-inner-spin-button,
-.nav-age-input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 
 .nav-pop-list {
   min-height: 0;

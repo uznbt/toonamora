@@ -15,7 +15,6 @@ import { isMobileTabPagerRoute } from './lib/mobileTabs';
 import CatalogGate from './components/CatalogGate';
 import MangaTileSkeleton from './components/MangaTileSkeleton';
 
-import AgeGate from './components/AgeGate';
 import ReaderLoadingSkeleton from './components/ReaderLoadingSkeleton';
 import AuthLoadingSkeleton from './components/auth/AuthLoadingSkeleton';
 import DownloadLoadingSkeleton from './components/DownloadLoadingSkeleton';
@@ -47,7 +46,6 @@ const PAGER_PAGES = { Home, SearchMobile, Pustaka, Downloads };
 const MemoWindowControls = memo(WindowControls);
 const MemoSiteFooter = memo(SiteFooter);
 const MemoNotificationCenter = memo(NotificationCenter);
-const MemoAgeGate = memo(AgeGate);
 
 const PageLoader = () => (
   <main className="page-skeleton" aria-busy="true">
@@ -249,7 +247,6 @@ export default function App() {
       <CatalogGate>
       <MangaCacheContext.Provider value={mangaCacheValue}>
         <div className={`app ${isBarePage ? 'p-0' : 'desktop-shell pt-[51px] sm:pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}`}>
-          {!isDownloadPage && !isAuthPage && <MemoAgeGate />}
           <RouteSeo />
           <ScrollToTop />
           <DeepLinkBridge />

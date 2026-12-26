@@ -39,7 +39,7 @@
 |:---:|---|---|
 | 📚 | **Satu rak, banyak pilihan** | Katalog terkurasi luas dalam satu antarmuka. |
 | 🗂️ | **Pustaka terkurasi** | 34 genre pilihan dengan tab Manga, Manhwa, dan Manhua. Bukan daftar tag mentah seperti situs sumber. |
-| 🛡️ | **Filter orang tua** | Umur di bawah 18 otomatis menyembunyikan genre sensitif. Genre dewasa dipisah di Pengaturan dan bisa dinyalakan sendiri. |
+| 🛡️ | **Filter genre** | Genre sensitif disembunyikan secara default. Judul yang terblokir menampilkan tombol untuk membuka genre di judul itu saja, tanpa perlu mengisi umur. |
 | 📖 | **Reader yang nyaman** | Mode baca vertikal, riwayat chapter, dan bookmark tersimpan lokal. Scroll otomatis berhenti sebentar saat disentuh lalu lanjut sendiri, dengan pintasan keyboard lengkap (`Spasi`, `+`/`-`, `F`, `?`). Layar bisa dijaga tetap menyala dan orientasi dikunci di Android. Di akhir chapter ada batas dengan meter gulir; chapter berikutnya baru dimuat setelah batas itu ditarik dan dilepas. |
 | 🔐 | **Akun opsional** | Daftar dan masuk dengan username dan kata sandi untuk menyinkronkan bookmark, riwayat, dan pengaturan. Reader tetap bisa dipakai tanpa akun. |
 | 📥 | **Baca tanpa internet** | Di aplikasi, chapter offline ditandai centang, unduhan massal berjalan berurutan dengan progres halaman, dan simpan manual diprioritaskan. Di browser, tombol unduh langsung menghasilkan PDF. |
@@ -55,8 +55,9 @@
 Katalog bawaan per Desember 2026 berisi **±25.000 judul**. Pustaka memakai
 34 genre kurasi, sedangkan
 `/api/genres` menyediakan 230 genre dengan penanda `sensitive` untuk konten
-dewasa. Genre sensitif disembunyikan secara default dan bisa diaktifkan lewat
-**Pengaturan → Konten sensitif**.
+dewasa. Genre sensitif disembunyikan secara default; judul yang terblokir
+menampilkan layar **Genre terblokir** dengan tombol untuk menampilkan genre
+pada judul tersebut, atau kelola semuanya lewat **Pengaturan → Konten & filter**.
 
 ## Akun & sinkronisasi (opsional)
 

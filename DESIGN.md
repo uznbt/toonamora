@@ -112,11 +112,10 @@ Skala aktual (nilai CSS, bukan perkiraan):
 | Judul auth | `clamp(1.75rem, 3vw, 2.2rem)`, `-0.045em` | `clamp(2rem, 8.8vw, 2.55rem)`, `-0.05em` |
 | Search ponsel | `clamp(1.4rem, 4vw, 2rem)` Bricolage 700, `-0.03em`; mulai 768 menjadi Manrope 1rem di field tablet berbingkai dengan kaca pembesar di kiri dan panah di kanan | 1.05rem mulai 639 ke bawah |
 | 404 `.notfound-code` | `clamp(6rem, 24vw, 12rem)`, 800, `-0.09em`, line-height 0.75 | sama |
-| Age gate `.age-gate-display` | `clamp(5rem, 20vw, 11rem)`, 800, `-0.08em`, line-height 0.8 | sama |
 
 Catatan tracking:
 
-- Default heading `-0.025em`; hero `-0.045em`; halaman detail `-0.05em`; auth ponsel `-0.05em`; 404 `-0.09em`; age gate `-0.08em`; wordmark `-0.06em`.
+- Default heading `-0.025em`; hero `-0.045em`; halaman detail `-0.05em`; auth ponsel `-0.05em`; 404 `-0.09em`; wordmark `-0.06em`.
 - Body base memang 16 px, tetapi mayoritas teks UI memakai rem kecil di atas. Jangan mengklaim atau memaksakan "semua teks minimal 16 px di perangkat sentuh"; keterbacaan di ponsel dijaga lewat kontras, hierarki, bobot, dan target sentuh 2.3 sampai 2.75 rem.
 - Label mikro memakai uppercase dan tracking lebar (navigasi mobile 0.08em, label rail 0.1em, settings 0.08em, detail 0.09 sampai 0.13em). Kicker desktop sengaja kalimat biasa dengan warna aksen; di ponsel 639 px ke bawah ia berubah menjadi uppercase 0.62rem tracking 0.14em. Kicker di heading section beranda/beranda mobile disembunyikan oleh konteks.
 
@@ -194,7 +193,7 @@ Scrollbar disembunyikan di seluruh aplikasi lewat `scrollbar-width: none`, `-ms-
 
 ### Field dan switch
 
-- Field pengaturan: input umur 4rem x 2.5rem, radius 6 px, latar `--ui-bg`, teks aksen 0.95rem 800, angka spinner disembunyikan; select min-width 7.5rem, tinggi 2.5rem, radius 6 px, 0.8rem 700. Fokus memakai border aksen tanpa outline tambahan.
+- Field pengaturan: select min-width 7.5rem, tinggi 2.5rem, radius 6 px, 0.8rem 700. Fokus memakai border aksen tanpa outline tambahan.
 - Input akun: tinggi 2.8rem, radius 6 px, 0.85rem; fokus border aksen plus `box-shadow: 0 0 0 3px var(--ui-accent-soft)`.
 - Switch pengaturan: 2.6rem x 1.5rem, padding 0.2rem, thumb 1.1rem, radius pil, border garis saat mati; saat aktif latar dan border aksen, thumb `--ui-accent-ink` bergeser ke kanan.
 - Field auth memakai label mengambang di dalam control. Desktop (`>=901px`): tinggi control 3rem, label 0.88rem di tengah lalu naik ke border menjadi 0.7rem 700 saat fokus atau terisi, latar label memotong border dengan gradien dua warna permukaan. Ikon dekoratif di dalam field disembunyikan; tombol reveal tetap ada. Fokus memakai border aksen dan `inset 0 0 0 1px` aksen. Ponsel (`<=900px`): tinggi 3.35rem, radius 8 px, latar `--ui-surface-raised`, border `--ui-line-soft`, input 1rem, label awal 1rem, reveal 2.75rem.
@@ -212,7 +211,7 @@ Scrollbar disembunyikan di seluruh aplikasi lewat `scrollbar-width: none`, `-ms-
 
 ### Popover, sheet, dan dialog
 
-- Popover pengaturan desktop `.nav-pop`: lebar 340 px, permukaan solid, border `--ui-line`, radius 8 px, tinggi maksimal `min(78dvh, 560px)`, shadow 18/40 px, animasi `ui-fade-in-up` 0.16s. Isinya input umur (5 sampai 100), daftar genre dengan switch, tautan "Semua pengaturan" ke `/pengaturan`, dan tombol penuh "Terapkan perubahan".
+- Popover pengaturan desktop `.nav-pop`: lebar 340 px, permukaan solid, border `--ui-line`, radius 8 px, tinggi maksimal `min(78dvh, 560px)`, shadow 18/40 px, animasi `ui-fade-in-up` 0.16s. Isinya daftar genre dengan switch, tautan "Semua pengaturan" ke `/pengaturan`, dan tombol penuh "Terapkan perubahan".
 - Sheet reader ponsel: radius atas 8 px, tinggi maksimal `min(86dvh, 640px)`, permukaan solid, header sticky, padding bawah safe area, transisi transform 0.2s ease-out. Overlay `rgba(0,0,0,0.58)` dengan fade 0.18s.
 - Template `Sheet` (`components/Sheet.jsx`): satu komponen bersama untuk sheet aksi kartu judul dan daftar chapter reader. Di ponsel tampil sebagai bottom sheet penuh dengan pegangan seret, latar `--ui-surface`, radius atas 8 px, tinggi maksimal `min(86dvh, 640px)`, animasi masuk 0.28s cubic-bezier(0.22, 1, 0.36, 1), animasi keluar 0.2s ease-in, dan dapat ditutup dengan menyeret pegangan/header, mengetuk overlay, atau Escape. Mulai 768 px menjadi dialog tengah lebar maksimal 28rem. Header standar berisi judul, kicker opsional, lead opsional, dan tombol tutup; fokus terkunci di dalam dialog, scroll halaman dikunci, dan fokus dikembalikan saat ditutup. Selama terbuka, `Sheet` menyisipkan satu entri riwayat sementara sehingga gestur kembali Android atau tombol back browser menutup sheet lebih dulu tanpa berpindah halaman atau keluar aplikasi; menutup lewat tombol, overlay, seret, atau Escape juga membersihkan entri tersebut.
 - Sheet aksi kartu judul: baris aksi diganti di tempat oleh pemilih chapter saat "Pilih Chapter" ditekan, tanpa berpindah ke halaman detail. Daftar chapter dua kolom (tinggi maksimal `min(50dvh, 400px)`, scroll internal), baris 2.65rem dengan cek bulat berarea sentuh diperluas. Di sentuh, ketuk singkat di mana pun pada baris (termasuk di luar lingkaran cek) langsung toggle chapter itu saat jari diangkat; sentuh lingkaran cek langsung toggle saat jari masih menempel. Jika jari lalu digeser ≥12 px dari lingkaran, gestur yang sama berubah menjadi seleksi rentang dari chapter awal sampai chapter di bawah jari (melepas rentang bila chapter awal tadinya terpilih), dan menyeret balik ke arah chapter awal langsung menyusutkan rentang walaupun jari belum terangkat — menggeser lagi ke arah lain tetap dalam gestur pertama. Menggeser di luar lingkaran cek tanpa tahan lama selalu menggulir daftar tanpa menyeleksi; menahan ±450 ms di luar lingkaran lalu menggeser masuk mode seleksi rentang yang sama seperti menyentuh lingkaran. Rentang selalu dihitung dari snapshot pilihan awal sehingga tidak menumpuk; dekat tepi atas atau bawah daftar menggulir otomatis saat menyeleksi. Di desktop, klik baris untuk toggle dan seret untuk rentang. Baris atas berisi jumlah dipilih, "Pilih semua", "Kosongkan", dan footer berisi "Batal" di kiri serta aksi "Unduh (n)" (bila perangkat mendukung unduhan offline) dan "Antre (n)" sama lebar.
@@ -235,7 +234,7 @@ Scrollbar disembunyikan di seluruh aplikasi lewat `scrollbar-width: none`, `-ms-
 
 ## Shell dan navigasi
 
-Root `.app` adalah kolom flex setinggi minimal viewport. Halaman non-bare memakai kelas `desktop-shell` dengan `pt-[51px] sm:pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0`. Halaman bare (reader, auth, catalog, age gate) melepas padding itu beserta navbar, rail, footer, dan bottom nav.
+Root `.app` adalah kolom flex setinggi minimal viewport. Halaman non-bare memakai kelas `desktop-shell` dengan `pt-[51px] sm:pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0`. Halaman bare (reader, auth, catalog) melepas padding itu beserta navbar, rail, footer, dan bottom nav.
 
 ### Ringkasan breakpoint
 
@@ -398,7 +397,7 @@ Pustaka adalah halaman indeks, bukan feed kedua.
 - Grup "Preferensi": Tampilan, Konten & filter, Notifikasi, dan Penyimpanan (hanya bila unduhan offline didukung). Grup "Aplikasi" menyesuaikan kemampuan build: Pembaruan, Latar belakang, Mirror node, Buka tautan. "Dukungan": Traktir kopi dengan QR.
 - Subhalaman memakai query `&section=...`, judul detail 1.4rem (1.35rem di ponsel) dengan tombol kembali bulat 2.35rem berisi panah kembali melengkung yang sama seperti halaman lain. Posisi scroll menu diingat saat masuk dan keluar subhalaman.
 - Label grup uppercase 0.64rem 800 tracking 0.08em (0.63rem di ponsel). Baris pengaturan min-height 3.5rem, teks 0.95rem, deskripsi 0.76rem. Disclosure min-height 3.4rem dengan chevron berputar 0.18s.
-- Switch, input umur, dan select mengikuti spesifikasi komponen. Tombol aksi kecil pengaturan (bersihkan cache, periksa pembaruan, tautan) memakai radius 6 px, min-height 2.4rem, font 0.78rem 700; aksi destruktif memakai border dan teks `--ui-danger`.
+- Switch dan select mengikuti spesifikasi komponen. Tombol aksi kecil pengaturan (bersihkan cache, periksa pembaruan, tautan) memakai radius 6 px, min-height 2.4rem, font 0.78rem 700; aksi destruktif memakai border dan teks `--ui-danger`.
 - Panel "Terapkan perubahan" hanya muncul bila ada perubahan dan valid. Fixed di bawah, di ponsel di atas bottom nav (`bottom: calc(4.5rem + safe-area)`, native shell 4.5rem), mulai 768 px `bottom: 1.5rem`. Tombolnya lebar maksimal 560 px, min-height 3rem, radius 8 px, dengan animasi masuk 0.18s.
 
 ## Auth dan akun
@@ -431,7 +430,7 @@ Pustaka adalah halaman indeks, bukan feed kedua.
 - **Aplikasi unduh** (`/download`): hero dua kolom mulai 960 px. Kolom kanan desktop berisi QR statis `/download/qr-android.png` (kotak putih membulat 16rem, latar putih di kedua tema) dengan satu baris `Scan untuk unduh di Android.`; di bawah 960 px kolom itu kembali menampilkan tangkapan layar aplikasi. Fallback lazy route memakai kerangka `.dl-page-loading-*` di `index.css` dengan lebar, padding, hero, statistik, dan kartu yang sejajar halaman unduh, bukan kerangka beranda.
 - **Unduhan**: `.downloads-main` maks 1320 px, padding 1.5rem 1rem 7rem (2rem 1.5rem 5rem mulai 768 px). Header border bawah, sub 0.86rem line-height 1.65. Empty state memakai ikon aksen 1.6rem, judul Bricolage 1.35rem, salinan 0.86rem, dan tombol aksi. Progress unduhan 0.32rem radius pil dengan isian aksen (indeterminate 1.2s). Toast reader untuk umpan balik offline.
 - **404**: kolom maks 760 px, kicker "Jalan buntu", angka "404." raksasa warna aksen, h1 "Halaman tidak ditemukan", salinan 0.9rem, dua tombol: "Kembali ke beranda" dan "Cari komik".
-- **Age gate**: overlay penuh latar `--ui-bg`, ponsel satu kolom, mulai 860 px dua kolom dengan gap 5rem. Display raksasa `clamp(5rem, 20vw, 11rem)` dengan titik aksen, lede 0.9rem, form dengan border atas 2 px teks utama, input angka Bricolage 2.6rem bergaris bawah, tombol nonaktif menjadi outline muted. Kartu unduh aplikasi radius 12 px.
+- **Genre terblokir** (`BlockedGenreNotice`): memakai kerangka `.notfound-page` tanpa kode 404. Kicker "Filter genre", h1 "Genre terblokir", salinan berisi daftar genre judul yang sedang disembunyikan, lalu tiga aksi: "Tampilkan genre" (mengaktifkan hanya genre judul tersebut), kembali, dan "Atur filter" ke `/pengaturan?section=konten`.
 
 ## Reader
 

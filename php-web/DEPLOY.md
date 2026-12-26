@@ -225,7 +225,7 @@ Langkah aktivasi (butuh akses akun Cloudflare + DNS registrar):
      `/api/ui/status`, `/api/releases` → cache eligible, respect origin.
    - **Jangan** cache di edge: `/api/home`, `/api/pustaka`, `/api/search`,
      `/api/manga`, `/api/chapter`, `/api/download_chapter`, `/api/push/*`.
-     Responsnya bergantung pada header filter pengguna (umur/genre diblokir);
+     Responsnya bergantung pada header filter genre pengguna;
      endpoint tersebut memakai `Cache-Control: private` agar aman di cache
      browser saja.
    - Aset statis `/assets/*` sudah memakai `immutable` 1 tahun dan bisa

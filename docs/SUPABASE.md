@@ -9,11 +9,10 @@ untuk akun dan data pengguna:
 | `bookmarks` | Satu baris per judul yang disimpan |
 | `history` | Riwayat baca terakhir per judul, termasuk progress |
 | `read` | Chapter yang pernah dibuka, per judul |
-| `settings` | Tema, umur, filter genre, rekomendasi, retensi unduhan, autoscroll, preferensi notifikasi |
+| `settings` | Tema, filter genre, rekomendasi, retensi unduhan, autoscroll, preferensi notifikasi |
 
 Yang **tidak** disinkronkan: katalog `play.db.omz`, file chapter offline, cache
-gambar, posisi baca per halaman, verifikasi umur perangkat, status tunnel, dan
-`local_blocked_slugs`.
+gambar, posisi baca per halaman, status tunnel, dan `local_blocked_slugs`.
 
 ## 1. Buat project Supabase
 

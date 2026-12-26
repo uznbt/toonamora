@@ -40,15 +40,6 @@ const SETTINGS = {
     read: (raw) => (raw === 'light' ? 'light' : 'dark'),
     write: (value) => writeRaw('komiku-theme', value === 'light' ? 'light' : 'dark'),
   },
-  age: {
-    storageKey: 'komiku_user_age',
-    defaultValue: 18,
-    read: (raw) => {
-      const parsed = Number.parseInt(raw, 10);
-      return Number.isFinite(parsed) ? parsed : 18;
-    },
-    write: (value) => writeRaw('komiku_user_age', String(Number(value) || 18)),
-  },
   hiddenGenres: {
     storageKey: 'hidden_genres',
     defaultValue: [],

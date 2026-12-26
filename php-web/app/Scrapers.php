@@ -502,7 +502,7 @@ final class Scrapers
         }
         $reason = Util::isMangaBlocked($detail['genres'], $detail['metadata'], $filters);
         if ($reason !== null) {
-            throw new ScraperException(403, ['error' => 'Content blocked: ' . $reason]);
+            throw new ScraperException(403, Util::blockedPayload($detail['genres'], $detail['metadata'], $filters));
         }
         return $detail;
     }

@@ -91,8 +91,7 @@ export const EXPLICIT_GENRE_SLUGS = [
 ];
 
 export const DEFAULT_HIDDEN_GENRES = [...SENSITIVE_GENRE_SLUGS, ...EXPLICIT_GENRE_SLUGS];
-
-export const STRICT_HIDDEN_GENRES = [...DEFAULT_HIDDEN_GENRES, 'seinen'];
+export const GENRE_FILTER_MIGRATION = 'sensitive-genres-v1';
 
 // Keep aliases aligned with rust-server/src/util.rs normalize_genre_key so a
 // blocked genre matches the same entries the API filters.
@@ -192,6 +191,41 @@ export function readHiddenGenres() {
   }
 }
 
+export function revealGenres(genres) {
+  const keys = new Set(
+    (Array.isArray(genres) ? genres : [])
+      .map((genre) => normalizeGenreKey(genre))
+      .filter(Boolean),
+  );
+  if (keys.size === 0) return;
+  const next = readHiddenGenres().filter((genre) => !keys.has(normalizeGenreKey(genre)));
+  try {
+    localStorage.setItem('hidden_genres', JSON.stringify(next));
+    // Pilihan eksplisit pengguna tidak boleh ditimpa migrasi genre sensitif.
+    localStorage.setItem('genre_filter_migration', GENRE_FILTER_MIGRATION);
+  } catch {
+    /* localStorage penuh atau diblokir */
+  }
+}
+
+export function blockedGenresFromError(error) {
+  if (!error || Number(error.status) !== 403) return [];
+  const data = error.data && typeof error.data === 'object' ? error.data : {};
+  if (Array.isArray(data.blocked_genres)) {
+    const blocked = data.blocked_genres
+      .map((item) => String(item || '').trim())
+      .filter(Boolean);
+    if (blocked.length > 0) return [...new Set(blocked)];
+  }
+  const message = String(data.error || error.message || '');
+  if (data.code === 'genre_blocked' || error.code === 'genre_blocked' || /Genre terblokir:/i.test(message)) {
+    const tail = message.replace(/^.*?Genre terblokir:\s*/i, '');
+    const parsed = tail.split(',').map((item) => item.trim()).filter(Boolean);
+    if (parsed.length > 0) return [...new Set(parsed)];
+  }
+  return [];
+}
+
 // Some English genre names appear in Indonesian descriptions/titles on the
 // source site, so text matching checks these translations as well.
 const GENRE_TEXT_ALIASES = {
@@ -274,19 +308,10 @@ export function readBlockedSlugs() {
   }
 }
 
-export function readUserAge() {
-  try {
-    return parseInt(localStorage.getItem('komiku_user_age') || '99', 10) || 99;
-  } catch {
-    return 99;
-  }
-}
-
 export function readCatalogFilterSettings() {
   return {
     hiddenGenres: readHiddenGenres(),
     blockedSlugs: readBlockedSlugs(),
-    userAge: readUserAge(),
   };
 }
 
@@ -295,26 +320,16 @@ export function readCatalogFilterSettings() {
  * localStorage. Passing the settings from React state keeps render paths free
  * of storage reads.
  */
-export function createCatalogFilter({ hiddenGenres, blockedSlugs, userAge } = {}) {
+export function createCatalogFilter({ hiddenGenres, blockedSlugs } = {}) {
   const resolvedHidden = hiddenGenres !== undefined ? hiddenGenres : readHiddenGenres();
   const matcher = createGenreMatcher(resolvedHidden);
   const resolvedBlocked = blockedSlugs instanceof Set
     ? blockedSlugs
     : (Array.isArray(blockedSlugs) ? new Set(blockedSlugs) : readBlockedSlugs());
-  const resolvedAge = Number.isFinite(Number(userAge)) && Number(userAge) > 0
-    ? Number(userAge)
-    : readUserAge();
 
   const isAllowed = (item) => {
     if (!item) return false;
     if (item.slug && resolvedBlocked.has(item.slug)) return false;
-    if (item.rating) {
-      const match = String(item.rating).match(/(\d+)\+/);
-      if (match) {
-        const reqAge = parseInt(match[1], 10);
-        if (resolvedAge < reqAge) return false;
-      }
-    }
     const itemGenres = [
       ...(Array.isArray(item.db_genres) ? item.db_genres : []),
       ...(Array.isArray(item.genres) ? item.genres : []),
@@ -327,7 +342,6 @@ export function createCatalogFilter({ hiddenGenres, blockedSlugs, userAge } = {}
   return {
     hiddenGenres: resolvedHidden,
     blockedSlugs: resolvedBlocked,
-    userAge: resolvedAge,
     isGenreHidden: matcher.isGenreHidden,
     isTextHidden: matcher.isTextHidden,
     isAllowed,

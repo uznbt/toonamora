@@ -40,7 +40,7 @@ import {
   syncWebPush,
 } from '../lib/webPush';
 import { fetchGenres } from '../lib/catalogApi';
-import { DEFAULT_HIDDEN_GENRES, STRICT_HIDDEN_GENRES } from '../lib/genreFilters';
+import { DEFAULT_HIDDEN_GENRES } from '../lib/genreFilters';
 import {
   tunnelStatus,
   setTunnelEnabled,
@@ -194,8 +194,6 @@ export default function Settings({ layout = 'mobile' }) {
   const [initialDark, setInitialDark] = useState(document.documentElement.classList.contains('light') === false);
   const [smartRec, setSmartRec] = useState(true);
   const [initialSmartRec, setInitialSmartRec] = useState(true);
-  const [age, setAge] = useState(18);
-  const [initialAge, setInitialAge] = useState(18);
   const [retentionDays, setRetentionDays] = useState('0');
   const [initialRetentionDays, setInitialRetentionDays] = useState('0');
   const [autoDownloadNext, setAutoDownloadNext] = useState('0');
@@ -342,9 +340,6 @@ export default function Settings({ layout = 'mobile' }) {
     const recSaved = localStorage.getItem('komiku_smart_recommendation') !== 'false';
     setSmartRec(recSaved);
     setInitialSmartRec(recSaved);
-    const savedAge = parseInt(localStorage.getItem('komiku_user_age') || '18');
-    setAge(savedAge);
-    setInitialAge(savedAge);
     const savedRetention = localStorage.getItem('toonamora_download_retention_days') || '0';
     setRetentionDays(savedRetention);
     setInitialRetentionDays(savedRetention);
@@ -534,7 +529,6 @@ export default function Settings({ layout = 'mobile' }) {
     JSON.stringify([...inactiveGenres].sort()) !== JSON.stringify([...initialGenres].sort()) || 
     isDark !== initialDark ||
     smartRec !== initialSmartRec ||
-    age !== initialAge ||
     retentionDays !== initialRetentionDays ||
     autoDownloadNext !== initialAutoDownloadNext ||
     JSON.stringify(notifyPrefs) !== JSON.stringify(initialNotifyPrefs)
@@ -580,8 +574,6 @@ export default function Settings({ layout = 'mobile' }) {
       <span></span>
     </button>
   );
-
-  const ageValid = Number(age) >= 5 && Number(age) <= 100;
 
   const openLinkSettings = () => {
     try {
@@ -897,19 +889,7 @@ export default function Settings({ layout = 'mobile' }) {
   };
 
   const handleApplyChanges = () => {
-    const ageNum = parseInt(age);
-    if (!ageNum || ageNum < 5 || ageNum > 100) return;
-
-    localStorage.setItem('komiku_user_age', ageNum.toString());
-
-    // Auto-block sensitive content strictly if age is under 18
-    if (ageNum < 18) {
-      const union = Array.from(new Set([...inactiveGenres, ...STRICT_HIDDEN_GENRES]));
-      localStorage.setItem('hidden_genres', JSON.stringify(union));
-    } else {
-      localStorage.setItem('hidden_genres', JSON.stringify(inactiveGenres));
-    }
-
+    localStorage.setItem('hidden_genres', JSON.stringify(inactiveGenres));
     localStorage.setItem('komiku_smart_recommendation', smartRec.toString());
     localStorage.setItem('toonamora_download_retention_days', retentionDays);
     localStorage.setItem('toonamora_auto_download_next', autoDownloadNext);
@@ -966,7 +946,7 @@ export default function Settings({ layout = 'mobile' }) {
     {
       key: 'konten',
       label: 'Konten & filter',
-      description: 'Umur, konten sensitif, genre umum',
+      description: 'Filter genre sensitif dan genre umum',
       icon: ShieldCheck,
     },
     {
@@ -1088,7 +1068,7 @@ export default function Settings({ layout = 'mobile' }) {
 
   const applyBar = hasChanges ? (
     <div className="settings-apply animate-fade-in-up">
-      <button type="button" onClick={handleApplyChanges} disabled={!ageValid}>
+      <button type="button" onClick={handleApplyChanges}>
         <Check className="h-4 w-4 stroke-[3]" />
         Terapkan perubahan
       </button>
@@ -1098,7 +1078,7 @@ export default function Settings({ layout = 'mobile' }) {
   const desktopApplyBar = hasChanges ? (
     <div className="settings-apply is-desktop animate-fade-in-up" role="status">
       <span className="settings-apply-copy">Perubahan belum disimpan</span>
-      <button type="button" onClick={handleApplyChanges} disabled={!ageValid}>
+      <button type="button" onClick={handleApplyChanges}>
         <Check className="h-4 w-4 stroke-[3]" />
         Terapkan perubahan
       </button>
@@ -1130,41 +1110,6 @@ export default function Settings({ layout = 'mobile' }) {
 
         {sectionKey === 'konten' && (
           <section className="settings-detail-body" aria-label="Konten & filter">
-            <div className="settings-list">
-              <div className="settings-row">
-                <div>
-                  <label htmlFor="settings-age" className="font-semibold">Umur kamu</label>
-                  <p className="mt-0.5 text-[11px] text-slate-500">Di bawah 18 otomatis menyaring genre sensitif.</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    id="settings-age"
-                    type="number"
-                    inputMode="numeric"
-                    aria-label="Umur Anda"
-                    value={age}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val === '') {
-                        setAge('');
-                      } else {
-                        const parsed = parseInt(val);
-                        if (!isNaN(parsed)) setAge(parsed);
-                      }
-                    }}
-                    onBlur={() => {
-                      const val = parseInt(age);
-                      if (isNaN(val) || val < 5) setAge(5);
-                      else if (val > 100) setAge(100);
-                      else setAge(val);
-                    }}
-                    className="settings-age-input"
-                  />
-                  <span className="text-xs text-slate-500">tahun</span>
-                </div>
-              </div>
-            </div>
-
             <section className="settings-group settings-group--tight" aria-labelledby="settings-sensitif">
               <h2 className="settings-disclosure-heading">
                 <button

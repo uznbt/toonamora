@@ -44,7 +44,7 @@ export function PrivacyPage() {
       <section>
         <h2>Data yang tersimpan di perangkat</h2>
         <p>
-          ToonAmora menyimpan pengaturan tampilan, konfirmasi umur, filter genre,
+          ToonAmora menyimpan pengaturan tampilan, filter genre,
           daftar blokir lokal, bookmark, riwayat baca, antrean baca, posisi halaman,
           unduhan offline, serta preferensi notifikasi di penyimpanan lokal browser
           atau aplikasi. Data ini tidak dikirim ke server kecuali kamu masuk ke akun.

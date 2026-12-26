@@ -57,7 +57,9 @@ import { useReaderBack } from '../lib/navigation';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { chapterShareUrl, shareLink } from '../lib/shareLink';
 import ReaderLoadingSkeleton from '../components/ReaderLoadingSkeleton';
+import BlockedGenreNotice from '../components/BlockedGenreNotice';
 import BackIcon from '../components/BackIcon';
+import { blockedGenresFromError } from '../lib/genreFilters';
 import Sheet from '../components/Sheet';
 import './Reader.css';
 
@@ -490,6 +492,7 @@ export default function Reader() {
   const [mangaInfo, setMangaInfo] = useState(initialDetail);
   const [detailLoading, setDetailLoading] = useState(!initialDetail);
   const [detailError, setDetailError] = useState(null);
+  const [blockedGenres, setBlockedGenres] = useState(null);
   const [savedChapterItems, setSavedChapterItems] = useState([]);
 
   const canonicalSlug = mangaInfo
@@ -1389,6 +1392,7 @@ export default function Reader() {
   useEffect(() => {
     let cancelled = false;
     setMangaChapters([]);
+    setBlockedGenres(null);
     const applyDetail = (data) => {
       setMangaInfo(data);
       if (Array.isArray(data?.chapters) && data.chapters.length > 0) {
@@ -1418,6 +1422,13 @@ export default function Reader() {
       .catch((err) => {
         if (cancelled) return;
         setDetailLoading(false);
+        const blocked = blockedGenresFromError(err);
+        if (blocked.length > 0 || (err?.status === 403 && err?.code === 'genre_blocked')) {
+          setBlockedGenres(blocked.length > 0 ? blocked : ['Sensitif']);
+          setDetailError(null);
+          setLoading(false);
+          return;
+        }
         if (!cached) {
           setMangaInfo(null);
           setMangaChapters([]);
@@ -1631,8 +1642,10 @@ export default function Reader() {
 
     apply();
     const chapter = loadedChapters[0];
+    if (!chapter) return undefined;
     const hasAllSizes = Boolean(
-      chapter?.sizes?.length === chapter?.pages?.length
+      chapter.sizes?.length
+      && chapter.sizes.length === chapter.pages?.length
       && chapter.sizes.every(Boolean)
     );
     if (hasAllSizes || !target) return undefined;
@@ -1732,6 +1745,12 @@ export default function Reader() {
         setReadingQueueUnavailable(slug, data.url, false);
       } catch (err) {
         if (cancelled || isAbortError(err)) return;
+        const blocked = blockedGenresFromError(err);
+        if (blocked.length > 0 || (err?.status === 403 && err?.code === 'genre_blocked')) {
+          setBlockedGenres(blocked.length > 0 ? blocked : ['Sensitif']);
+          setError(null);
+          return;
+        }
         setReadingQueueUnavailable(slug, fullUrl, true);
         setError(catalogErrorText(err, err.message || 'Gagal memuat chapter.'));
       } finally {
@@ -1806,6 +1825,12 @@ export default function Reader() {
         return true;
       } catch (err) {
         if (isAbortError(err)) return false;
+        const blocked = blockedGenresFromError(err);
+        if (blocked.length > 0 || (err?.status === 403 && err?.code === 'genre_blocked')) {
+          setBlockedGenres(blocked.length > 0 ? blocked : ['Sensitif']);
+          setNextLoadError('');
+          return false;
+        }
         if (!isCatalogRequiredError(err)) {
           console.error("Gagal memuat chapter selanjutnya:", err);
         }
@@ -2148,6 +2173,17 @@ export default function Reader() {
       observer.disconnect();
     };
   }, [loadedChapters, slug, selectedSource, primarySource, queueMode]);
+
+  if (blockedGenres?.length) {
+    return (
+      <BlockedGenreNotice
+        genres={blockedGenres}
+        title={mangaInfo?.title || ''}
+        onBack={goBackToDetail}
+        backLabel="Kembali ke detail"
+      />
+    );
+  }
 
   if (loading) {
     return (

@@ -738,6 +738,39 @@ pub fn is_manga_blocked(
     None
 }
 
+/// Daftar genre pada judul yang sedang diblokir filter pengguna.
+pub fn blocked_genre_names(
+    genres: &[String],
+    metadata: &std::collections::BTreeMap<String, String>,
+    filters: &UserFilters,
+) -> Vec<String> {
+    let blocked: std::collections::HashSet<String> = filters
+        .blocked
+        .iter()
+        .map(|genre| normalize_genre_key(genre))
+        .filter(|key| !key.is_empty())
+        .collect();
+    let mut names = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for genre in genres {
+        let label = genre.trim();
+        let key = normalize_genre_key(label);
+        if label.is_empty() || key.is_empty() || !blocked.contains(&key) || !seen.insert(key) {
+            continue;
+        }
+        names.push(label.to_string());
+    }
+    let adult_raw = metadata
+        .get("_is_adult")
+        .map(|value| value.trim().to_ascii_lowercase())
+        .unwrap_or_default();
+    let is_adult = matches!(adult_raw.as_str(), "1" | "true" | "yes");
+    if is_adult && (filters.age < 18 || blocked.contains("adult")) && !seen.contains("adult") {
+        names.push("Adult".to_string());
+    }
+    names
+}
+
 pub fn strip_title_prefix(raw: &str) -> String {
     raw.trim()
         .trim_start_matches("Baca Komik ")

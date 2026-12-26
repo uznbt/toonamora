@@ -6,7 +6,7 @@ import { AccountProviders } from './lib/AccountProviders.jsx'
 import { parseDeepLinkRoute } from './lib/deepLink.js'
 import { HOME_CACHE_KEY } from './lib/homeCache.js'
 import { fetchGenres, invalidateCatalogCache } from './lib/catalogApi.js'
-import { DEFAULT_HIDDEN_GENRES } from './lib/genreFilters.js'
+import { DEFAULT_HIDDEN_GENRES, GENRE_FILTER_MIGRATION } from './lib/genreFilters.js'
 import { startCelebrationThemeSync } from './lib/celebrationIcons.js'
 import './index.css'
 import './HomeMobile.css'
@@ -15,19 +15,23 @@ import './Catalog.css'
 import './components/GenreCard.css'
 import './HomeLayout.css'
 
-// Intercept all fetches to inject parental filters (age and blocked genres) to the server
+// Age gate dan pengaturan umur sudah dihapus; bersihkan sisa preferensi lama.
+try {
+  localStorage.removeItem('komiku_user_age');
+  localStorage.removeItem('komiku_age_verified');
+} catch (e) {}
+
+// Intercept all fetches to inject blocked genre filters to the server
 const originalFetch = window.fetch;
 window.fetch = async function (resource, options = {}) {
   const urlString = typeof resource === 'string' ? resource : (resource instanceof URL ? resource.toString() : '');
   
   if (urlString.startsWith('/api/') || urlString.includes('/api/')) {
-    const age = localStorage.getItem('komiku_user_age') || '99';
     const blocked = localStorage.getItem('hidden_genres') || JSON.stringify(DEFAULT_HIDDEN_GENRES);
     const retention = localStorage.getItem('toonamora_download_retention_days') || '0';
     
     options.headers = {
       ...options.headers,
-      'X-User-Age': age,
       'X-Blocked-Genres': blocked,
       'X-Download-Retention-Days': retention
     };
@@ -35,10 +39,10 @@ window.fetch = async function (resource, options = {}) {
   return originalFetch(resource, options);
 };
 
-// Clear dynamically cached blocked slugs when parental controls (age or blocked genres) are updated
+// Clear dynamically cached blocked slugs when genre filters are updated
 const originalSetItem = localStorage.setItem;
 localStorage.setItem = function (key, value) {
-  if (key === 'komiku_user_age' || key === 'hidden_genres') {
+  if (key === 'hidden_genres') {
     try {
       localStorage.removeItem('local_blocked_slugs');
       // Filter berubah: section yang tersimpan mungkin memuat judul yang kini
@@ -51,9 +55,7 @@ localStorage.setItem = function (key, value) {
 };
 
 // The upstream genre feed now marks explicit CGBUM tags as sensitive. Hide
-// them once for readers who already answered the age gate, then leave the
-// choice to the settings page.
-const GENRE_FILTER_MIGRATION = 'sensitive-genres-v1';
+// them once for readers, then leave the choice to the settings page.
 async function migrateSensitiveGenres() {
   if (localStorage.getItem('genre_filter_migration') === GENRE_FILTER_MIGRATION) return;
   try {

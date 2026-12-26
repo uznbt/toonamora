@@ -5,6 +5,7 @@ import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
 import BackIcon from '../components/BackIcon';
 import NotFound from './NotFound';
+import BlockedGenreNotice from '../components/BlockedGenreNotice';
 import {
   cleanChapterLabel,
   mangaDetailPath,
@@ -30,7 +31,7 @@ import { useSmartBack } from '../lib/navigation';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { mangaShareUrl, shareLink } from '../lib/shareLink';
 import { coverUrl } from '../lib/covers';
-import { createGenreMatcher, normalizeGenreKey } from '../lib/genreFilters';
+import { blockedGenresFromError, createGenreMatcher, normalizeGenreKey } from '../lib/genreFilters';
 import {
   SITE_URL,
   DEFAULT_ROBOTS,
@@ -215,7 +216,7 @@ export default function MangaDetail() {
   const [sortOrder, setSortOrder] = useState('desc');
   const [isBookmarked, setIsBookmarked] = useState(false);
   const [activeTab, setActiveTab] = useState('chapter');
-  const [blockedGenre, setBlockedGenre] = useState(null);
+  const [blockedGenres, setBlockedGenres] = useState(null);
   const [historyItem, setHistoryItem] = useState(null);
   const [readChapters, setReadChapters] = useState(() => readChapterSet(
     normalizeRouteSlug(initialDetail?.canonical_slug || slug),
@@ -667,7 +668,7 @@ export default function MangaDetail() {
 
   useEffect(() => {
     const key = `${slug}::${requestedSource}`;
-    setBlockedGenre(null);
+    setBlockedGenres(null);
     setPreviewData(null);
     setPreviewError(null);
     setSimilarData(null);
@@ -735,26 +736,16 @@ export default function MangaDetail() {
         healBlocked(loadedCanonical);
         healBlocked(slug);
 
-        const userAge = parseInt(localStorage.getItem('komiku_user_age') || '99');
-        if (data.metadata && data.metadata['Rating:']) {
-          const match = data.metadata['Rating:'].match(/(\d+)\+/);
-          if (match) {
-            const reqAge = parseInt(match[1]);
-            if (userAge < reqAge) {
-              setBlockedGenre(`Rating ${reqAge}+`);
-              addBlocked(loadedCanonical);
-              addBlocked(slug);
-              setLoading(false);
-              return;
-            }
-          }
-        }
-
         if (data.genres && data.genres.length > 0) {
           const genreMatcher = createGenreMatcher();
-          const blocked = data.genres.find(g => genreMatcher.isGenreHidden(g, g));
-          if (blocked) {
-            setBlockedGenre(blocked);
+          const blocked = [...new Set(
+            data.genres
+              .filter((genre) => genreMatcher.isGenreHidden(genre, genre))
+              .map((genre) => String(genre).trim())
+              .filter(Boolean),
+          )];
+          if (blocked.length > 0) {
+            setBlockedGenres(blocked);
             addBlocked(loadedCanonical);
             addBlocked(slug);
             setLoading(false);
@@ -784,6 +775,12 @@ export default function MangaDetail() {
         // A timeout or an offline server error is not a content block.
         // Only a real 403 may hide this title from the home feed.
         if (err?.status === 403) addBlocked(slug);
+        const blocked = blockedGenresFromError(err);
+        if (blocked.length > 0 || (err?.status === 403 && err?.code === 'genre_blocked')) {
+          setBlockedGenres(blocked.length > 0 ? blocked : ['Sensitif']);
+          setError(null);
+          return;
+        }
         if (!isCatalogRequiredError(err)) {
           setError(catalogErrorText(err, err?.message || 'Detail judul gagal dimuat.'));
         }
@@ -797,7 +794,7 @@ export default function MangaDetail() {
 
   // Samakan URL ke slug kanonik + prefix tipe + sumber non-primary.
   useEffect(() => {
-    if (!manga || !detailReady || error || blockedGenre) return;
+    if (!manga || !detailReady || error || blockedGenres) return;
     const targetPath = mangaDetailPath(canonicalSlug, canonicalType);
     const nextParams = new URLSearchParams(searchParams);
     const sumber = sourceQueryValue(selectedSource, primarySource);
@@ -811,7 +808,7 @@ export default function MangaDetail() {
     manga,
     detailReady,
     error,
-    blockedGenre,
+    blockedGenres,
     canonicalSlug,
     canonicalType,
     selectedSource,
@@ -1050,7 +1047,7 @@ export default function MangaDetail() {
   }, [activeTab, isDesktop, manga, similarData, similarError, canonicalSlug, canonicalType]);
 
   useEffect(() => {
-    if (!manga || !detailReady || error || blockedGenre) return;
+    if (!manga || !detailReady || error) return;
     const title = String(manga.title || canonicalSlug).trim() || canonicalSlug;
     const typeLabel = mangaTypeLabel(manga);
     const canonicalPath = mangaDetailPath(canonicalSlug, canonicalType);
@@ -1122,7 +1119,7 @@ export default function MangaDetail() {
         [title, canonical],
       ], [comic]),
     });
-  }, [manga, detailReady, canonicalSlug, canonicalType, error, blockedGenre, selectedSource, primarySource]);
+  }, [manga, detailReady, canonicalSlug, canonicalType, error, selectedSource, primarySource]);
 
   if (loading) {
     return (
@@ -1173,7 +1170,18 @@ export default function MangaDetail() {
     );
   }
 
-  if (error || !manga || blockedGenre) {
+  if (blockedGenres?.length) {
+    return (
+      <BlockedGenreNotice
+        genres={blockedGenres}
+        title={manga?.title || ''}
+        backTo="/"
+        backLabel="Kembali ke beranda"
+      />
+    );
+  }
+
+  if (error || !manga) {
     return <NotFound message="Ini bukanlah komik yang Anda cari. Konten ini mungkin telah dihapus, tautannya salah, atau ditarik oleh sistem." />;
   }
 

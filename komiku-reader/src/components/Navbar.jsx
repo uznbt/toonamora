@@ -7,7 +7,7 @@ import RailDiamond from './RailDiamond';
 import { useAuth } from '../lib/authContext';
 import { useUnreadNotificationCount } from '../lib/notifications';
 import { fetchGenres } from '../lib/catalogApi';
-import { DEFAULT_HIDDEN_GENRES, STRICT_HIDDEN_GENRES } from '../lib/genreFilters';
+import { DEFAULT_HIDDEN_GENRES } from '../lib/genreFilters';
 import { isTunnelCommand, tunnelToken, tunnelPlatform, tunnelResultNote, unlockTunnel } from '../lib/tunnel';
 
 function notificationBadgeLabel(count) {
@@ -50,7 +50,6 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
   ]);
 
   const [inactiveGenres, setInactiveGenres] = useState([]);
-  const [age, setAge] = useState(18);
 
   useEffect(() => {
     fetchGenres()
@@ -74,9 +73,6 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
       localStorage.setItem('hidden_genres', JSON.stringify(DEFAULT_HIDDEN_GENRES));
     }
 
-    const savedAge = parseInt(localStorage.getItem('komiku_user_age') || '18');
-    setAge(savedAge);
-
     const handleClickOutside = (event) => {
       if (menuRef.current && !menuRef.current.contains(event.target)) setShowRules(false);
     };
@@ -96,8 +92,6 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
       } catch {
         /* biarkan nilai sebelumnya */
       }
-      const savedAge = parseInt(localStorage.getItem('komiku_user_age') || '18', 10);
-      if (!Number.isNaN(savedAge)) setAge(savedAge);
     };
     window.addEventListener('toonamora:settings', refreshPreferences);
     return () => window.removeEventListener('toonamora:settings', refreshPreferences);
@@ -148,18 +142,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
   }, [keyNote, unlocking]);
 
   const saveRules = () => {
-    const ageNum = parseInt(age);
-    if (ageNum && ageNum >= 5 && ageNum <= 100) {
-      localStorage.setItem('komiku_user_age', ageNum.toString());
-    }
-
-    if (ageNum < 18) {
-      const union = Array.from(new Set([...inactiveGenres, ...STRICT_HIDDEN_GENRES]));
-      localStorage.setItem('hidden_genres', JSON.stringify(union));
-    } else {
-      localStorage.setItem('hidden_genres', JSON.stringify(inactiveGenres));
-    }
-
+    localStorage.setItem('hidden_genres', JSON.stringify(inactiveGenres));
     window.dispatchEvent(new Event('toonamora:settings'));
     setShowRules(false);
     window.location.reload();
@@ -330,8 +313,8 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
             <button
               onClick={() => setShowRules(prev => !prev)}
               className={`icon-btn ${showRules ? 'is-active' : ''}`}
-              title="Pengaturan umur dan genre"
-              aria-label="Pengaturan umur dan genre"
+              title="Filter genre"
+              aria-label="Filter genre"
               aria-expanded={showRules}
             >
               <Settings className="h-4 w-4" />
@@ -342,7 +325,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
                 <div className="nav-pop-head">
                   <div>
                     <p className="kicker">Preferensi</p>
-                    <h3>Umur & filter</h3>
+                    <h3>Filter genre</h3>
                   </div>
                   <button type="button" onClick={() => setShowRules(false)} className="nav-pop-close" aria-label="Tutup pengaturan">
                     <X aria-hidden="true" />
@@ -350,33 +333,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
                 </div>
 
                 <div className="nav-pop-section">
-                  <div className="flex items-center justify-between gap-3">
-                    <label htmlFor="nav-age-input" className="text-xs font-bold text-slate-300">Umur Anda</label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        id="nav-age-input"
-                        type="number"
-                        value={age}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          if (val === '') setAge('');
-                          else {
-                            const parsed = parseInt(val);
-                            if (!isNaN(parsed)) setAge(parsed);
-                          }
-                        }}
-                        onBlur={() => {
-                          const val = parseInt(age);
-                          if (isNaN(val) || val < 5) setAge(5);
-                          else if (val > 100) setAge(100);
-                          else setAge(val);
-                        }}
-                        className="nav-age-input"
-                      />
-                      <span className="text-[11px] text-slate-500">tahun</span>
-                    </div>
-                  </div>
-                  <p className="nav-pop-help">Filter genre menyesuaikan umur. Di bawah 18 tahun, genre sensitif otomatis disembunyikan.</p>
+                  <p className="nav-pop-help">Matikan genre yang tidak ingin ditampilkan. Pengaturan yang sama tersedia di halaman Pengaturan.</p>
                 </div>
 
                 <div className="nav-pop-list">

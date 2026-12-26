@@ -177,7 +177,7 @@ export default function Home() {
   );
   const { isGenreHidden, isAllowed, isTextHidden } = catalogFilter;
   const filterSignature = useMemo(
-    () => `${filterSettings.hiddenGenres.join('\u0001')}|${[...filterSettings.blockedSlugs].sort().join('\u0001')}|${filterSettings.userAge}`,
+    () => `${filterSettings.hiddenGenres.join('\u0001')}|${[...filterSettings.blockedSlugs].sort().join('\u0001')}`,
     [filterSettings],
   );
 
@@ -909,7 +909,7 @@ export default function Home() {
       combinedFeed: feed,
       feedSectionIndex: feedIndex,
     };
-  // isAllowed mengikuti filterSignature (hidden genres, umur, slug lokal).
+  // isAllowed mengikuti filterSignature (hidden genres dan slug lokal).
   }, [latest, genrePriority, filterSignature, isHomeView, needsBookmarkSuggestions]);
   const {
     orderedLatest,

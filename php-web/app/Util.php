@@ -657,6 +657,69 @@ final class Util
         return null;
     }
 
+    /**
+     * Daftar genre pada judul yang sedang diblokir filter pengguna.
+     *
+     * @param array<int,mixed> $genres
+     * @param array<string,mixed> $metadata
+     * @param array{age:int,blocked:array<int,string>} $filters
+     * @return array<int,string>
+     */
+    public static function blockedGenreNames(array $genres, array $metadata, array $filters): array
+    {
+        $blocked = [];
+        foreach (($filters['blocked'] ?? []) as $item) {
+            $key = self::normalizeGenreKey((string)$item);
+            if ($key !== '') {
+                $blocked[$key] = true;
+            }
+        }
+        $names = [];
+        $seen = [];
+        foreach ($genres as $genre) {
+            if (!is_string($genre)) {
+                continue;
+            }
+            $label = trim($genre);
+            $key = self::normalizeGenreKey($label);
+            if ($label === '' || $key === '' || !isset($blocked[$key]) || isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $names[] = $label;
+        }
+        $adultRaw = strtolower(trim((string)($metadata['_is_adult'] ?? '')));
+        $isAdult = in_array($adultRaw, ['1', 'true', 'yes'], true);
+        if ($isAdult && ((int)($filters['age'] ?? 99) < 18 || isset($blocked['adult'])) && !isset($seen['adult'])) {
+            $names[] = 'Adult';
+        }
+        return $names;
+    }
+
+    /**
+     * @param array<int,mixed> $genres
+     * @param array<string,mixed> $metadata
+     * @param array{age:int,blocked:array<int,string>} $filters
+     * @return array{error:string,code:string,blocked_genres:array<int,string>}
+     */
+    public static function blockedPayload(array $genres, array $metadata, array $filters): array
+    {
+        $reason = self::isMangaBlocked($genres, $metadata, $filters);
+        $names = self::blockedGenreNames($genres, $metadata, $filters);
+        if ($names !== []) {
+            return [
+                'error' => 'Genre terblokir: ' . implode(', ', $names),
+                'code' => 'genre_blocked',
+                'blocked_genres' => $names,
+            ];
+        }
+        return [
+            'error' => 'Konten terblokir: ' . ($reason ?? 'Konten tidak tersedia'),
+            'code' => 'content_blocked',
+            'blocked_genres' => [],
+        ];
+    }
+
     public static function stripTitlePrefix(string $raw): string
     {
         $raw = trim($raw);

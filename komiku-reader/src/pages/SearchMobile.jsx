@@ -45,7 +45,7 @@ export default function SearchMobile() {
   );
   const { isAllowed, isGenreHidden } = catalogFilter;
   const filterSignature = useMemo(
-    () => `${filterSettings.hiddenGenres.join('\u0001')}|${[...filterSettings.blockedSlugs].sort().join('\u0001')}|${filterSettings.userAge}`,
+    () => `${filterSettings.hiddenGenres.join('\u0001')}|${[...filterSettings.blockedSlugs].sort().join('\u0001')}`,
     [filterSettings],
   );
   const searchKey = `${query}\u0001${filterSignature}`;
