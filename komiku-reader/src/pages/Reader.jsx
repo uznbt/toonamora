@@ -5,13 +5,15 @@ import {
   cleanChapterLabel,
   chapterSegmentFromUrl,
   normalizeRouteSlug,
+  mangaDetailPath,
+  mangaTypeFor,
   primarySourceFor,
   selectedSourceFor,
   sourceFor,
   sourceLabelFor,
   sourceSlugFromInfo,
+  sourceQueryString,
   sourceQueryValue,
-  mangaTypeFor,
 } from '../lib/format';
 import { loadMangaDetail, readCachedMangaDetail } from '../lib/mangaDetail';
 import { markChapterRead } from '../lib/readChapters';
@@ -57,7 +59,6 @@ import { useReaderBack } from '../lib/navigation';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { chapterShareUrl, shareLink } from '../lib/shareLink';
 import ReaderLoadingSkeleton from '../components/ReaderLoadingSkeleton';
-import BlockedGenreNotice from '../components/BlockedGenreNotice';
 import BackIcon from '../components/BackIcon';
 import { blockedContextFromError, blockedGenresFromError } from '../lib/genreFilters';
 import Sheet from '../components/Sheet';
@@ -492,8 +493,6 @@ export default function Reader() {
   const [mangaInfo, setMangaInfo] = useState(initialDetail);
   const [detailLoading, setDetailLoading] = useState(!initialDetail);
   const [detailError, setDetailError] = useState(null);
-  const [blockedGenres, setBlockedGenres] = useState(null);
-  const [blockedInfo, setBlockedInfo] = useState(null);
   const [savedChapterItems, setSavedChapterItems] = useState([]);
 
   const canonicalSlug = mangaInfo
@@ -513,6 +512,39 @@ export default function Reader() {
     primary: primarySource,
     fromDetailPath: location.state?.fromDetailPath || '',
   });
+  const redirectBlockedContextRef = useRef(null);
+  redirectBlockedContextRef.current = {
+    hasMangaInfo: Boolean(mangaInfo),
+    canonicalType,
+    selectedSource,
+    primarySource,
+    requestedSource,
+    slug,
+    navigate,
+  };
+  const redirectBlockedToDetail = useCallback((err) => {
+    const current = redirectBlockedContextRef.current;
+    if (!current) return;
+    const context = blockedContextFromError(err);
+    const detailType = current.hasMangaInfo
+      ? current.canonicalType
+      : mangaTypeFor({
+        type: context?.type || '',
+        metadata: context?.metadata || {},
+        slug: current.slug,
+      });
+    const detailSource = current.hasMangaInfo
+      ? current.selectedSource
+      : String(context?.source || current.requestedSource || '').trim().toLowerCase();
+    const detailPrimary = current.hasMangaInfo
+      ? current.primarySource
+      : String((context?.sources || []).find((item) => item?.canonical)?.source || '').trim().toLowerCase();
+    const query = sourceQueryString(detailSource, detailPrimary);
+    current.navigate(
+      `${mangaDetailPath(current.slug, detailType)}${query ? `?${query}` : ''}`,
+      { replace: true },
+    );
+  }, []);
   const resolvedChapterUrl = mangaInfo
     ? resolveReaderChapterUrl(mangaInfo, chapterUrl, routeSlug)
     : '';
@@ -1393,8 +1425,6 @@ export default function Reader() {
   useEffect(() => {
     let cancelled = false;
     setMangaChapters([]);
-    setBlockedGenres(null);
-    setBlockedInfo(null);
     const applyDetail = (data) => {
       setMangaInfo(data);
       if (Array.isArray(data?.chapters) && data.chapters.length > 0) {
@@ -1426,10 +1456,8 @@ export default function Reader() {
         setDetailLoading(false);
         const blocked = blockedGenresFromError(err);
         if (blocked.length > 0 || (err?.status === 403 && err?.code === 'genre_blocked')) {
-          setBlockedGenres(blocked.length > 0 ? blocked : ['Sensitif']);
-          setBlockedInfo(blockedContextFromError(err));
           setDetailError(null);
-          setLoading(false);
+          redirectBlockedToDetail(err);
           return;
         }
         if (!cached) {
@@ -1439,7 +1467,7 @@ export default function Reader() {
         }
       });
     return () => { cancelled = true; };
-  }, [routeSlug, requestedSource]);
+  }, [routeSlug, requestedSource, redirectBlockedToDetail]);
 
   useEffect(() => {
     if (!mangaChapters.length) return;
@@ -1750,9 +1778,8 @@ export default function Reader() {
         if (cancelled || isAbortError(err)) return;
         const blocked = blockedGenresFromError(err);
         if (blocked.length > 0 || (err?.status === 403 && err?.code === 'genre_blocked')) {
-          setBlockedGenres(blocked.length > 0 ? blocked : ['Sensitif']);
-          setBlockedInfo(blockedContextFromError(err));
           setError(null);
+          redirectBlockedToDetail(err);
           return;
         }
         setReadingQueueUnavailable(slug, fullUrl, true);
@@ -1773,6 +1800,7 @@ export default function Reader() {
     detailError,
     mangaInfo,
     resolvedChapterUrl,
+    redirectBlockedToDetail,
   ]);
 
   // Samakan URL reader ke slug kanonik, sumber non-primary, dan mode antrean.
@@ -1831,9 +1859,8 @@ export default function Reader() {
         if (isAbortError(err)) return false;
         const blocked = blockedGenresFromError(err);
         if (blocked.length > 0 || (err?.status === 403 && err?.code === 'genre_blocked')) {
-          setBlockedGenres(blocked.length > 0 ? blocked : ['Sensitif']);
-          setBlockedInfo(blockedContextFromError(err));
           setNextLoadError('');
+          redirectBlockedToDetail(err);
           return false;
         }
         if (!isCatalogRequiredError(err)) {
@@ -1853,7 +1880,7 @@ export default function Reader() {
       }
     }
     return false;
-  }, [mangaChapters, loadedChapters, loadingNext, paintReadProgress]);
+  }, [mangaChapters, loadedChapters, loadingNext, paintReadProgress, redirectBlockedToDetail]);
 
   useEffect(() => {
     isAutoScrollingRef.current = isAutoScrolling;
@@ -2178,21 +2205,6 @@ export default function Reader() {
       observer.disconnect();
     };
   }, [loadedChapters, slug, selectedSource, primarySource, queueMode]);
-
-  if (blockedGenres?.length) {
-    const blockedType = blockedInfo?.type || mangaInfo?.canonical_type || mangaInfo?.type || '';
-    return (
-      <BlockedGenreNotice
-        genres={blockedGenres}
-        title={blockedInfo?.title || mangaInfo?.title || ''}
-        cover={blockedInfo?.cover || mangaInfo?.cover || ''}
-        type={blockedType}
-        onBack={goBackToDetail}
-        backLabel="Kembali ke detail"
-        standalone
-      />
-    );
-  }
 
   if (loading) {
     return (
