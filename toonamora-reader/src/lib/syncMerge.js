@@ -1,5 +1,6 @@
 // Fungsi murni untuk merge data sync. Dipisah dari sync.js supaya aturan
 // konflik bisa diuji tanpa browser atau Supabase.
+import { chapterIdentityFromUrl } from './format';
 
 export const SYNC_COLLECTIONS = ['bookmarks', 'history', 'read', 'settings'];
 
@@ -31,16 +32,6 @@ export function payloadHash(value) {
   return stableStringify(value);
 }
 
-function chapterKey(url) {
-  return String(url || '')
-    .split(/[?#]/)[0]
-    .replace(/\/+$/, '')
-    .split('/')
-    .filter(Boolean)
-    .pop()
-    ?.toLowerCase() || '';
-}
-
 export function mergeBookmarkPayload(local, remote) {
   if (!local) return remote;
   if (!remote) return local;
@@ -54,8 +45,9 @@ export function mergeHistoryPayload(local, remote) {
   const localTime = Number(local.timestamp) || 0;
   const remoteTime = Number(remote.timestamp) || 0;
   const winner = remoteTime > localTime ? remote : local;
-  const sameChapter = chapterKey(local.chapterUrl) === chapterKey(remote.chapterUrl)
-    && chapterKey(local.chapterUrl) !== '';
+  const localIdentity = chapterIdentityFromUrl(local.chapterUrl);
+  const sameChapter = localIdentity !== ''
+    && localIdentity === chapterIdentityFromUrl(remote.chapterUrl);
 
   if (!sameChapter) return winner;
 

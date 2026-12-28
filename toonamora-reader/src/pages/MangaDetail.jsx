@@ -7,6 +7,8 @@ import BackIcon from '../components/BackIcon';
 import MangaDetailSkeleton from '../components/MangaDetailSkeleton';
 import NotFound from './NotFound';
 import {
+  chapterIdentityFromUrl,
+  chapterNumberFromUrl,
   cleanChapterLabel,
   mangaDetailPath,
   mangaDetailHref,
@@ -133,9 +135,12 @@ const chapterTitle = (chapter) => {
   return match ? `Chapter ${match[1]}` : label;
 };
 
-const chapterKey = (url) => {
-  const clean = String(url || '').split(/[?#]/)[0].replace(/\/+$/, '');
-  return clean.split('/').filter(Boolean).pop()?.toLowerCase() || '';
+const chapterNumberValue = (chapter) => {
+  if (chapter?.num !== undefined && chapter?.num !== null && chapter?.num !== '') {
+    const number = Number(chapter.num);
+    if (Number.isFinite(number)) return number;
+  }
+  return chapterNumberFromUrl(chapter?.url);
 };
 
 // Two manga can both have a `chapter-1`, so a bare chapter number is not a
@@ -1492,9 +1497,18 @@ export default function MangaDetail() {
     return 0;
   });
   const readProgress = Math.max(0, Math.min(100, Number(historyItem?.progress) || 0));
-  const readIndex = historyItem?.chapterUrl
-    ? orderedChapters.findIndex(ch => chapterKey(ch.url) === chapterKey(historyItem.chapterUrl))
+  const historyIdentity = historyItem?.chapterUrl
+    ? chapterIdentityFromUrl(historyItem.chapterUrl)
+    : '';
+  const historyNumber = historyItem?.chapterUrl
+    ? chapterNumberFromUrl(historyItem.chapterUrl)
+    : null;
+  let readIndex = historyIdentity
+    ? orderedChapters.findIndex(ch => chapterIdentityFromUrl(ch.url) === historyIdentity)
     : -1;
+  if (readIndex === -1 && historyNumber !== null) {
+    readIndex = orderedChapters.findIndex((ch) => chapterNumberValue(ch) === historyNumber);
+  }
   const continueChapter = readIndex === -1
     ? null
     : readProgress >= 100
@@ -1999,7 +2013,7 @@ export default function MangaDetail() {
 
               <div className="chapter-grid">
                 {sortedChapters.map(ch => {
-                  const isRead = readChapters.has(chapterKey(ch.url));
+                  const isRead = readChapters.has(chapterIdentityFromUrl(ch.url));
                   return (
                     <ChapterLink
                       key={ch.url}

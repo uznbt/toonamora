@@ -201,6 +201,33 @@ export const chapterSegmentFromUrl = (value) => {
   return clean.split('/').filter(Boolean).pop() || '';
 };
 
+const decodeChapterSegment = (segment) => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+};
+
+// Sumber berbeda memakai bentuk URL berbeda untuk chapter yang sama:
+// Komiku `...-chapter-62`, Wurmz/CGBUM `/chapter/62`. Ambil nomornya supaya
+// penanda selesai dan riwayat tetap terbaca saat pembaca berganti sumber.
+export const chapterNumberFromUrl = (value) => {
+  const segment = decodeChapterSegment(chapterSegmentFromUrl(value));
+  if (!segment) return null;
+  const numeric = segment.match(/^([0-9]+(?:\.[0-9]+)?)$/);
+  const suffix = numeric || segment.match(/(?:^|[-_])(?:chapter|ch)[-_]?([0-9]+(?:\.[0-9]+)?)$/i);
+  if (!suffix) return null;
+  const number = Number(suffix[1]);
+  return Number.isFinite(number) ? number : null;
+};
+
+export const chapterIdentityFromUrl = (value) => {
+  const number = chapterNumberFromUrl(value);
+  if (number !== null) return `ch:${number}`;
+  return decodeChapterSegment(chapterSegmentFromUrl(value)).toLowerCase();
+};
+
 export const sourceQueryValue = (source, primary) => {
   const selected = String(source || '').trim().toLowerCase();
   if (!selected) return '';

@@ -1,3 +1,5 @@
+import { chapterIdentityFromUrl } from './format';
+
 // Daftar chapter yang sudah pernah dibuka, dipisah dari komiku_history agar
 // chapter lama tetap bertanda setelah riwayat bergeser ke chapter berikutnya.
 const READ_KEY = 'komiku_read_chapters';
@@ -19,16 +21,27 @@ const readStore = () => {
 
 export function readChapterSet(slug) {
   const keys = readStore()[slug];
-  return new Set(Array.isArray(keys) ? keys : []);
+  const set = new Set();
+  if (!Array.isArray(keys)) return set;
+  for (const key of keys) {
+    if (typeof key !== 'string' || !key.trim()) continue;
+    const identity = chapterIdentityFromUrl(key) || chapterKey(key);
+    if (identity) set.add(identity);
+  }
+  return set;
 }
 
 export function markChapterRead(slug, url) {
   const key = chapterKey(url);
   if (!slug || !key) return;
 
+  const identity = chapterIdentityFromUrl(url) || key;
   const store = readStore();
   const keys = Array.isArray(store[slug]) ? store[slug] : [];
-  if (keys.includes(key)) return;
+  const alreadyRead = keys.some((stored) => (
+    (chapterIdentityFromUrl(stored) || chapterKey(stored)) === identity
+  ));
+  if (alreadyRead) return;
 
   store[slug] = [...keys, key].slice(-MAX_CHAPTERS_PER_MANGA);
   try {

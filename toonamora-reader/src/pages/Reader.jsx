@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation, useSearchParams } from 'react-rout
 import { ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw, Lock, LockOpen, Sun, SunDim, Keyboard, List, ListChecks, ListPlus, ListX } from 'lucide-react';
 import {
   cleanChapterLabel,
+  chapterIdentityFromUrl,
   chapterSegmentFromUrl,
   normalizeRouteSlug,
   mangaDetailPath,
@@ -85,11 +86,6 @@ const historyUrl = (url) => {
   let short = String(url || '');
   if (short.includes('komiku.org/')) short = short.split('komiku.org/')[1];
   return short.replace(/\/$/, '');
-};
-
-const chapterKey = (url) => {
-  const clean = String(url || '').split(/[?#]/)[0].replace(/\/+$/, '');
-  return clean.split('/').filter(Boolean).pop()?.toLowerCase() || '';
 };
 
 const chapterMenuTitle = (chapter) => {
@@ -600,6 +596,58 @@ export default function Reader() {
     if (desktopProgressRef.current) desktopProgressRef.current.style.width = `${next}%`;
     if (mobileProgressRef.current) mobileProgressRef.current.style.width = `${next}%`;
   }, []);
+
+  // Tombol "Selesai membaca" harus mencatat chapter tuntas walaupun gulungan
+  // terakhir belum sempat memicu pembaruan progres (mis. gambar masih dimuat).
+  const completeActiveChapter = useCallback(() => {
+    if (!activeChapter || !slug) return;
+    markChapterRead(slug, activeChapter.url);
+    paintReadProgress(100);
+    try {
+      const history = JSON.parse(localStorage.getItem('komiku_history') || '[]');
+      if (!Array.isArray(history)) return;
+      const idx = history.findIndex((item) => item?.slug === slug);
+      const shortUrl = historyUrl(activeChapter.url);
+      const now = Date.now();
+      if (idx === -1) {
+        history.unshift({
+          slug,
+          title: mangaInfo?.title || slug,
+          cover: mangaInfo?.cover || '',
+          chapter: activeChapter.title || '',
+          chapterUrl: shortUrl,
+          timestamp: now,
+          progress: 100,
+          genres: mangaInfo?.genres || [],
+          type: canonicalType,
+          source: selectedSource || sourceFor({ source: mangaInfo?.source, slug }),
+          primarySource,
+          sourceSlug: mangaInfo?.source_slug || '',
+          sourceLabel: mangaInfo?.sourceLabel || sourceLabelFor(selectedSource),
+        });
+      } else {
+        history[idx] = {
+          ...history[idx],
+          chapter: activeChapter.title || history[idx].chapter,
+          chapterUrl: shortUrl,
+          progress: 100,
+          timestamp: now,
+        };
+      }
+      localStorage.setItem('komiku_history', JSON.stringify(history.slice(0, 30)));
+      window.dispatchEvent(new Event('toonamora:history'));
+    } catch {
+      // localStorage penuh atau diblokir: navigasi tetap berjalan.
+    }
+  }, [
+    activeChapter,
+    slug,
+    paintReadProgress,
+    mangaInfo,
+    canonicalType,
+    selectedSource,
+    primarySource,
+  ]);
 
   // Catat ukuran asli tiap halaman agar kunjungan berikutnya bisa menyiapkan
   // tinggi yang sama sebelum gambar dimuat.
@@ -1510,7 +1558,8 @@ export default function Reader() {
     const idx = history.findIndex(item => item.slug === slug);
     const previous = idx !== -1 ? history[idx] : null;
     const shortUrl = historyUrl(activeChapter.url);
-    const sameChapter = previous && chapterKey(previous.chapterUrl) === chapterKey(shortUrl);
+    const sameChapter = previous
+      && chapterIdentityFromUrl(previous.chapterUrl) === chapterIdentityFromUrl(shortUrl);
 
     const newItem = {
       slug: slug,
@@ -3159,7 +3208,14 @@ export default function Reader() {
                   Sebelumnya
                 </button>
               )}
-              <button type="button" onClick={goBackToDetail} className="btn-primary">
+              <button
+                type="button"
+                onClick={() => {
+                  completeActiveChapter();
+                  goBackToDetail();
+                }}
+                className="btn-primary"
+              >
                 Selesai membaca
                 <ArrowRight aria-hidden="true" />
               </button>
