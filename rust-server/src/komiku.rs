@@ -26,6 +26,12 @@ static RE_CHAPTER_HREF: Lazy<Regex> =
 static RE_TITLE_TAG: Lazy<Regex> = Lazy::new(|| Regex::new(r"<title>([^<]+)</title>").unwrap());
 static RE_IMG_KOMIKU: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"src="(https://img\.komiku\.org/[^"]+)""#).unwrap());
+static RE_PAYLOAD_PAGE_SRC: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r#"(?:\bsrc:"|"src":")(https?://[^"]+)""#).unwrap());
+static RE_PAYLOAD_PAGE_ITEM: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r#"(?:\bpage_number:\d+|"page_number":\d+)[^}]*?(?:\bsrc:"|"src":")(https?://[^"]+)""#)
+        .unwrap()
+});
 
 fn selector(query: &str) -> Selector {
     Selector::parse(query).expect("valid selector")
@@ -85,6 +91,218 @@ fn absolute(base: &str, href: &str) -> String {
         .and_then(|base| base.join(href))
         .map(|url| url.to_string())
         .unwrap_or_else(|_| href.to_string())
+}
+
+fn is_comic_series_node(node: &Value) -> bool {
+    match node.get("@type") {
+        Some(Value::String(node_type)) => node_type == "ComicSeries",
+        Some(Value::Array(types)) => types.iter().any(|value| value.as_str() == Some("ComicSeries")),
+        _ => false,
+    }
+}
+
+fn json_ld_series(document: &Html) -> Option<Value> {
+    for script in document.select(&selector("script[type=\"application/ld+json\"]")) {
+        let raw: String = script.text().collect();
+        let Ok(payload) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
+        let candidates: Vec<&Value> = match &payload {
+            Value::Array(items) => items.iter().collect(),
+            other => vec![other],
+        };
+        for candidate in candidates {
+            if is_comic_series_node(candidate) {
+                return Some(candidate.clone());
+            }
+            if let Some(graph) = candidate.get("@graph").and_then(Value::as_array) {
+                for node in graph {
+                    if is_comic_series_node(node) {
+                        return Some(node.clone());
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn series_text(series: &Option<Value>, keys: &[&str]) -> String {
+    let Some(object) = series.as_ref().and_then(Value::as_object) else {
+        return String::new();
+    };
+    for key in keys {
+        if let Some(value) = object.get(*key).and_then(Value::as_str) {
+            let trimmed = value.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+fn series_image(series: &Value) -> String {
+    if let Some(image) = series.get("image") {
+        match image {
+            Value::String(value) => return value.trim().to_string(),
+            Value::Array(items) => {
+                for item in items {
+                    match item {
+                        Value::String(value) if !value.trim().is_empty() => {
+                            return value.trim().to_string();
+                        }
+                        Value::Object(map) => {
+                            if let Some(value) = map.get("url").and_then(Value::as_str) {
+                                if !value.trim().is_empty() {
+                                    return value.trim().to_string();
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Value::Object(map) => {
+                if let Some(value) = map.get("url").and_then(Value::as_str) {
+                    if !value.trim().is_empty() {
+                        return value.trim().to_string();
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    series
+        .get("mainEntityOfPage")
+        .and_then(Value::as_object)
+        .and_then(|page| page.get("primaryImageOfPage"))
+        .and_then(Value::as_object)
+        .and_then(|image| image.get("url"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string()
+}
+
+fn push_unique(values: &mut Vec<String>, value: &str) {
+    let value = value.trim();
+    if !value.is_empty() && !values.iter().any(|existing| existing == value) {
+        values.push(value.to_string());
+    }
+}
+
+fn series_genres(series: &Value) -> Vec<String> {
+    let mut genres = Vec::new();
+    match series.get("genre") {
+        Some(Value::String(raw)) => {
+            for part in raw.split([',', ';', '\n']) {
+                push_unique(&mut genres, part);
+            }
+        }
+        Some(Value::Array(items)) => {
+            for item in items {
+                if let Some(value) = item.as_str() {
+                    push_unique(&mut genres, value);
+                }
+            }
+        }
+        _ => {}
+    }
+    genres
+}
+
+fn series_alternate_names(series: &Value) -> String {
+    let mut names: Vec<String> = Vec::new();
+    match series.get("alternateName") {
+        Some(Value::String(raw)) => push_unique(&mut names, raw),
+        Some(Value::Array(items)) => {
+            for item in items {
+                if let Some(value) = item.as_str() {
+                    push_unique(&mut names, value);
+                }
+            }
+        }
+        _ => {}
+    }
+    names.join(", ")
+}
+
+fn clean_komiku_title(raw: &str) -> String {
+    raw.replace("Komik ", "")
+        .replace("Manga ", "")
+        .replace("Manhwa ", "")
+        .replace("Manhua ", "")
+        .trim()
+        .to_string()
+}
+
+fn normalize_komiku_metadata_key(raw: &str) -> String {
+    let trimmed = raw
+        .trim()
+        .trim_end_matches(|c: char| c == ':' || c == '：' || c.is_whitespace())
+        .trim();
+    if trimmed.is_empty() {
+        String::new()
+    } else {
+        format!("{trimmed}:")
+    }
+}
+
+fn skip_komiku_metadata_key(key: &str) -> bool {
+    matches!(
+        key.trim_end_matches(':').to_ascii_lowercase().as_str(),
+        "awal" | "terbaru" | "ditambahkan" | "dilihat" | "dibaca" | "views" | "updated" | "added"
+    )
+}
+
+fn parse_komiku_definition_details(document: &Html) -> BTreeMap<String, String> {
+    let mut metadata: BTreeMap<String, String> = BTreeMap::new();
+    for dl in document.select(&selector("dl[data-summary-details], dl[data-comic-details]")) {
+        let mut current = String::new();
+        for node in dl.select(&selector("dt, dd")) {
+            match node.value().name() {
+                "dt" => {
+                    current = normalize_komiku_metadata_key(&text_of(node));
+                }
+                "dd" => {
+                    if current.is_empty() {
+                        continue;
+                    }
+                    let key = std::mem::take(&mut current);
+                    if skip_komiku_metadata_key(&key) {
+                        continue;
+                    }
+                    let mut value = text_of(node);
+                    if key.eq_ignore_ascii_case("genre:") {
+                        let mut anchors: Vec<String> = Vec::new();
+                        for anchor in node.select(&selector("a")) {
+                            push_unique(&mut anchors, &text_of(anchor));
+                        }
+                        if !anchors.is_empty() {
+                            value = anchors.join(", ");
+                        }
+                    }
+                    if !value.is_empty() {
+                        metadata.insert(key, value);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    metadata
+}
+
+fn komiku_date_from_iso(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let date_part = trimmed.split('T').next().unwrap_or(trimmed);
+    let parts: Vec<&str> = date_part.split('-').collect();
+    if parts.len() == 3 && parts[0].len() == 4 && parts[1].len() == 2 && parts[2].len() == 2 {
+        format!("{}/{}/{}", parts[2], parts[1], parts[0])
+    } else {
+        trimmed.to_string()
+    }
 }
 
 fn valid_slug(slug: &str) -> bool {
@@ -370,7 +588,7 @@ fn parse_home_html(html: &str) -> Vec<Value> {
                 .map(text_of)
                 .unwrap_or_default();
             mangas.push(json!({
-                "url": format!("https://komiku.org/manga/{slug}/"),
+                "url": format!("https://komiku.to/manga/{slug}/"),
                 "title": manga_title,
                 "cover": img_src,
                 "slug": slug,
@@ -728,25 +946,20 @@ pub(crate) fn is_manga_completed(metadata: &BTreeMap<String, String>) -> bool {
     })
 }
 
-fn parse_chapters(html: &str, document: &Html) -> Vec<Chapter> {
+fn parse_chapters(html: &str, document: &Html, base: &str) -> Vec<Chapter> {
     let mut chapters: Vec<Chapter> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
 
-    let table = document
-        .select(&selector("#Daftar_Chapter"))
-        .next()
-        .or_else(|| {
-            document
-                .select(&selector("td.tanggalseries"))
+    if let Some(list) = document.select(&selector("[data-chapter-list]")).next() {
+        let mut rows: Vec<ElementRef<'_>> = list.select(&selector("li.chapter-row")).collect();
+        if rows.is_empty() {
+            rows = list.select(&selector("a[href]")).collect();
+        }
+        for row in rows {
+            let link = row
+                .select(&selector("a[href]"))
                 .next()
-                .and_then(|cell| closest_tag(cell, &["table"], 8))
-        });
-
-    if let Some(table) = table {
-        for row in table.select(&selector("tr")) {
-            let Some(link) = row.select(&selector("a[href]")).next() else {
-                continue;
-            };
+                .unwrap_or(row);
             let href = attr(link, "href");
             if !href.contains("-chapter-") {
                 continue;
@@ -759,36 +972,94 @@ fn parse_chapters(html: &str, document: &Html) -> Vec<Chapter> {
                 continue;
             }
             let num = number.trim_matches('.').parse::<f64>().unwrap_or(0.0);
-            let date = row
-                .select(&selector("td.tanggalseries"))
+            let mut label = row
+                .select(&selector(".visit"))
                 .next()
                 .map(text_of)
                 .unwrap_or_default();
-            let mut label = text_of(link);
-            if label.is_empty() || label.eq_ignore_ascii_case("baca") {
+            if label.is_empty() {
                 label = format!("Chapter {number}");
             }
+            let date = row
+                .select(&selector("time"))
+                .next()
+                .map(|node| {
+                    let text = text_of(node);
+                    if text.is_empty() {
+                        komiku_date_from_iso(&attr(node, "datetime"))
+                    } else {
+                        text
+                    }
+                })
+                .unwrap_or_default();
             chapters.push(Chapter {
                 num,
-                url: absolute("https://komiku.org/", &href),
+                url: absolute(base, &href),
                 label,
                 date,
             });
         }
-    } else {
-        for captures in RE_CHAPTER_HREF.captures_iter(html) {
-            let href = captures.get(1).map(|m| m.as_str()).unwrap_or("");
-            let number = captures.get(2).map(|m| m.as_str()).unwrap_or("");
-            if href.is_empty() || number.is_empty() || !seen.insert(number.to_string()) {
-                continue;
-            }
-            let num = number.trim_matches('.').parse::<f64>().unwrap_or(0.0);
-            chapters.push(Chapter {
-                num,
-                url: absolute("https://komiku.org/", href),
-                label: format!("Chapter {number}"),
-                date: String::new(),
+    }
+
+    if chapters.is_empty() {
+        let table = document
+            .select(&selector("#Daftar_Chapter"))
+            .next()
+            .or_else(|| {
+                document
+                    .select(&selector("td.tanggalseries"))
+                    .next()
+                    .and_then(|cell| closest_tag(cell, &["table"], 8))
             });
+
+        if let Some(table) = table {
+            for row in table.select(&selector("tr")) {
+                let Some(link) = row.select(&selector("a[href]")).next() else {
+                    continue;
+                };
+                let href = attr(link, "href");
+                if !href.contains("-chapter-") {
+                    continue;
+                }
+                let Some(captures) = RE_CHAPTER_NUM.captures(&href) else {
+                    continue;
+                };
+                let number = captures.get(1).map(|m| m.as_str()).unwrap_or("");
+                if number.is_empty() || !seen.insert(number.to_string()) {
+                    continue;
+                }
+                let num = number.trim_matches('.').parse::<f64>().unwrap_or(0.0);
+                let date = row
+                    .select(&selector("td.tanggalseries"))
+                    .next()
+                    .map(text_of)
+                    .unwrap_or_default();
+                let mut label = text_of(link);
+                if label.is_empty() || label.eq_ignore_ascii_case("baca") {
+                    label = format!("Chapter {number}");
+                }
+                chapters.push(Chapter {
+                    num,
+                    url: absolute(base, &href),
+                    label,
+                    date,
+                });
+            }
+        } else {
+            for captures in RE_CHAPTER_HREF.captures_iter(html) {
+                let href = captures.get(1).map(|m| m.as_str()).unwrap_or("");
+                let number = captures.get(2).map(|m| m.as_str()).unwrap_or("");
+                if href.is_empty() || number.is_empty() || !seen.insert(number.to_string()) {
+                    continue;
+                }
+                let num = number.trim_matches('.').parse::<f64>().unwrap_or(0.0);
+                chapters.push(Chapter {
+                    num,
+                    url: absolute(base, href),
+                    label: format!("Chapter {number}"),
+                    date: String::new(),
+                });
+            }
         }
     }
 
@@ -801,68 +1072,135 @@ fn parse_chapters(html: &str, document: &Html) -> Vec<Chapter> {
 }
 
 pub(crate) fn parse_detail(html: &str, slug: &str) -> MangaDetail {
-    let cover = RE_COVER
-        .captures(html)
-        .and_then(|captures| captures.get(1))
-        .map(|m| m.as_str().to_string())
-        .unwrap_or_default();
-    let desc = RE_DESC
-        .captures(html)
-        .and_then(|captures| captures.get(1))
-        .map(|m| RE_TAGS.replace_all(m.as_str(), "").trim().to_string())
-        .unwrap_or_default();
     let document = Html::parse_document(html);
-    let title = document
-        .select(&selector("h1"))
+    let series = json_ld_series(&document);
+    let has_new_dom = document
+        .select(&selector(
+            "[data-summary-text], [data-summary-details], [data-comic-details], [data-chapter-list]",
+        ))
         .next()
-        .map(text_of)
-        .map(|title| {
-            title
-                .replace("Komik ", "")
-                .replace("Manga ", "")
-                .replace("Manhwa ", "")
-                .replace("Manhua ", "")
-                .trim()
-                .to_string()
-        })
-        .filter(|title| !title.is_empty())
-        .unwrap_or_else(|| util::strip_title_prefix(&util::decode_slug(slug).replace('-', " ")));
+        .is_some();
+    let series_url = series
+        .as_ref()
+        .and_then(|value| value.get("@id").or_else(|| value.get("url")))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let is_new_markup = has_new_dom || series_url.contains("komiku.to");
+    let base = if is_new_markup {
+        "https://komiku.to/"
+    } else {
+        "https://komiku.org/"
+    };
 
-    let genres: Vec<String> = document
-        .select(&selector("ul.genre li"))
-        .map(text_of)
-        .filter(|genre| !genre.is_empty())
-        .collect();
+    let mut title = series_text(&series, &["name"]);
+    if title.is_empty() {
+        title = document
+            .select(&selector("h1#comic-title"))
+            .next()
+            .or_else(|| document.select(&selector("h1")).next())
+            .map(text_of)
+            .unwrap_or_default();
+    }
+    let title = clean_komiku_title(&title);
+    let title = if title.is_empty() {
+        util::strip_title_prefix(&util::decode_slug(slug).replace('-', " "))
+    } else {
+        title
+    };
 
-    let mut metadata: BTreeMap<String, String> = BTreeMap::new();
-    for row in document.select(&selector("table.inftable tr")) {
-        let cells: Vec<ElementRef<'_>> = row.select(&selector("td")).collect();
-        if cells.len() >= 2 {
-            let key = text_of(cells[0]);
-            let value = text_of(cells[1]);
-            if !key.is_empty() {
-                metadata.insert(key, value);
+    let mut cover = series
+        .as_ref()
+        .map(series_image)
+        .unwrap_or_default();
+    if cover.is_empty() {
+        cover = document
+            .select(&selector(".comic-cover img"))
+            .next()
+            .map(|image| first_attr(image, &["src", "data-src"]))
+            .unwrap_or_default();
+    }
+    if cover.is_empty() {
+        cover = RE_COVER
+            .captures(html)
+            .and_then(|captures| captures.get(1))
+            .map(|m| m.as_str().trim().to_string())
+            .unwrap_or_default();
+    }
+    if !cover.is_empty() && !cover.starts_with("http://") && !cover.starts_with("https://") {
+        cover = absolute(base, &cover);
+    }
+
+    let mut desc = series_text(&series, &["description", "abstract"]);
+    if desc.is_empty() {
+        desc = document
+            .select(&selector("[data-summary-text]"))
+            .next()
+            .map(text_of)
+            .unwrap_or_default();
+    }
+    if desc.is_empty() {
+        desc = RE_DESC
+            .captures(html)
+            .and_then(|captures| captures.get(1))
+            .map(|m| RE_TAGS.replace_all(m.as_str(), "").trim().to_string())
+            .unwrap_or_default();
+    }
+
+    let mut genres = series
+        .as_ref()
+        .map(series_genres)
+        .unwrap_or_default();
+    let mut metadata = parse_komiku_definition_details(&document);
+    let new_metadata = !metadata.is_empty();
+    if metadata.is_empty() {
+        for row in document.select(&selector("table.inftable tr")) {
+            let cells: Vec<ElementRef<'_>> = row.select(&selector("td")).collect();
+            if cells.len() >= 2 {
+                let key = text_of(cells[0]);
+                let value = text_of(cells[1]);
+                if !key.is_empty() {
+                    metadata.insert(key, value);
+                }
             }
         }
     }
-
-    let mut genres = genres;
+    if genres.is_empty() {
+        for genre in document.select(&selector("ul.genre li")) {
+            push_unique(&mut genres, &text_of(genre));
+        }
+    }
     if genres.is_empty() {
         if let Some(raw) = metadata
             .get("Genre:")
             .or_else(|| metadata.get("Genre"))
             .cloned()
         {
-            genres = raw
-                .replace(',', "\n")
-                .split('\n')
-                .map(|genre| genre.trim().to_string())
-                .filter(|genre| !genre.is_empty())
-                .collect();
+            for genre in raw.replace(',', "\n").split('\n') {
+                push_unique(&mut genres, genre);
+            }
+        }
+    }
+    if new_metadata {
+        if !genres.is_empty() {
+            metadata.insert("Genre:".to_string(), genres.join(", "));
+        }
+        if let Some(value) = series.as_ref() {
+            let alternate = series_alternate_names(value);
+            if !alternate.is_empty()
+                && metadata
+                    .get("Judul Alternatif:")
+                    .map(|current| current.trim().is_empty())
+                    .unwrap_or(true)
+            {
+                metadata.insert("Judul Alternatif:".to_string(), alternate);
+            }
+        }
+        if !title.is_empty() && !metadata.contains_key("Judul:") {
+            metadata.insert("Judul:".to_string(), title.clone());
         }
     }
 
-    let chapters = parse_chapters(html, &document);
+    let chapters = parse_chapters(html, &document, base);
     MangaDetail {
         title,
         cover,
@@ -874,9 +1212,23 @@ pub(crate) fn parse_detail(html: &str, slug: &str) -> MangaDetail {
     }
 }
 
+pub(crate) fn has_detail_content(detail: &MangaDetail) -> bool {
+    if !detail.cover.trim().is_empty()
+        || !detail.desc.trim().is_empty()
+        || !detail.genres.is_empty()
+        || !detail.chapters.is_empty()
+    {
+        return true;
+    }
+    detail
+        .metadata
+        .iter()
+        .any(|(key, value)| !key.starts_with('_') && !value.trim().is_empty())
+}
+
 async fn fetch_and_merge(slug: &str) -> Option<MangaDetail> {
     let existing = db::read_detail_exact(slug);
-    let url = format!("https://komiku.org/manga/{slug}/");
+    let url = format!("https://komiku.to/manga/{slug}");
     let html = match fetch_html_status(&url).await {
         Ok(html) => html,
         Err((404, _)) => {
@@ -893,18 +1245,34 @@ async fn fetch_and_merge(slug: &str) -> Option<MangaDetail> {
     };
 
     let mut fresh = parse_detail(&html, slug);
+    if !has_detail_content(&fresh) {
+        return existing;
+    }
     if let Some(old) = existing {
-        let existing_nums: HashSet<String> = old
-            .chapters
-            .iter()
-            .map(|chapter| format!("{:.10}", chapter.num))
-            .collect();
-        let mut merged = old.chapters.clone();
-        for chapter in fresh.chapters {
-            if !existing_nums.contains(&format!("{:.10}", chapter.num)) {
+        let old_is_adult = old.is_adult;
+        let mut fresh_by_num: HashMap<String, Chapter> = HashMap::new();
+        for chapter in std::mem::take(&mut fresh.chapters) {
+            fresh_by_num.insert(format!("{:.10}", chapter.num), chapter);
+        }
+        let mut merged: Vec<Chapter> = Vec::with_capacity(old.chapters.len() + fresh_by_num.len());
+        for old_chapter in old.chapters {
+            let key = format!("{:.10}", old_chapter.num);
+            if let Some(mut chapter) = fresh_by_num.remove(&key) {
+                if chapter.url.is_empty() {
+                    chapter.url = old_chapter.url;
+                }
+                if chapter.date.is_empty() {
+                    chapter.date = old_chapter.date;
+                }
+                if chapter.label.is_empty() {
+                    chapter.label = old_chapter.label;
+                }
                 merged.push(chapter);
+            } else {
+                merged.push(old_chapter);
             }
         }
+        merged.extend(fresh_by_num.into_values());
         merged.sort_by(|a, b| {
             b.num
                 .partial_cmp(&a.num)
@@ -920,8 +1288,14 @@ async fn fetch_and_merge(slug: &str) -> Option<MangaDetail> {
         if fresh.genres.is_empty() {
             fresh.genres = old.genres;
         }
-        if fresh.metadata.is_empty() {
-            fresh.metadata = old.metadata;
+        for (key, value) in old.metadata {
+            if key.starts_with('_') || value.trim().is_empty() {
+                continue;
+            }
+            fresh.metadata.entry(key).or_insert(value);
+        }
+        if fresh.is_adult.is_none() {
+            fresh.is_adult = old_is_adult;
         }
     }
 
@@ -1070,7 +1444,9 @@ pub async fn detail(slug: &str, filters: &UserFilters) -> Result<Value, (u16, Va
     let request_count = state::count_request(slug);
     let completed = db_row
         .as_ref()
-        .map(|detail| is_manga_completed(&detail.metadata))
+        .map(|detail| {
+            is_manga_completed(&detail.metadata) && crate::freshness::is_detail_complete(detail)
+        })
         .unwrap_or(false);
 
     let detail = if completed {
@@ -1138,13 +1514,56 @@ pub async fn resolve_cover_url(slug: &str) -> Option<String> {
     if slug.is_empty() {
         return None;
     }
-    let url = format!("https://komiku.org/manga/{slug}/");
+    let url = format!("https://komiku.to/manga/{slug}");
     let html = fetch_html(&url).await.ok()?;
+    let cover = parse_detail(&html, slug).cover;
+    if !cover.trim().is_empty() {
+        return Some(cover);
+    }
     RE_COVER
         .captures(&html)
         .and_then(|captures| captures.get(1))
         .map(|m| m.as_str().trim().to_string())
         .filter(|cover| !cover.is_empty())
+}
+
+fn parse_payload_pages(html: &str) -> Vec<String> {
+    let mut pages: Vec<String> = Vec::new();
+    let marker = html
+        .find("pages:{chapter_id")
+        .or_else(|| html.find("\"pages\":{"));
+    let Some(index) = marker else {
+        return pages;
+    };
+    let mut tail = &html[index..];
+    if let Some(end) = tail
+        .find(",locked:")
+        .or_else(|| tail.find("\"locked\":"))
+    {
+        tail = &tail[..end];
+    }
+    for captures in RE_PAYLOAD_PAGE_ITEM.captures_iter(tail) {
+        push_allowed_page(&mut pages, captures.get(1).map(|m| m.as_str()).unwrap_or(""));
+    }
+    if pages.is_empty() {
+        for captures in RE_PAYLOAD_PAGE_SRC.captures_iter(tail) {
+            push_allowed_page(&mut pages, captures.get(1).map(|m| m.as_str()).unwrap_or(""));
+        }
+    }
+    pages
+}
+
+fn push_allowed_page(pages: &mut Vec<String>, source: &str) {
+    if source.is_empty() || pages.iter().any(|page| page == source) {
+        return;
+    }
+    let allowed = Url::parse(source)
+        .ok()
+        .and_then(|url| url.host_str().map(util::is_allowed_image_host))
+        .unwrap_or(false);
+    if allowed {
+        pages.push(source.to_string());
+    }
 }
 
 pub async fn chapter_pages(url: &str) -> Result<(String, Vec<String>), String> {
@@ -1181,6 +1600,12 @@ pub async fn chapter_pages(url: &str) -> Result<(String, Vec<String>), String> {
                 pages.push(source.to_string());
             }
         }
+    }
+
+    // New Komiku chapters are rendered by SvelteKit and embed the page list in
+    // the hydration payload as `pages:{... pages:[{src:"https://..."}]}`.
+    if pages.is_empty() {
+        pages = parse_payload_pages(&html);
     }
 
     pages.truncate(300);
@@ -1257,6 +1682,91 @@ mod tests {
         let html = r#"<html><body><h1><span>Komik <span itemprop="name">Tokyo卍Revengers</span></span></h1><p class="desc">Sinopsis.</p></body></html>"#;
         let detail = parse_detail(html, "tokyo%e5%8d%8drevengers");
         assert_eq!(detail.title, "Tokyo卍Revengers");
+    }
+
+    #[test]
+    fn parses_new_komiku_markup() {
+        let html = r##"
+        <html><head>
+        <script type="application/ld+json">
+        {"@context":"https://schema.org","@type":"ComicSeries",
+         "name":"Bestia (SANDA Makoto)","alternateName":["Bestia"],
+         "image":"https://image.komiku.to/pub/bestia/cover.webp",
+         "description":"Sinopsis Bestia.","genre":["Action","Fantasy"]}
+        </script></head><body>
+          <h1 id="comic-title">Komik Bestia (SANDA Makoto)</h1>
+          <dl data-summary-details>
+            <dt>Status</dt><dd>Completed</dd>
+            <dt>Genre</dt><dd><a href="/genre/action">Action</a> <a href="/genre/fantasy">Fantasy</a></dd>
+            <dt>Tema</dt><dd>Fantasy</dd>
+            <dt>Tipe</dt><dd>Manga</dd>
+          </dl>
+          <dl data-comic-details>
+            <dt>Judul Alternatif</dt><dd>Bestia</dd>
+            <dt>Terbaru</dt><dd>Chapter 2.2 · 17/12/2026</dd>
+          </dl>
+          <div data-chapter-list>
+            <ol>
+              <li class="chapter-row"><a href="/bestia-sanda-makoto-chapter-2.2"><span class="visit">Chapter 2.2</span><time datetime="2026-12-17T08:35:55.000Z">17/12/2026</time></a></li>
+              <li class="chapter-row"><a href="/bestia-sanda-makoto-chapter-2"><span class="visit">Chapter 2</span><time datetime="2026-12-17T08:35:55.000Z">17/12/2026</time></a></li>
+              <li class="chapter-row"><a href="/bestia-sanda-makoto-chapter-1"><span class="visit">Chapter 1</span><time datetime="2026-12-17T08:35:55.000Z">17/12/2026</time></a></li>
+            </ol>
+          </div>
+        </body></html>
+        "##;
+        let detail = parse_detail(html, "bestia-sanda-makoto");
+        assert_eq!(detail.title, "Bestia (SANDA Makoto)");
+        assert_eq!(
+            detail.cover,
+            "https://image.komiku.to/pub/bestia/cover.webp"
+        );
+        assert_eq!(detail.desc, "Sinopsis Bestia.");
+        assert_eq!(detail.genres, vec!["Action", "Fantasy"]);
+        assert_eq!(
+            detail.metadata.get("Status:").map(String::as_str),
+            Some("Completed")
+        );
+        assert_eq!(
+            detail.metadata.get("Tipe:").map(String::as_str),
+            Some("Manga")
+        );
+        assert_eq!(
+            detail.metadata.get("Tema:").map(String::as_str),
+            Some("Fantasy")
+        );
+        assert_eq!(
+            detail.metadata.get("Judul Alternatif:").map(String::as_str),
+            Some("Bestia")
+        );
+        assert_eq!(
+            detail.metadata.get("Genre:").map(String::as_str),
+            Some("Action, Fantasy")
+        );
+        assert_eq!(detail.chapters.len(), 3);
+        assert_eq!(detail.chapters[0].num, 2.2);
+        assert_eq!(detail.chapters[0].date, "17/12/2026");
+        assert_eq!(
+            detail.chapters[0].url,
+            "https://komiku.to/bestia-sanda-makoto-chapter-2.2"
+        );
+    }
+
+    #[test]
+    fn parses_new_chapter_payload_pages() {
+        let html = r#"<script>
+            let data = [{"chapter":{},"pages":{chapter_id:417101,pages:[
+              {page_number:1,src:"https://img.mangaku.top/upload5/bestia/2.2/2026-12-17/1.webp"},
+              {page_number:2,src:"https://img.mangaku.top/upload5/bestia/2.2/2026-12-17/2.webp"}
+            ]}}];
+        </script>"#;
+        let pages = parse_payload_pages(html);
+        assert_eq!(
+            pages,
+            vec![
+                "https://img.mangaku.top/upload5/bestia/2.2/2026-12-17/1.webp",
+                "https://img.mangaku.top/upload5/bestia/2.2/2026-12-17/2.webp",
+            ]
+        );
     }
 
     #[test]

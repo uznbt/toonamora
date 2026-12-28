@@ -406,7 +406,7 @@ fn pustaka_value(row: db::PustakaRow, tipe: &str) -> Value {
         .or_else(|| row.chapters.first().map(|chapter| chapter.label.clone()))
         .unwrap_or_default();
     json!({
-        "url": format!("https://komiku.org/manga/{}/", row.slug),
+        "url": format!("https://komiku.to/manga/{}/", row.slug),
         "title": row.title.replace("Baca Komik ", "").trim(),
         "cover": row.cover,
         "slug": row.slug,
@@ -898,7 +898,7 @@ async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, Stri
         // A completed series has a final chapter list. Keep serving that list
         // from the local catalog instead of asking the source again, so offline
         // readers do not wait for a network timeout on every detail page.
-        if komiku::is_manga_completed(&detail.metadata) {
+        if komiku::is_manga_completed(&detail.metadata) && freshness::is_detail_complete(detail) {
             if let Some(response) = detail_response(detail, &filters, true, Some(&selection)) {
                 return response;
             }

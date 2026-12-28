@@ -2334,7 +2334,7 @@ pub fn fallback_home(genre_items: Vec<Value>) -> Value {
             .filter(|value| !value.is_empty())
             .unwrap_or_else(|| "manga".to_string());
         mangas.push(json!({
-            "url": format!("https://komiku.org/manga/{slug}/"),
+            "url": format!("https://komiku.to/manga/{slug}/"),
             "title": title,
             "cover": cover,
             "slug": slug,

@@ -177,7 +177,7 @@ final class Filters
             $candidates[] = [
                 'formatted_date' => $formattedDate,
                 'value' => [
-                    'url' => 'https://komiku.org/manga/' . $row['slug'] . '/',
+                    'url' => 'https://komiku.to/manga/' . $row['slug'] . '/',
                     'title' => (string)($row['title'] ?? ''),
                     'cover' => (string)($row['cover'] ?? ''),
                     'slug' => (string)$row['slug'],

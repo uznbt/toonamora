@@ -397,7 +397,7 @@ final class Api
 
         $slug = (string)($row['slug'] ?? '');
         return [
-            'url' => 'https://komiku.org/manga/' . $slug . '/',
+            'url' => 'https://komiku.to/manga/' . $slug . '/',
             'title' => trim(str_replace('Baca Komik ', '', (string)($row['title'] ?? ''))),
             'cover' => (string)($row['cover'] ?? ''),
             'slug' => $slug,

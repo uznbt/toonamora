@@ -413,6 +413,12 @@ pub fn image_referer_for_host(host: &str) -> &'static str {
     } else if host == "comicvine.gamespot.com" || host.ends_with(".comicvine.gamespot.com") {
         // ComicVine rejects requests carrying the Komiku referer with a reset.
         "https://comicvine.gamespot.com/"
+    } else if host == "komiku.to"
+        || host.ends_with(".komiku.to")
+        || host == "mangaku.top"
+        || host.ends_with(".mangaku.top")
+    {
+        "https://komiku.to/"
     } else {
         "https://komiku.org/"
     }
@@ -1049,5 +1055,14 @@ mod tests {
             image_referer_for_host("comicvine.gamespot.com"),
             "https://comicvine.gamespot.com/"
         );
+        assert_eq!(
+            image_referer_for_host("image.komiku.to"),
+            "https://komiku.to/"
+        );
+        assert_eq!(
+            image_referer_for_host("img.mangaku.top"),
+            "https://komiku.to/"
+        );
+        assert_eq!(image_referer_for_host("img.komiku.org"), "https://komiku.org/");
     }
 }

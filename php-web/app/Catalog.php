@@ -1333,7 +1333,7 @@ final class Catalog
                 $type = 'manga';
             }
             $mangas[] = [
-                'url' => 'https://komiku.org/manga/' . $row['slug'] . '/',
+                'url' => 'https://komiku.to/manga/' . $row['slug'] . '/',
                 'title' => (string)($row['title'] ?? ''),
                 'cover' => (string)($row['cover'] ?? ''),
                 'slug' => (string)$row['slug'],

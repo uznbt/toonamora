@@ -18,8 +18,9 @@ static RE_WURMZ_URL: Lazy<Regex> = Lazy::new(|| {
 });
 static RE_CGBUM_URL: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"^https://cgbum\.com/komik/([^/?#]+)/?$").expect("regex CGBUM"));
-static RE_KOMIKU_URL: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"^https://komiku\.org/manga/([^/?#]+)/?$").expect("regex Komiku"));
+static RE_KOMIKU_URL: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"^https://komiku\.(?:org|to)/manga/([^/?#]+)/?$").expect("regex Komiku")
+});
 
 /// Satu baris katalog Wurmz/CGBUM siap disimpan ke `web_manga_detail`.
 #[derive(Clone, Debug, Default)]
@@ -592,6 +593,47 @@ mod tests {
             row.metadata.get("_latest_chapter_date").map(String::as_str),
             Some("15/12/2026")
         );
+    }
+
+    #[test]
+    fn parses_new_komiku_url_and_markup() {
+        let html = r#"
+        <html><head>
+        <script type="application/ld+json">
+        {"@type":"ComicSeries","name":"Bestia (SANDA Makoto)","image":"https://image.komiku.to/cover.webp",
+         "description":"Sinopsis.","genre":["Action","Fantasy"],"alternateName":["Bestia"]}
+        </script></head><body>
+          <dl data-summary-details>
+            <dt>Status</dt><dd>Completed</dd>
+            <dt>Genre</dt><dd><a>Action</a> <a>Fantasy</a></dd>
+            <dt>Tipe</dt><dd>Manga</dd>
+          </dl>
+          <div data-chapter-list><ol>
+            <li class="chapter-row"><a href="/bestia-sanda-makoto-chapter-2.2"><span class="visit">Chapter 2.2</span><time datetime="2026-12-17T08:35:55.000Z">17/12/2026</time></a></li>
+          </ol></div>
+        </body></html>
+        "#;
+        for url in [
+            "https://komiku.to/manga/bestia-sanda-makoto",
+            "https://komiku.org/manga/bestia-sanda-makoto/",
+        ] {
+            let row = parse_komiku(url, html).expect("komiku baru");
+            assert_eq!(row.slug, "bestia-sanda-makoto");
+            assert_eq!(row.title, "Bestia (SANDA Makoto)");
+            assert_eq!(row.cover, "https://image.komiku.to/cover.webp");
+            assert_eq!(row.desc, "Sinopsis.");
+            assert_eq!(row.genres, vec!["Action", "Fantasy"]);
+            assert_eq!(
+                row.metadata.get("Status:").map(String::as_str),
+                Some("Completed")
+            );
+            assert_eq!(row.chapters.len(), 1);
+            assert_eq!(row.chapters[0].date, "17/12/2026");
+            assert_eq!(
+                row.chapters[0].url,
+                "https://komiku.to/bestia-sanda-makoto-chapter-2.2"
+            );
+        }
     }
 
     #[test]

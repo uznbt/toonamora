@@ -263,8 +263,39 @@ final class Freshness
     }
 
     /** @param array<string,mixed> $detail */
+    public static function isDetailComplete(array $detail): bool
+    {
+        if (trim((string)($detail['title'] ?? '')) === '') {
+            return false;
+        }
+        if (trim((string)($detail['cover'] ?? '')) === '') {
+            return false;
+        }
+        if (trim((string)($detail['desc'] ?? '')) === '') {
+            return false;
+        }
+        $genres = is_array($detail['genres'] ?? null) ? $detail['genres'] : [];
+        foreach ($genres as $genre) {
+            if (trim((string)$genre) !== '') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @param array<string,mixed> $detail */
+    private static function isKomikuSource(array $detail): bool
+    {
+        $source = strtolower(trim((string)($detail['source'] ?? '')));
+        return $source === '' || $source === 'komiku';
+    }
+
+    /** @param array<string,mixed> $detail */
     public static function refreshDue(array $detail, int $now): bool
     {
+        if (self::isKomikuSource($detail) && !self::isDetailComplete($detail)) {
+            return true;
+        }
         $intervalSeconds = (int)round(self::typeIntervalDays($detail) * self::SECONDS_PER_DAY);
         $latest = self::latestChapterAt($detail);
         if ($latest !== null) {

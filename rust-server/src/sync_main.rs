@@ -23,7 +23,7 @@ static RE_CGBUM_SITEMAP: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"^https://cgbum\.com/komik/([^/?#]+)/?$").expect("regex sitemap CGBUM")
 });
 static RE_KOMIKU_SITEMAP: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"^https://komiku\.org/manga/([^/?#]+)/?$").expect("regex sitemap Komiku")
+    Regex::new(r"^https://komiku\.(?:org|to)/manga/([^/?#]+)/?$").expect("regex sitemap Komiku")
 });
 static RE_LOC: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(?s)<loc>\s*(.*?)\s*</loc>").expect("regex loc"));
@@ -350,11 +350,23 @@ fn dedupe_entries(entries: Vec<SourceEntry>) -> Vec<SourceEntry> {
 }
 
 async fn enumerate_komiku(client: &reqwest::Client) -> Result<Vec<SourceEntry>, String> {
-    let xml = fetch_sitemap(client, "https://komiku.org/sitemapL5yutt5/series/").await?;
-    let entries = parse_entries(&xml)
+    let index = fetch_sitemap(client, "https://komiku.to/sitemap.xml").await?;
+    let mut sitemaps: Vec<String> = parse_locs(&index)
         .into_iter()
-        .filter(|entry| RE_KOMIKU_SITEMAP.is_match(&entry.url))
+        .filter(|url| url.contains("/sitemap-comics"))
         .collect();
+    if sitemaps.is_empty() {
+        sitemaps.push("https://komiku.to/sitemap-comics-1.xml".to_string());
+    }
+    let mut entries = Vec::new();
+    for sitemap in sitemaps {
+        let xml = fetch_sitemap(client, &sitemap).await?;
+        entries.extend(
+            parse_entries(&xml)
+                .into_iter()
+                .filter(|entry| RE_KOMIKU_SITEMAP.is_match(&entry.url)),
+        );
+    }
     Ok(dedupe_entries(entries))
 }
 
@@ -472,7 +484,12 @@ fn parse_url(source: &str, url: &str) -> Result<(String, String), String> {
             .map(|value| value.as_str())
             .unwrap_or("")
             .to_string();
-        return Ok((slug, url.to_string()));
+        let normalized = if let Some(rest) = url.strip_prefix("https://komiku.org/") {
+            format!("https://komiku.to/{rest}")
+        } else {
+            url.to_string()
+        };
+        return Ok((slug, normalized));
     }
     if source == "wurmz" {
         let captures = RE_WURMZ_SITEMAP

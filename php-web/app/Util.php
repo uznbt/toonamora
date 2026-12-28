@@ -343,6 +343,10 @@ final class Util
         if ($host === 'comicvine.gamespot.com' || str_ends_with($host, '.comicvine.gamespot.com')) {
             return 'https://comicvine.gamespot.com/';
         }
+        if ($host === 'komiku.to' || str_ends_with($host, '.komiku.to')
+            || $host === 'mangaku.top' || str_ends_with($host, '.mangaku.top')) {
+            return 'https://komiku.to/';
+        }
         return 'https://komiku.org/';
     }
 

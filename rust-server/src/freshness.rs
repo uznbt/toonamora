@@ -261,7 +261,22 @@ fn type_interval_days(detail: &MangaDetail) -> f64 {
         .clamp(MIN_INTERVAL_DAYS, MAX_INTERVAL_DAYS)
 }
 
+fn is_komiku_source(detail: &MangaDetail) -> bool {
+    let source = detail.source.trim().to_ascii_lowercase();
+    source.is_empty() || source == "komiku"
+}
+
+pub fn is_detail_complete(detail: &MangaDetail) -> bool {
+    !detail.title.trim().is_empty()
+        && !detail.cover.trim().is_empty()
+        && !detail.desc.trim().is_empty()
+        && detail.genres.iter().any(|genre| !genre.trim().is_empty())
+}
+
 fn refresh_due_at(detail: &MangaDetail, now: u64) -> bool {
+    if is_komiku_source(detail) && !is_detail_complete(detail) {
+        return true;
+    }
     let interval_seconds = (type_interval_days(detail) * SECONDS_PER_DAY as f64).round() as u64;
     let latest = latest_chapter_at(detail).map(|timestamp| timestamp.min(now));
     let checked = last_updated(detail).map(|timestamp| timestamp.min(now));
@@ -330,6 +345,11 @@ mod tests {
         metadata.insert("Tipe:".to_string(), kind.to_string());
         metadata.insert("_last_updated".to_string(), NOW.to_string());
         MangaDetail {
+            title: "Judul Uji".to_string(),
+            cover: "https://image.komiku.to/cover.webp".to_string(),
+            desc: "Sinopsis uji.".to_string(),
+            genres: vec!["Action".to_string()],
+            source: "komiku".to_string(),
             chapters: dates
                 .iter()
                 .enumerate()
@@ -440,6 +460,48 @@ mod tests {
             (NOW - 31 * SECONDS_PER_DAY).to_string(),
         );
         assert!(refresh_due(&row, NOW));
+    }
+
+    #[test]
+    fn incomplete_komiku_detail_is_always_due() {
+        let mut row = detail("Manga", &[]);
+        row.metadata.insert(
+            "_chapter_interval_days".to_string(),
+            "7".to_string(),
+        );
+        row.metadata.insert(
+            "_last_updated".to_string(),
+            (NOW - 60).to_string(),
+        );
+        assert!(!refresh_due(&row, NOW));
+        row.cover.clear();
+        assert!(refresh_due(&row, NOW));
+        row.cover = "https://image.komiku.to/cover.webp".to_string();
+        row.desc.clear();
+        assert!(refresh_due(&row, NOW));
+        row.desc = "Sinopsis.".to_string();
+        row.genres.clear();
+        assert!(refresh_due(&row, NOW));
+        row.genres.push("Action".to_string());
+        assert!(!refresh_due(&row, NOW));
+    }
+
+    #[test]
+    fn incomplete_external_sources_keep_their_interval() {
+        let mut row = detail("Manhwa", &[]);
+        row.source = "cgbum".to_string();
+        row.cover.clear();
+        row.desc.clear();
+        row.genres.clear();
+        row.metadata.insert(
+            "_chapter_interval_days".to_string(),
+            "7".to_string(),
+        );
+        row.metadata.insert(
+            "_last_updated".to_string(),
+            (NOW - 60).to_string(),
+        );
+        assert!(!refresh_due(&row, NOW));
     }
 
     #[test]

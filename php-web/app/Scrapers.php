@@ -225,30 +225,47 @@ final class Scrapers
 
     // ---------------------------------------------------------------- Komiku
 
-    private static function parseKomikuChapters(string $html, DOMDocument $doc): array
+    private static function formatKomikuDate(string $text, string $datetime = ''): string
+    {
+        $text = trim($text);
+        if ($text !== '') {
+            return $text;
+        }
+        $datetime = trim($datetime);
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $datetime, $m) === 1) {
+            return $m[3] . '/' . $m[2] . '/' . $m[1];
+        }
+        return '';
+    }
+
+    /** @return array<int,array{num:float,url:string,label:string,date:string}> */
+    private static function parseKomikuChapters(string $html, DOMDocument $doc, string $base = 'https://komiku.org/'): array
     {
         $chapters = [];
         $seen = [];
-        $tables = self::xpath($doc, '//*[@id="Daftar_Chapter"]');
-        $table = self::first($tables);
-        if ($table === null) {
-            $cell = self::first(self::xpath($doc, "//td[contains(concat(' ', normalize-space(@class), ' '), ' tanggalseries ')]"));
-            if ($cell !== null) {
-                $ancestors = self::xpath($doc, 'ancestor::table[1]', $cell);
-                $table = self::first($ancestors);
-            }
-        }
-        if ($table !== null) {
-            foreach (self::xpath($doc, './/tr', $table) as $row) {
-                $link = self::first(self::xpath($doc, './/a[@href]', $row));
-                if ($link === null) {
-                    continue;
+
+        $list = self::first(self::xpath($doc, '//*[@data-chapter-list]'));
+        if ($list !== null) {
+            $rows = self::xpath($doc, ".//li[contains(concat(' ', normalize-space(@class), ' '), ' chapter-row ')]", $list);
+            $pairs = [];
+            if ($rows !== []) {
+                foreach ($rows as $row) {
+                    $link = self::first(self::xpath($doc, './/a[@href]', $row));
+                    if ($link !== null) {
+                        $pairs[] = [$row, $link];
+                    }
                 }
+            } else {
+                foreach (self::xpath($doc, './/a[@href]', $list) as $link) {
+                    $pairs[] = [$link, $link];
+                }
+            }
+            foreach ($pairs as [$row, $link]) {
                 $href = self::attrOf($link, 'href');
                 if (!str_contains($href, '-chapter-')) {
                     continue;
                 }
-                if (!preg_match('/-chapter-([0-9.]+)/', $href, $m)) {
+                if (preg_match('/-chapter-([0-9]+(?:\.[0-9]+)*)/', $href, $m) !== 1) {
                     continue;
                 }
                 $number = $m[1];
@@ -256,35 +273,86 @@ final class Scrapers
                     continue;
                 }
                 $seen[$number] = true;
-                $num = (float)trim($number, '.');
-                $dateNode = self::first(self::xpath($doc, ".//td[contains(concat(' ', normalize-space(@class), ' '), ' tanggalseries ')]", $row));
-                $date = self::textOf($dateNode);
-                $label = self::textOf($link);
-                if ($label === '' || strcasecmp($label, 'baca') === 0) {
+                $labelNode = self::first(self::xpath($doc, ".//*[contains(concat(' ', normalize-space(@class), ' '), ' visit ')]", $row));
+                $label = self::textOf($labelNode);
+                if ($label === '') {
                     $label = 'Chapter ' . $number;
                 }
+                $timeNode = self::first(self::xpath($doc, './/time', $row));
+                $date = self::formatKomikuDate(
+                    self::textOf($timeNode),
+                    $timeNode !== null ? self::attrOf($timeNode, 'datetime') : ''
+                );
+                if ($date === '') {
+                    $dateNode = self::first(self::xpath($doc, ".//*[contains(concat(' ', normalize-space(@class), ' '), ' chapter-date ')]", $row));
+                    $date = self::textOf($dateNode);
+                }
                 $chapters[] = [
-                    'num' => $num,
-                    'url' => Util::absoluteUrl('https://komiku.org/', $href),
+                    'num' => (float)trim($number, '.'),
+                    'url' => Util::absoluteUrl($base, $href),
                     'label' => $label,
                     'date' => $date,
                 ];
             }
-        } else {
-            if (preg_match_all('/href="([^"]+-chapter-([0-9.]+)\/?)"/', $html, $matches, PREG_SET_ORDER)) {
-                foreach ($matches as $match) {
-                    $href = $match[1];
-                    $number = $match[2];
-                    if ($href === '' || $number === '' || isset($seen[$number])) {
+        }
+
+        if ($chapters === []) {
+            $table = self::first(self::xpath($doc, '//*[@id="Daftar_Chapter"]'));
+            if ($table === null) {
+                $cell = self::first(self::xpath($doc, "//td[contains(concat(' ', normalize-space(@class), ' '), ' tanggalseries ')]"));
+                if ($cell !== null) {
+                    $ancestors = self::xpath($doc, 'ancestor::table[1]', $cell);
+                    $table = self::first($ancestors);
+                }
+            }
+            if ($table !== null) {
+                foreach (self::xpath($doc, './/tr', $table) as $row) {
+                    $link = self::first(self::xpath($doc, './/a[@href]', $row));
+                    if ($link === null) {
+                        continue;
+                    }
+                    $href = self::attrOf($link, 'href');
+                    if (!str_contains($href, '-chapter-')) {
+                        continue;
+                    }
+                    if (!preg_match('/-chapter-([0-9.]+)/', $href, $m)) {
+                        continue;
+                    }
+                    $number = $m[1];
+                    if ($number === '' || isset($seen[$number])) {
                         continue;
                     }
                     $seen[$number] = true;
+                    $num = (float)trim($number, '.');
+                    $dateNode = self::first(self::xpath($doc, ".//td[contains(concat(' ', normalize-space(@class), ' '), ' tanggalseries ')]", $row));
+                    $date = self::textOf($dateNode);
+                    $label = self::textOf($link);
+                    if ($label === '' || strcasecmp($label, 'baca') === 0) {
+                        $label = 'Chapter ' . $number;
+                    }
                     $chapters[] = [
-                        'num' => (float)trim($number, '.'),
-                        'url' => Util::absoluteUrl('https://komiku.org/', $href),
-                        'label' => 'Chapter ' . $number,
-                        'date' => '',
+                        'num' => $num,
+                        'url' => Util::absoluteUrl($base, $href),
+                        'label' => $label,
+                        'date' => $date,
                     ];
+                }
+            } else {
+                if (preg_match_all('/href="([^"]+-chapter-([0-9.]+)\/?)"/', $html, $matches, PREG_SET_ORDER)) {
+                    foreach ($matches as $match) {
+                        $href = $match[1];
+                        $number = $match[2];
+                        if ($href === '' || $number === '' || isset($seen[$number])) {
+                            continue;
+                        }
+                        $seen[$number] = true;
+                        $chapters[] = [
+                            'num' => (float)trim($number, '.'),
+                            'url' => Util::absoluteUrl($base, $href),
+                            'label' => 'Chapter ' . $number,
+                            'date' => '',
+                        ];
+                    }
                 }
             }
         }
@@ -292,20 +360,136 @@ final class Scrapers
         return $chapters;
     }
 
+    private static function isComicSeriesNode(array $node): bool
+    {
+        $type = $node['@type'] ?? null;
+        if (is_string($type)) {
+            return $type === 'ComicSeries';
+        }
+        if (is_array($type)) {
+            foreach ($type as $value) {
+                if ($value === 'ComicSeries') {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** @return array<string,mixed>|null */
+    private static function parseKomikuSeriesJsonLd(DOMDocument $doc): ?array
+    {
+        foreach (self::xpath($doc, '//script[@type="application/ld+json"]') as $script) {
+            $raw = trim((string)$script->textContent);
+            if ($raw === '') {
+                continue;
+            }
+            $payload = json_decode($raw, true);
+            if (!is_array($payload)) {
+                continue;
+            }
+            $candidates = array_is_list($payload) ? $payload : [$payload];
+            foreach ($candidates as $candidate) {
+                if (!is_array($candidate)) {
+                    continue;
+                }
+                if (self::isComicSeriesNode($candidate)) {
+                    return $candidate;
+                }
+                $graph = $candidate['@graph'] ?? null;
+                if (is_array($graph)) {
+                    foreach ($graph as $node) {
+                        if (is_array($node) && self::isComicSeriesNode($node)) {
+                            return $node;
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** @return array<string,string> */
+    private static function parseKomikuDefinitionList(DOMDocument $doc, DOMNode $dl): array
+    {
+        $metadata = [];
+        $key = '';
+        foreach (self::xpath($doc, './/dt|.//dd', $dl) as $node) {
+            if ($node->nodeName === 'dt') {
+                $rawKey = self::textOf($node);
+                $key = trim(preg_replace('/[\s:：]+$/u', '', $rawKey) ?? $rawKey);
+                continue;
+            }
+            if ($node->nodeName !== 'dd' || $key === '') {
+                continue;
+            }
+            $label = $key;
+            $key = '';
+            $lower = strtolower($label);
+            if (in_array($lower, ['awal', 'terbaru', 'ditambahkan', 'dilihat', 'dibaca', 'views', 'updated', 'added'], true)) {
+                continue;
+            }
+            $value = self::textOf($node);
+            if ($lower === 'genre') {
+                $anchors = [];
+                foreach (self::xpath($doc, './/a', $node) as $anchor) {
+                    $genre = self::textOf($anchor);
+                    if ($genre !== '') {
+                        $anchors[] = $genre;
+                    }
+                }
+                if ($anchors !== []) {
+                    $value = implode(', ', array_values(array_unique($anchors)));
+                }
+            }
+            $value = trim($value);
+            if ($value !== '') {
+                $metadata[$label . ':'] = $value;
+            }
+        }
+        return $metadata;
+    }
+
+    /** @param array<string,mixed> $series */
+    private static function parseKomikuAlternateNames(array $series): string
+    {
+        $raw = $series['alternateName'] ?? null;
+        $names = [];
+        if (is_string($raw)) {
+            $names[] = $raw;
+        } elseif (is_array($raw)) {
+            foreach ($raw as $item) {
+                if (is_string($item)) {
+                    $names[] = $item;
+                }
+            }
+        }
+        $names = array_values(array_filter(array_map('trim', $names), static fn(string $value): bool => $value !== ''));
+        return implode(', ', array_values(array_unique($names)));
+    }
+
     /** @return array<string,mixed> */
     public static function parseKomikuDetail(string $html, string $slug): array
     {
-        $cover = '';
-        if (preg_match('/class="ims".*?<img[^>]+src="([^"]+)"/s', $html, $m)) {
-            $cover = $m[1];
-        }
-        $desc = '';
-        if (preg_match('/<p class="desc"[^>]*>([\s\S]*?)<\/p>/', $html, $m)) {
-            $desc = trim(preg_replace('/<[^>]+>/', '', $m[1]) ?? '');
-        }
         $doc = self::loadHtml($html);
-        $h1 = self::first(self::xpath($doc, '//h1'));
-        $title = self::textOf($h1);
+        $series = self::parseKomikuSeriesJsonLd($doc);
+        $hasNewDom = self::first(self::xpath(
+            $doc,
+            '//*[@data-summary-text or @data-summary-details or @data-comic-details or @data-chapter-list]'
+        )) !== null;
+        $seriesUrl = is_array($series) ? (string)($series['@id'] ?? $series['url'] ?? '') : '';
+        $isNewMarkup = $hasNewDom || ($series !== null && str_contains($seriesUrl, 'komiku.to'));
+        $base = $isNewMarkup ? 'https://komiku.to/' : 'https://komiku.org/';
+
+        $title = '';
+        if (is_array($series)) {
+            $title = trim((string)($series['name'] ?? ''));
+        }
+        if ($title === '') {
+            $h1 = self::first(self::xpath($doc, '//h1[@id="comic-title"]'))
+                ?? self::first(self::xpath($doc, '//h1'));
+            $title = self::textOf($h1);
+        }
         if ($title !== '') {
             $title = str_replace(['Komik ', 'Manga ', 'Manhwa ', 'Manhua '], '', $title);
             $title = trim($title);
@@ -314,21 +498,105 @@ final class Scrapers
             $raw = str_replace('-', ' ', Util::decodeSlug($slug));
             $title = Util::stripTitlePrefix($raw);
         }
-        $genres = [];
-        foreach (self::xpath($doc, "//ul[contains(concat(' ', normalize-space(@class), ' '), ' genre ')]//li") as $li) {
-            $genre = self::textOf($li);
-            if ($genre !== '') {
-                $genres[] = $genre;
+
+        $cover = '';
+        if (is_array($series)) {
+            $image = $series['image'] ?? null;
+            if (is_string($image)) {
+                $cover = trim($image);
+            } elseif (is_array($image)) {
+                $url = $image['url'] ?? $image['@id'] ?? '';
+                if (is_string($url)) {
+                    $cover = trim($url);
+                }
+            }
+            if ($cover === '') {
+                $main = $series['mainEntityOfPage'] ?? null;
+                if (is_array($main) && is_array($main['primaryImageOfPage'] ?? null)) {
+                    $url = $main['primaryImageOfPage']['url'] ?? '';
+                    if (is_string($url)) {
+                        $cover = trim($url);
+                    }
+                }
             }
         }
+        if ($cover === '' && $hasNewDom) {
+            $coverImg = self::first(self::xpath(
+                $doc,
+                "//*[contains(concat(' ', normalize-space(@class), ' '), ' comic-cover ')]//img"
+            ));
+            $cover = self::firstAttr($coverImg, ['src', 'data-src']);
+        }
+        if ($cover === '' && preg_match('/class="ims".*?<img[^>]+src="([^"]+)"/s', $html, $m)) {
+            $cover = trim($m[1]);
+        }
+        if ($cover !== '' && !preg_match('~^https?://~i', $cover)) {
+            $cover = Util::absoluteUrl($base, $cover);
+        }
+
+        $desc = '';
+        if (is_array($series)) {
+            foreach (['description', 'abstract'] as $key) {
+                $candidate = $series[$key] ?? '';
+                if (is_string($candidate) && trim($candidate) !== '') {
+                    $desc = trim($candidate);
+                    break;
+                }
+            }
+        }
+        if ($desc === '' && $hasNewDom) {
+            $desc = self::textOf(self::first(self::xpath($doc, '//*[@data-summary-text]')));
+        }
+        if ($desc === '' && preg_match('/<p class="desc"[^>]*>([\s\S]*?)<\/p>/', $html, $m)) {
+            $desc = html_entity_decode(trim(strip_tags($m[1])), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+
+        $genres = [];
+        if (is_array($series)) {
+            $rawGenres = $series['genre'] ?? null;
+            if (is_string($rawGenres)) {
+                foreach (preg_split('/[,;\n]+/', $rawGenres) ?: [] as $part) {
+                    $part = trim($part);
+                    if ($part !== '') {
+                        $genres[] = $part;
+                    }
+                }
+            } elseif (is_array($rawGenres)) {
+                foreach ($rawGenres as $part) {
+                    if (is_string($part) && trim($part) !== '') {
+                        $genres[] = trim($part);
+                    }
+                }
+            }
+        }
+        $genres = self::dedupe($genres);
+
         $metadata = [];
-        foreach (self::xpath($doc, "//table[contains(concat(' ', normalize-space(@class), ' '), ' inftable ')]//tr") as $row) {
-            $cells = self::xpath($doc, './/td', $row);
-            if (count($cells) >= 2) {
-                $key = self::textOf($cells[0]);
-                $value = self::textOf($cells[1]);
-                if ($key !== '') {
+        foreach (['//dl[@data-summary-details]', '//dl[@data-comic-details]'] as $query) {
+            foreach (self::xpath($doc, $query) as $dl) {
+                foreach (self::parseKomikuDefinitionList($doc, $dl) as $key => $value) {
                     $metadata[$key] = $value;
+                }
+            }
+        }
+        $newMetadata = $metadata !== [];
+        if ($metadata === []) {
+            foreach (self::xpath($doc, "//table[contains(concat(' ', normalize-space(@class), ' '), ' inftable ')]//tr") as $row) {
+                $cells = self::xpath($doc, './/td', $row);
+                if (count($cells) >= 2) {
+                    $key = self::textOf($cells[0]);
+                    $value = self::textOf($cells[1]);
+                    if ($key !== '') {
+                        $metadata[$key] = $value;
+                    }
+                }
+            }
+        }
+        if ($genres === []) {
+            foreach (self::xpath($doc, "//ul[contains(concat(' ', normalize-space(@class), ' '), ' genre ')]//li") as $li) {
+                $genre = self::textOf($li);
+                if ($genre !== '') {
+                    $genres[] = $genre;
                 }
             }
         }
@@ -343,7 +611,38 @@ final class Scrapers
                 }
             }
         }
-        $chapters = self::parseKomikuChapters($html, $doc);
+        $genres = self::dedupe($genres);
+        if ($newMetadata) {
+            if ($genres !== []) {
+                $metadata['Genre:'] = implode(', ', $genres);
+            }
+            if (is_array($series)) {
+                $alternate = self::parseKomikuAlternateNames($series);
+                if ($alternate !== '' && trim((string)($metadata['Judul Alternatif:'] ?? '')) === '') {
+                    $metadata['Judul Alternatif:'] = $alternate;
+                }
+            }
+            if ($title !== '' && !isset($metadata['Judul:'])) {
+                $metadata['Judul:'] = $title;
+            }
+            $ordered = [];
+            foreach ([
+                'Judul:', 'Judul Alternatif:', 'Tipe:', 'Tema:', 'Genre:', 'Status:',
+                'Author:', 'Pengarang:', 'Rating:', 'Cara Baca:',
+            ] as $key) {
+                if (isset($metadata[$key]) && trim((string)$metadata[$key]) !== '') {
+                    $ordered[$key] = $metadata[$key];
+                }
+            }
+            foreach ($metadata as $key => $value) {
+                if (!array_key_exists($key, $ordered)) {
+                    $ordered[$key] = $value;
+                }
+            }
+            $metadata = $ordered;
+        }
+
+        $chapters = self::parseKomikuChapters($html, $doc, $base);
         return [
             'title' => $title,
             'cover' => $cover,
@@ -359,11 +658,35 @@ final class Scrapers
         ];
     }
 
+    /** @param array<string,mixed> $detail */
+    private static function komikuDetailHasContent(array $detail): bool
+    {
+        if (trim((string)($detail['cover'] ?? '')) !== '') {
+            return true;
+        }
+        if (trim((string)($detail['desc'] ?? '')) !== '') {
+            return true;
+        }
+        if (is_array($detail['genres'] ?? null) && $detail['genres'] !== []) {
+            return true;
+        }
+        if (is_array($detail['chapters'] ?? null) && $detail['chapters'] !== []) {
+            return true;
+        }
+        $metadata = is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [];
+        foreach ($metadata as $key => $value) {
+            if (is_string($key) && !str_starts_with($key, '_') && trim((string)$value) !== '') {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** @return array<string,mixed>|null */
     private static function komikuFetchAndMerge(string $slug, int $timeout = 20): ?array
     {
         $existing = Catalog::readDetailExact($slug);
-        $url = 'https://komiku.org/manga/' . $slug . '/';
+        $url = 'https://komiku.to/manga/' . $slug;
         $res = self::httpRequest('GET', $url, [
             'user_agent' => self::KOMIKU_UA,
             'timeout' => $timeout,
@@ -389,16 +712,36 @@ final class Scrapers
             return $existing;
         }
         $fresh = self::parseKomikuDetail($res['body'], $slug);
+        if (!self::komikuDetailHasContent($fresh)) {
+            return $existing;
+        }
         if ($existing !== null) {
-            $existingNums = [];
-            foreach ($existing['chapters'] as $chapter) {
-                $existingNums[sprintf('%.10f', (float)$chapter['num'])] = true;
-            }
-            $merged = $existing['chapters'];
+            $freshByNum = [];
             foreach ($fresh['chapters'] as $chapter) {
-                if (!isset($existingNums[sprintf('%.10f', (float)$chapter['num'])])) {
+                $freshByNum[sprintf('%.10f', (float)$chapter['num'])] = $chapter;
+            }
+            $merged = [];
+            foreach ($existing['chapters'] as $chapter) {
+                $key = sprintf('%.10f', (float)$chapter['num']);
+                if (!isset($freshByNum[$key])) {
                     $merged[] = $chapter;
+                    continue;
                 }
+                $updated = $freshByNum[$key];
+                unset($freshByNum[$key]);
+                if (($updated['url'] ?? '') === '') {
+                    $updated['url'] = $chapter['url'] ?? '';
+                }
+                if (($updated['date'] ?? '') === '') {
+                    $updated['date'] = $chapter['date'] ?? '';
+                }
+                if (($updated['label'] ?? '') === '') {
+                    $updated['label'] = $chapter['label'] ?? '';
+                }
+                $merged[] = $updated;
+            }
+            foreach ($freshByNum as $chapter) {
+                $merged[] = $chapter;
             }
             usort($merged, static fn(array $a, array $b): int => $b['num'] <=> $a['num']);
             $fresh['chapters'] = $merged;
@@ -411,9 +754,17 @@ final class Scrapers
             if ($fresh['genres'] === []) {
                 $fresh['genres'] = $existing['genres'];
             }
-            if ($fresh['metadata'] === []) {
-                $fresh['metadata'] = $existing['metadata'];
+            $metadata = is_array($fresh['metadata'] ?? null) ? $fresh['metadata'] : [];
+            foreach ((array)($existing['metadata'] ?? []) as $key => $value) {
+                if (!is_string($key) || str_starts_with($key, '_') || array_key_exists($key, $metadata)) {
+                    continue;
+                }
+                $text = is_string($value) ? trim($value) : '';
+                if ($text !== '') {
+                    $metadata[$key] = $text;
+                }
             }
+            $fresh['metadata'] = $metadata;
             if ($fresh['is_adult'] === null && is_bool($existing['is_adult'] ?? null)) {
                 $fresh['is_adult'] = $existing['is_adult'];
             }
@@ -456,7 +807,9 @@ final class Scrapers
         $dbRow = Catalog::readDetailExact($slug);
         $now = Freshness::now();
         $completed = $dbRow !== null && Util::isMangaCompleted($dbRow['metadata']);
-        if ($dbRow !== null && ($completed || !Freshness::refreshDue($dbRow, $now))) {
+        $cacheReady = $dbRow !== null
+            && ($completed ? Freshness::isDetailComplete($dbRow) : !Freshness::refreshDue($dbRow, $now));
+        if ($cacheReady) {
             $detail = $dbRow;
         } else {
             $lock = Freshness::acquireLock('komiku-detail:' . $slug);
@@ -569,6 +922,9 @@ final class Scrapers
                 }
             }
         }
+        if ($pages === []) {
+            $pages = self::parseKomikuPayloadPages($html);
+        }
         $pages = array_slice($pages, 0, 300);
         if ($pages === []) {
             $fallback = self::komikuChapterPagesFallback($url);
@@ -584,6 +940,61 @@ final class Scrapers
             }
         }
         return [$title, $pages, $mangaSlug];
+    }
+
+    /** @return array<int,string> */
+    private static function parseKomikuPayloadPages(string $html): array
+    {
+        $marker = strpos($html, 'pages:{chapter_id');
+        if ($marker === false) {
+            $marker = strpos($html, '"pages":{');
+        }
+        if ($marker === false) {
+            return [];
+        }
+        $tail = substr($html, $marker);
+        $end = strpos($tail, ',locked:');
+        if ($end === false) {
+            $end = strpos($tail, '"locked":');
+        }
+        if ($end !== false) {
+            $tail = substr($tail, 0, $end);
+        }
+        $pages = [];
+        foreach ([
+            '/\bpage_number:\d+[^}]*?\bsrc:"(https?:\/\/[^"]+)"/',
+            '/"page_number":\d+[^}]*?"src":"(https?:\/\/[^"]+)"/',
+        ] as $pattern) {
+            if (preg_match_all($pattern, $tail, $matches) === 0) {
+                continue;
+            }
+            foreach ($matches[1] as $source) {
+                $source = trim($source);
+                if ($source === '' || !self::isAllowedImageUrl($source) || in_array($source, $pages, true)) {
+                    continue;
+                }
+                $pages[] = $source;
+            }
+            if ($pages !== []) {
+                return $pages;
+            }
+        }
+        foreach ([
+            '/\bsrc:"(https?:\/\/[^"]+)"/',
+            '/"src":"(https?:\/\/[^"]+)"/',
+        ] as $pattern) {
+            if (preg_match_all($pattern, $tail, $matches) === 0) {
+                continue;
+            }
+            foreach ($matches[1] as $source) {
+                $source = trim($source);
+                if ($source === '' || !self::isAllowedImageUrl($source) || in_array($source, $pages, true)) {
+                    continue;
+                }
+                $pages[] = $source;
+            }
+        }
+        return $pages;
     }
 
     private static function komikuChapterMangaSlugFromHtml(string $html): string
@@ -672,6 +1083,7 @@ final class Scrapers
             'komiku.org', 'www.komiku.org',
             'komiku.co.id', 'www.komiku.co.id',
             'komiku.id', 'www.komiku.id',
+            'komiku.to', 'www.komiku.to',
         ], true);
     }
 
@@ -717,7 +1129,7 @@ final class Scrapers
             CURLOPT_TIMEOUT => $timeout,
             CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_USERAGENT => self::KOMIKU_UA,
-            CURLOPT_REFERER => 'https://komiku.org/',
+            CURLOPT_REFERER => Util::imageRefererForHost(strtolower((string)(parse_url($url, PHP_URL_HOST) ?? ''))),
             CURLOPT_HTTPHEADER => ['Accept: image/avif,image/webp,image/apng,image/*,*/*;q=0.8'],
             CURLOPT_ENCODING => '',
         ]);

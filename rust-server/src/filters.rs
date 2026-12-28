@@ -383,7 +383,7 @@ pub fn fill_genre_section_from_db(
             .filter(|value| !value.is_empty())
             .unwrap_or_else(|| "manga".to_string());
         let value = json!({
-            "url": format!("https://komiku.org/manga/{}/", row.slug),
+            "url": format!("https://komiku.to/manga/{}/", row.slug),
             "title": row.title,
             "cover": row.cover,
             "slug": row.slug,
