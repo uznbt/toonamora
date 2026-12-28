@@ -4,6 +4,7 @@ import { ArrowDownUp, Bookmark, BookOpen, Check, CheckCircle2, ChevronRight, Dow
 import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
 import BackIcon from '../components/BackIcon';
+import MangaDetailSkeleton from '../components/MangaDetailSkeleton';
 import NotFound from './NotFound';
 import {
   cleanChapterLabel,
@@ -1165,52 +1166,7 @@ export default function MangaDetail() {
   }, [manga, detailReady, canonicalSlug, canonicalType, error, selectedSource, primarySource]);
 
   if (loading) {
-    return (
-      <main className="detail-main">
-        <div className="detail-topbar">
-          <div className="skeleton-shimmer h-9 w-9" />
-          <div className="skeleton-shimmer hidden h-3 w-32 sm:block" />
-        </div>
-        <div className="detail-hero">
-          <div className="detail-aside">
-            <div className="detail-cover skeleton-shimmer" />
-            <div className="detail-actions">
-              <div className="skeleton-shimmer h-10 w-full" />
-              <div className="skeleton-shimmer h-10 w-full" />
-            </div>
-          </div>
-          <div className="detail-content">
-            <div className="skeleton-shimmer h-2.5 w-24" />
-            <div className="skeleton-shimmer mt-4 h-12 w-4/5" />
-            <div className="skeleton-shimmer mt-3 h-12 w-3/5" />
-            <div className="mt-5 flex gap-2">
-              <div className="skeleton-shimmer h-5 w-16" />
-              <div className="skeleton-shimmer h-5 w-20" />
-              <div className="skeleton-shimmer h-5 w-14" />
-            </div>
-            <div className="skeleton-shimmer mt-7 h-3 w-full" />
-            <div className="skeleton-shimmer mt-2 h-3 w-11/12" />
-            <div className="skeleton-shimmer mt-2 h-3 w-9/12" />
-            <div className="detail-meta mt-7">
-              {[...Array(4)].map((_, i) => (
-                <div key={i} className="detail-meta-item">
-                  <div className="skeleton-shimmer h-2 w-14" />
-                  <div className="skeleton-shimmer mt-2 h-3 w-24" />
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-        <div className="detail-section">
-          <div className="skeleton-shimmer h-6 w-40" />
-          <div className="chapter-grid mt-5">
-            {[...Array(8)].map((_, i) => (
-              <div key={i} className="skeleton-shimmer h-14" />
-            ))}
-          </div>
-        </div>
-      </main>
-    );
+    return <MangaDetailSkeleton />;
   }
 
   if (blockedGenres?.length) {

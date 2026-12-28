@@ -1,5 +1,5 @@
 import { Routes, Route, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { createContext, lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Navbar from './components/Navbar';
 import SiteFooter from './components/SiteFooter';
 import MobileNav from './components/MobileNav';
@@ -14,30 +14,33 @@ import useMediaQuery from './lib/useMediaQuery';
 import { isMobileTabPagerRoute } from './lib/mobileTabs';
 import CatalogGate from './components/CatalogGate';
 import MangaTileSkeleton from './components/MangaTileSkeleton';
+import MangaDetailSkeleton from './components/MangaDetailSkeleton';
+import RouteErrorBoundary from './components/RouteErrorBoundary';
+import { lazyWithRetry } from './lib/lazyWithRetry';
 
 import ReaderLoadingSkeleton from './components/ReaderLoadingSkeleton';
 import AuthLoadingSkeleton from './components/auth/AuthLoadingSkeleton';
 import DownloadLoadingSkeleton from './components/DownloadLoadingSkeleton';
 
 // Lazy load pages agar tidak berat di HP saat pertama kali buka
-const Home = lazy(() => import('./pages/Home'));
-const Pustaka = lazy(() => import('./pages/Pustaka'));
-const MangaDetail = lazy(() => import('./pages/MangaDetail'));
-const Reader = lazy(() => import('./pages/Reader'));
-const NotFound = lazy(() => import('./pages/NotFound'));
-const Bookmark = lazy(() => import('./pages/Bookmark'));
-const Notifications = lazy(() => import('./pages/Notifications'));
-const SearchMobile = lazy(() => import('./pages/SearchMobile'));
-const Downloads = lazy(() => import('./pages/Downloads'));
-const DownloadApp = lazy(() => import('./pages/DownloadApp'));
-const Login = lazy(() => import('./pages/Login'));
-const Signup = lazy(() => import('./pages/Signup'));
-const Account = lazy(() => import('./pages/Account'));
-const SettingsPage = lazy(() => import('./pages/Settings'));
-const PrivacyPage = lazy(() => import('./pages/Trust').then((mod) => ({ default: mod.PrivacyPage })));
-const TermsPage = lazy(() => import('./pages/Trust').then((mod) => ({ default: mod.TermsPage })));
-const AboutPage = lazy(() => import('./pages/Trust').then((mod) => ({ default: mod.AboutPage })));
-const ContactPage = lazy(() => import('./pages/Trust').then((mod) => ({ default: mod.ContactPage })));
+const Home = lazyWithRetry(() => import('./pages/Home'), 'Home');
+const Pustaka = lazyWithRetry(() => import('./pages/Pustaka'), 'Pustaka');
+const MangaDetail = lazyWithRetry(() => import('./pages/MangaDetail'), 'MangaDetail');
+const Reader = lazyWithRetry(() => import('./pages/Reader'), 'Reader');
+const NotFound = lazyWithRetry(() => import('./pages/NotFound'), 'NotFound');
+const Bookmark = lazyWithRetry(() => import('./pages/Bookmark'), 'Bookmark');
+const Notifications = lazyWithRetry(() => import('./pages/Notifications'), 'Notifications');
+const SearchMobile = lazyWithRetry(() => import('./pages/SearchMobile'), 'SearchMobile');
+const Downloads = lazyWithRetry(() => import('./pages/Downloads'), 'Downloads');
+const DownloadApp = lazyWithRetry(() => import('./pages/DownloadApp'), 'DownloadApp');
+const Login = lazyWithRetry(() => import('./pages/Login'), 'Login');
+const Signup = lazyWithRetry(() => import('./pages/Signup'), 'Signup');
+const Account = lazyWithRetry(() => import('./pages/Account'), 'Account');
+const SettingsPage = lazyWithRetry(() => import('./pages/Settings'), 'Settings');
+const PrivacyPage = lazyWithRetry(() => import('./pages/Trust').then((mod) => ({ default: mod.PrivacyPage })), 'Privacy');
+const TermsPage = lazyWithRetry(() => import('./pages/Trust').then((mod) => ({ default: mod.TermsPage })), 'Terms');
+const AboutPage = lazyWithRetry(() => import('./pages/Trust').then((mod) => ({ default: mod.AboutPage })), 'About');
+const ContactPage = lazyWithRetry(() => import('./pages/Trust').then((mod) => ({ default: mod.ContactPage })), 'Contact');
 
 // Objek halaman harus stabil: kalau dibuat ulang di body App, referensinya
 // berubah tiap navigasi dan memaksa pager membandingkan ulang semua pane.
@@ -209,6 +212,7 @@ export default function App() {
   const isReaderPage = location.pathname.startsWith('/read/');
   const isDownloadPage = location.pathname === '/download';
   const isAuthPage = location.pathname === '/masuk' || location.pathname === '/daftar';
+  const isDetailPage = ['/manga/', '/manhwa/', '/manhua/'].some((prefix) => location.pathname.startsWith(prefix));
   const isBarePage = isReaderPage || isAuthPage;
   const rawReaderSlug = isReaderPage ? (location.pathname.split('/')[2] || '') : '';
   let readerSlug = '';
@@ -231,8 +235,10 @@ export default function App() {
         ? <AuthLoadingSkeleton />
         : isDownloadPage
           ? <DownloadLoadingSkeleton />
-          : <PageLoader />
-  ), [isReaderPage, isAuthPage, isDownloadPage, readerSlug, readerSource]);
+          : isDetailPage
+            ? <MangaDetailSkeleton />
+            : <PageLoader />
+  ), [isReaderPage, isAuthPage, isDownloadPage, isDetailPage, readerSlug, readerSource]);
 
   const mangaCacheValue = useMemo(() => ({
     homeCache,
@@ -252,6 +258,7 @@ export default function App() {
           <DeepLinkBridge />
           <GlobalShortcuts />
           {!isBarePage && <RailChrome />}
+          <RouteErrorBoundary resetKey={`${location.pathname}${location.search}`}>
           <MobileTabPager
             pages={PAGER_PAGES}
             fallback={pageFallback}
@@ -281,6 +288,7 @@ export default function App() {
               </Routes>
             </Suspense>
           </MobileTabPager>
+          </RouteErrorBoundary>
           {!isReaderPage && !isAuthPage && <MemoSiteFooter />}
           {!isBarePage && <MobileNav />}
           <MemoNotificationCenter />

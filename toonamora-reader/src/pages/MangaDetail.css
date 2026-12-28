@@ -1,4 +1,4 @@
-/* Gaya halaman detail manga. Diimpor dari MangaDetail.jsx agar menjadi chunk CSS terpisah. */
+/* Gaya halaman detail manga. Juga dipakai kerangka loading detail di App. */
 
 .detail-main {
   width: min(1320px, 100%);
