@@ -10,6 +10,10 @@ const MAX_INTERVAL_DAYS: f64 = 30.0;
 /// Dipakai saat riwayat tanggal chapter belum cukup untuk menghitung ritme.
 const DEFAULT_INTERVAL_DAYS: f64 = 7.0;
 const MANHUA_INTERVAL_DAYS: f64 = 3.0;
+/// Wurmz/CGBUM tidak memberi tanggal per chapter, jadi ritme dari tanggal
+/// tidak bisa dihitung. Cek ulang maksimal sekali sehari supaya chapter baru
+/// tidak tertahan seminggu di cache.
+const EXTERNAL_INTERVAL_DAYS: f64 = 1.0;
 /// Kalau chapter terakhir jauh lebih lama dari ritme biasanya, judul dianggap
 /// dorman dan cukup dicek sebulan sekali.
 const DORMANT_AFTER_DAYS: i64 = 90;
@@ -266,6 +270,11 @@ fn is_komiku_source(detail: &MangaDetail) -> bool {
     source.is_empty() || source == "komiku"
 }
 
+fn is_external_source(detail: &MangaDetail) -> bool {
+    let source = detail.source.trim().to_ascii_lowercase();
+    source == "wurmz" || source == "cgbum"
+}
+
 pub fn is_detail_complete(detail: &MangaDetail) -> bool {
     !detail.title.trim().is_empty()
         && !detail.cover.trim().is_empty()
@@ -298,7 +307,11 @@ fn refresh_due_at(detail: &MangaDetail, now: u64) -> bool {
     {
         return true;
     }
-    let interval_seconds = (type_interval_days(detail) * SECONDS_PER_DAY as f64).round() as u64;
+    let interval_seconds = if is_external_source(detail) {
+        (EXTERNAL_INTERVAL_DAYS * SECONDS_PER_DAY as f64).round() as u64
+    } else {
+        (type_interval_days(detail) * SECONDS_PER_DAY as f64).round() as u64
+    };
     let latest = latest_chapter_at(detail).map(|timestamp| timestamp.min(now));
     let checked = last_updated(detail).map(|timestamp| timestamp.min(now));
     let base = match (latest, checked) {
@@ -307,9 +320,11 @@ fn refresh_due_at(detail: &MangaDetail, now: u64) -> bool {
         (None, None) => return true,
     };
 
-    let interval_seconds = if latest.is_some_and(|latest| {
-        (now.saturating_sub(latest) / SECONDS_PER_DAY) as i64 >= DORMANT_AFTER_DAYS
-    }) {
+    let interval_seconds = if !is_external_source(detail)
+        && latest.is_some_and(|latest| {
+            (now.saturating_sub(latest) / SECONDS_PER_DAY) as i64 >= DORMANT_AFTER_DAYS
+        })
+    {
         (DORMANT_INTERVAL_DAYS * SECONDS_PER_DAY as f64).round() as u64
     } else {
         interval_seconds
@@ -548,6 +563,27 @@ mod tests {
         row.metadata.insert(
             "_last_updated".to_string(),
             (NOW - 60).to_string(),
+        );
+        assert!(!refresh_due(&row, NOW));
+    }
+
+    #[test]
+    fn external_sources_refresh_after_one_day() {
+        let mut row = detail("Manhwa", &[]);
+        row.source = "wurmz".to_string();
+        row.metadata.remove("_chapter_interval_days");
+        row.metadata.insert(
+            "_last_updated".to_string(),
+            (NOW - 2 * SECONDS_PER_DAY).to_string(),
+        );
+        row.metadata.insert(
+            "_latest_chapter_at".to_string(),
+            (NOW - 5 * SECONDS_PER_DAY).to_string(),
+        );
+        assert!(refresh_due(&row, NOW));
+        row.metadata.insert(
+            "_last_updated".to_string(),
+            (NOW - 3600).to_string(),
         );
         assert!(!refresh_due(&row, NOW));
     }

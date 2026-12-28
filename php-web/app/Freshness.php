@@ -7,6 +7,7 @@ final class Freshness
     private const MAX_INTERVAL_DAYS = 30.0;
     private const DEFAULT_INTERVAL_DAYS = 7.0;
     private const MANHUA_INTERVAL_DAYS = 3.0;
+    private const EXTERNAL_INTERVAL_DAYS = 1.0;
     private const DORMANT_AFTER_DAYS = 90;
     private const DORMANT_INTERVAL_DAYS = 30.0;
     private const SECONDS_PER_DAY = 86400;
@@ -306,6 +307,19 @@ final class Freshness
         return in_array($raw, ['1', 'true', 'yes'], true);
     }
 
+    /**
+     * Wurmz/CGBUM tidak memberi tanggal per chapter, jadi ritme dari tanggal
+     * tidak bisa dihitung. Cek ulang maksimal sekali sehari supaya chapter baru
+     * tidak tertahan seminggu di cache.
+     *
+     * @param array<string,mixed> $detail
+     */
+    private static function isExternalSource(array $detail): bool
+    {
+        $source = strtolower(trim((string)($detail['source'] ?? '')));
+        return $source === 'wurmz' || $source === 'cgbum';
+    }
+
     /** @param array<string,mixed> $detail */
     public static function refreshDue(array $detail, int $now): bool
     {
@@ -313,7 +327,9 @@ final class Freshness
             && (!self::isDetailComplete($detail) || !self::hasCompleteChapterList($detail))) {
             return true;
         }
-        $intervalSeconds = (int)round(self::typeIntervalDays($detail) * self::SECONDS_PER_DAY);
+        $intervalSeconds = self::isExternalSource($detail)
+            ? (int)round(self::EXTERNAL_INTERVAL_DAYS * self::SECONDS_PER_DAY)
+            : (int)round(self::typeIntervalDays($detail) * self::SECONDS_PER_DAY);
         $latest = self::latestChapterAt($detail);
         if ($latest !== null) {
             $latest = min($latest, $now);
@@ -329,7 +345,9 @@ final class Freshness
         } else {
             return true;
         }
-        if ($latest !== null && intdiv(max(0, $now - $latest), self::SECONDS_PER_DAY) >= self::DORMANT_AFTER_DAYS) {
+        if (!self::isExternalSource($detail)
+            && $latest !== null
+            && intdiv(max(0, $now - $latest), self::SECONDS_PER_DAY) >= self::DORMANT_AFTER_DAYS) {
             $intervalSeconds = (int)round(self::DORMANT_INTERVAL_DAYS * self::SECONDS_PER_DAY);
         }
         return max(0, $now - $base) >= $intervalSeconds;

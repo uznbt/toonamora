@@ -85,6 +85,15 @@ $external = $detail;
 $external['source'] = 'cgbum';
 $external['metadata'] = [];
 check(Freshness::hasCompleteChapterList($external), 'source lain tidak butuh penanda');
+$externalStale = $external;
+$externalStale['metadata'] = [
+    '_last_updated' => (string)(time() - 2 * 86400),
+    '_latest_chapter_at' => (string)(time() - 5 * 86400),
+];
+check(Freshness::refreshDue($externalStale, time()), 'source luar dicek ulang setelah sehari');
+$externalFresh = $external;
+$externalFresh['metadata'] = ['_last_updated' => (string)(time() - 3600)];
+check(!Freshness::refreshDue($externalFresh, time()), 'source luar tidak dicek tiap request');
 
 $newPage = 'https://img.komiku.to/pub/job-change-log/chapter-61/01MAY9GGGYFEWRHS4J76A0NRVA/1.webp';
 check(Util::normalizeLegacyImageUrl($newPage) === $newPage, 'host gambar baru tidak dipindah');
