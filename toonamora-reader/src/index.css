@@ -2328,11 +2328,7 @@ button:disabled { cursor: not-allowed; }
   width: min(1320px, 100%);
   flex: 1;
   margin: 0 auto;
-  padding: 2rem 1rem 2.5rem;
-}
-
-@media (min-width: 640px) {
-  .bookmark-main.bookmark-loading { padding-inline: 1.5rem; }
+  padding: 2rem 1.5rem;
 }
 
 @media (min-width: 768px) {
@@ -2347,6 +2343,31 @@ button:disabled { cursor: not-allowed; }
   width: 4.25rem;
   height: 0.9rem;
   border-radius: 3px;
+}
+
+@media (max-width: 639px) {
+  .bookmark-main.bookmark-loading { padding: 0.85rem 0.875rem 0; }
+
+  .bookmark-main.bookmark-loading .bookmark-segmented-skeleton {
+    width: 100%;
+    max-width: 100%;
+    min-height: 2.5rem;
+    gap: 1.15rem;
+  }
+
+  .bookmark-main.bookmark-loading .bookmark-segmented-skeleton > span {
+    flex: 1 1 0;
+    width: auto;
+    height: 0.65rem;
+    margin-inline: 0.85rem;
+  }
+
+  .bookmark-main.bookmark-loading .manga-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem 0.55rem;
+  }
+
+  .bookmark-main.bookmark-loading .manga-tile-body { padding-top: 0.35rem; }
 }
 
 .settings-desktop-main.settings-loading {
