@@ -4945,7 +4945,7 @@ dependencies = [
 
 [[package]]
 name = "toonamora-desktop"
-version = "1.0.106"
+version = "1.0.107"
 dependencies = [
  "axum",
  "hex",
