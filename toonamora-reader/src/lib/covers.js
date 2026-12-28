@@ -23,8 +23,20 @@ export function coverUrl(src = '') {
   }
 }
 
+const isKomikuCdn = (hostname) => String(hostname || '').toLowerCase().includes('komiku');
+
+// `thumbnail.komiku.*` only serves its whitelisted resize presets; arbitrary
+// `resize`, `quality`, or `w` values come back as 404/400. Drop those hints so
+// the CDN returns the original artwork instead of hiding the image.
+const stripKomikuSizeHints = (url) => {
+  url.searchParams.delete('resize');
+  url.searchParams.delete('quality');
+  url.searchParams.delete('w');
+};
+
 // Feed covers arrive pre-cropped (resize=240,150). The hero needs the full
-// poster, so drop that resize hint from the proxied source.
+// poster, so drop that resize hint from the proxied source. Komiku thumbnails
+// also reject leftover `quality`/`w` hints, so clear all of them there.
 export function coverFullSize(src = '') {
   const normalized = coverUrl(src);
   if (!normalized) return '';
@@ -34,7 +46,8 @@ export function coverFullSize(src = '') {
     const inner = url.searchParams.get('url');
     if (!inner) return normalized;
     const target = new URL(inner);
-    target.searchParams.delete('resize');
+    if (isKomikuCdn(target.hostname)) stripKomikuSizeHints(target);
+    else target.searchParams.delete('resize');
     url.searchParams.set('url', target.toString());
     return url.toString();
   } catch (e) {
@@ -43,8 +56,9 @@ export function coverFullSize(src = '') {
 }
 
 /**
- * Phone hero keeps the v0.1.38 4:3 crop (`resize=1200,900`). The source now
- * rejects the old `quality=85` value, so let it use its default quality.
+ * Phone hero used to ask for a 4:3 crop (`resize=1200,900`), which the Komiku
+ * thumbnail CDN now rejects. Use the original image for Komiku covers and
+ * leave other hosts untouched.
  */
 export function coverHeroPhoneSize(src = '') {
   const normalized = coverUrl(src);
@@ -54,15 +68,13 @@ export function coverHeroPhoneSize(src = '') {
     const innerParam = url.searchParams.get('url');
     if (url.pathname.endsWith('/api/proxy_image') && innerParam) {
       const inner = new URL(innerParam);
-      if (!inner.hostname.includes('komiku')) return normalized;
-      inner.searchParams.set('resize', '1200,900');
-      inner.searchParams.delete('quality');
+      if (!isKomikuCdn(inner.hostname)) return normalized;
+      stripKomikuSizeHints(inner);
       url.searchParams.set('url', inner.toString());
       return url.toString();
     }
-    if (!url.hostname.includes('komiku')) return normalized;
-    url.searchParams.set('resize', '1200,900');
-    url.searchParams.delete('quality');
+    if (!isKomikuCdn(url.hostname)) return normalized;
+    stripKomikuSizeHints(url);
     return url.toString();
   } catch (e) {
     return normalized;
@@ -71,8 +83,8 @@ export function coverHeroPhoneSize(src = '') {
 
 /**
  * The feed ships tiny cropped thumbnails, which turn into mush when used as a
- * hero plate. Ask the CDN for a wider version with `w` (aspect preserved)
- * instead of a fixed crop, so portrait covers keep the art phones need.
+ * hero plate. Komiku's thumbnail CDN no longer accepts a wider `w` query, so
+ * request the original artwork; other hosts are kept as-is.
  */
 export function coverHeroSize(src = '') {
   const normalized = coverUrl(src);
@@ -82,15 +94,13 @@ export function coverHeroSize(src = '') {
     const innerParam = url.searchParams.get('url');
     if (url.pathname.endsWith('/api/proxy_image') && innerParam) {
       const inner = new URL(innerParam);
-      if (!inner.hostname.includes('komiku')) return normalized;
-      inner.searchParams.delete('resize');
-      inner.searchParams.set('w', '900');
+      if (!isKomikuCdn(inner.hostname)) return normalized;
+      stripKomikuSizeHints(inner);
       url.searchParams.set('url', inner.toString());
       return url.toString();
     }
-    if (!url.hostname.includes('komiku')) return normalized;
-    url.searchParams.delete('resize');
-    url.searchParams.set('w', '900');
+    if (!isKomikuCdn(url.hostname)) return normalized;
+    stripKomikuSizeHints(url);
     return url.toString();
   } catch (e) {
     return normalized;
