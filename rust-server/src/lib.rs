@@ -898,7 +898,10 @@ async fn api_manga(headers: HeaderMap, Query(params): Query<HashMap<String, Stri
         // A completed series has a final chapter list. Keep serving that list
         // from the local catalog instead of asking the source again, so offline
         // readers do not wait for a network timeout on every detail page.
-        if komiku::is_manga_completed(&detail.metadata) && freshness::is_detail_complete(detail) {
+        if komiku::is_manga_completed(&detail.metadata)
+            && freshness::is_detail_complete(detail)
+            && freshness::has_complete_chapter_list(detail)
+        {
             if let Some(response) = detail_response(detail, &filters, true, Some(&selection)) {
                 return response;
             }

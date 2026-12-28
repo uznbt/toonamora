@@ -273,8 +273,29 @@ pub fn is_detail_complete(detail: &MangaDetail) -> bool {
         && detail.genres.iter().any(|genre| !genre.trim().is_empty())
 }
 
+fn has_complete_chapter_marker(detail: &MangaDetail) -> bool {
+    detail
+        .metadata
+        .get("_chapters_complete")
+        .map(|raw| {
+            matches!(
+                raw.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes"
+            )
+        })
+        .unwrap_or(false)
+}
+
+/// Penanda ini hanya dipasang setelah API JSON Komiku berhasil memberi daftar
+/// chapter; source lain tidak memakai batas HTML 60 baris.
+pub fn has_complete_chapter_list(detail: &MangaDetail) -> bool {
+    !is_komiku_source(detail) || has_complete_chapter_marker(detail)
+}
+
 fn refresh_due_at(detail: &MangaDetail, now: u64) -> bool {
-    if is_komiku_source(detail) && !is_detail_complete(detail) {
+    if is_komiku_source(detail)
+        && (!is_detail_complete(detail) || !has_complete_chapter_marker(detail))
+    {
         return true;
     }
     let interval_seconds = (type_interval_days(detail) * SECONDS_PER_DAY as f64).round() as u64;
@@ -343,6 +364,7 @@ mod tests {
     fn detail(kind: &str, dates: &[&str]) -> MangaDetail {
         let mut metadata = BTreeMap::new();
         metadata.insert("Tipe:".to_string(), kind.to_string());
+        metadata.insert("_chapters_complete".to_string(), "true".to_string());
         metadata.insert("_last_updated".to_string(), NOW.to_string());
         MangaDetail {
             title: "Judul Uji".to_string(),
@@ -484,6 +506,32 @@ mod tests {
         assert!(refresh_due(&row, NOW));
         row.genres.push("Action".to_string());
         assert!(!refresh_due(&row, NOW));
+    }
+
+    #[test]
+    fn legacy_komiku_rows_without_chapter_marker_are_due_once() {
+        let mut row = detail("Manga", &[]);
+        row.metadata.remove("_chapters_complete");
+        row.metadata
+            .insert("_chapter_interval_days".to_string(), "7".to_string());
+        row.metadata.insert(
+            "_last_updated".to_string(),
+            (NOW - 60).to_string(),
+        );
+        assert!(refresh_due(&row, NOW));
+        assert!(!has_complete_chapter_list(&row));
+        row.metadata
+            .insert("_chapters_complete".to_string(), "true".to_string());
+        assert!(has_complete_chapter_list(&row));
+        assert!(!refresh_due(&row, NOW));
+    }
+
+    #[test]
+    fn external_rows_do_not_need_komiku_chapter_marker() {
+        let mut row = detail("Manhwa", &[]);
+        row.source = "cgbum".to_string();
+        row.metadata.remove("_chapters_complete");
+        assert!(has_complete_chapter_list(&row));
     }
 
     #[test]

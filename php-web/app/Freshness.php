@@ -290,10 +290,27 @@ final class Freshness
         return $source === '' || $source === 'komiku';
     }
 
+    /**
+     * Penanda ini hanya dipasang setelah API JSON Komiku berhasil memberi
+     * daftar chapter; source lain tidak memakai batas HTML 60 baris.
+     *
+     * @param array<string,mixed> $detail
+     */
+    public static function hasCompleteChapterList(array $detail): bool
+    {
+        if (!self::isKomikuSource($detail)) {
+            return true;
+        }
+        $metadata = is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [];
+        $raw = strtolower(trim((string)($metadata['_chapters_complete'] ?? '')));
+        return in_array($raw, ['1', 'true', 'yes'], true);
+    }
+
     /** @param array<string,mixed> $detail */
     public static function refreshDue(array $detail, int $now): bool
     {
-        if (self::isKomikuSource($detail) && !self::isDetailComplete($detail)) {
+        if (self::isKomikuSource($detail)
+            && (!self::isDetailComplete($detail) || !self::hasCompleteChapterList($detail))) {
             return true;
         }
         $intervalSeconds = (int)round(self::typeIntervalDays($detail) * self::SECONDS_PER_DAY);

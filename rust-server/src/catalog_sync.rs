@@ -531,6 +531,9 @@ pub fn parse_komiku(url: &str, html: &str) -> Result<SyncRow, String> {
 
     let mut detail = crate::komiku::parse_detail(html, &slug);
     crate::freshness::stamp_fetched(&mut detail, crate::freshness::now());
+    // Jalur sync hanya membaca HTML (tanpa API chapter), jadi jangan menandai
+    // daftar chapter sebagai lengkap; refresh detail berikutnya akan melengkapinya.
+    detail.metadata.remove("_chapters_complete");
     detail
         .metadata
         .insert("_source".to_string(), "komiku".to_string());
@@ -593,6 +596,7 @@ mod tests {
             row.metadata.get("_latest_chapter_date").map(String::as_str),
             Some("15/12/2026")
         );
+        assert!(!row.metadata.contains_key("_chapters_complete"));
     }
 
     #[test]

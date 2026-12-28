@@ -1071,6 +1071,154 @@ fn parse_chapters(html: &str, document: &Html, base: &str) -> Vec<Chapter> {
     chapters
 }
 
+fn format_chapter_number(number: f64) -> String {
+    let mut text = format!("{number:.10}");
+    while text.ends_with('0') {
+        text.pop();
+    }
+    if text.ends_with('.') {
+        text.pop();
+    }
+    if text.is_empty() {
+        "0".to_string()
+    } else {
+        text
+    }
+}
+
+/// Daftar chapter lengkap dari API JSON Komiku. HTML halaman detail hanya
+/// merender sebagian chapter terbaru (batas 60 baris).
+fn parse_chapters_api(body: &str, manga_slug: &str) -> Vec<Chapter> {
+    let Ok(payload) = serde_json::from_str::<Value>(body) else {
+        return Vec::new();
+    };
+    let Some(items) = payload.get("chapters").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let manga_slug = manga_slug.trim();
+    let mut chapters: Vec<Chapter> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    for item in items {
+        let Some(number_value) = item.get("number") else {
+            continue;
+        };
+        let number = match number_value {
+            Value::Number(value) => value.as_f64(),
+            Value::String(raw) => raw.trim().parse::<f64>().ok(),
+            _ => None,
+        };
+        let Some(number) = number.filter(|value| value.is_finite() && *value >= 0.0) else {
+            continue;
+        };
+        let number_text = format_chapter_number(number);
+        if !seen.insert(number_text.clone()) {
+            continue;
+        }
+        let chapter_slug = item
+            .get("slug")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("chapter-{number_text}"));
+        let path = if chapter_slug.starts_with("http://") || chapter_slug.starts_with("https://") {
+            chapter_slug
+        } else {
+            let chapter_slug = chapter_slug.trim_start_matches('/');
+            if !manga_slug.is_empty() && !chapter_slug.starts_with(&format!("{manga_slug}-")) {
+                format!("{manga_slug}-{chapter_slug}")
+            } else {
+                chapter_slug.to_string()
+            }
+        };
+        let date = item
+            .get("published_at")
+            .and_then(Value::as_str)
+            .map(komiku_date_from_iso)
+            .unwrap_or_default();
+        chapters.push(Chapter {
+            num: number,
+            url: absolute("https://komiku.to/", &path),
+            label: format!("Chapter {number_text}"),
+            date,
+        });
+    }
+    chapters.sort_by(|a, b| {
+        b.num
+            .partial_cmp(&a.num)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    chapters
+}
+
+fn merge_chapters(api_chapters: Vec<Chapter>, html_chapters: Vec<Chapter>) -> Vec<Chapter> {
+    let mut by_num: HashMap<String, Chapter> = HashMap::new();
+    for chapter in html_chapters {
+        let key = format!("{:.10}", chapter.num);
+        by_num.entry(key).or_insert(chapter);
+    }
+    for mut chapter in api_chapters {
+        let key = format!("{:.10}", chapter.num);
+        if let Some(fallback) = by_num.get(&key) {
+            if chapter.url.is_empty() {
+                chapter.url = fallback.url.clone();
+            }
+            if chapter.label.is_empty() {
+                chapter.label = fallback.label.clone();
+            }
+            if chapter.date.is_empty() {
+                chapter.date = fallback.date.clone();
+            }
+        }
+        by_num.insert(key, chapter);
+    }
+    let mut chapters: Vec<Chapter> = by_num.into_values().collect();
+    chapters.sort_by(|a, b| {
+        b.num
+            .partial_cmp(&a.num)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    chapters
+}
+
+fn apply_api_chapters(detail: &mut MangaDetail, api_chapters: Option<Vec<Chapter>>) -> bool {
+    let Some(api_chapters) = api_chapters else {
+        return false;
+    };
+    if api_chapters.is_empty() {
+        return false;
+    }
+    let html_chapters = std::mem::take(&mut detail.chapters);
+    detail.chapters = merge_chapters(api_chapters, html_chapters);
+    detail
+        .metadata
+        .insert("_chapters_complete".to_string(), "true".to_string());
+    true
+}
+
+async fn fetch_chapters_api(slug: &str) -> Option<Vec<Chapter>> {
+    let url = format!("https://komiku.to/api/comics/{slug}/chapters");
+    let response = state()
+        .client
+        .get(&url)
+        .header("Accept", "application/json")
+        .header("Referer", format!("https://komiku.to/manga/{slug}"))
+        .timeout(Duration::from_secs(15))
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let body = response.text().await.ok()?;
+    let chapters = parse_chapters_api(&body, slug);
+    if chapters.is_empty() {
+        None
+    } else {
+        Some(chapters)
+    }
+}
+
 pub(crate) fn parse_detail(html: &str, slug: &str) -> MangaDetail {
     let document = Html::parse_document(html);
     let series = json_ld_series(&document);
@@ -1248,6 +1396,8 @@ async fn fetch_and_merge(slug: &str) -> Option<MangaDetail> {
     if !has_detail_content(&fresh) {
         return existing;
     }
+    let api_chapters = fetch_chapters_api(slug).await;
+    apply_api_chapters(&mut fresh, api_chapters);
     if let Some(old) = existing {
         let old_is_adult = old.is_adult;
         let mut fresh_by_num: HashMap<String, Chapter> = HashMap::new();
@@ -1445,7 +1595,9 @@ pub async fn detail(slug: &str, filters: &UserFilters) -> Result<Value, (u16, Va
     let completed = db_row
         .as_ref()
         .map(|detail| {
-            is_manga_completed(&detail.metadata) && crate::freshness::is_detail_complete(detail)
+            is_manga_completed(&detail.metadata)
+                && crate::freshness::is_detail_complete(detail)
+                && crate::freshness::has_complete_chapter_list(detail)
         })
         .unwrap_or(false);
 
@@ -1675,6 +1827,107 @@ mod tests {
             let metadata = BTreeMap::from([("Status:".to_string(), status.to_string())]);
             assert!(!is_manga_completed(&metadata), "{status}");
         }
+    }
+
+    #[test]
+    fn parses_chapters_api_payload() {
+        let body = r#"{
+            "redirect": null,
+            "chapters": [
+                {"id": 417099, "number": 1, "slug": "chapter-1", "published_at": "2026-12-17T08:36:36.000Z", "is_premium": false, "page_count": 81},
+                {"id": 417100, "number": 2.1, "slug": "chapter-2.1", "published_at": "2026-12-17T08:36:07.000Z", "is_premium": false, "page_count": 28},
+                {"id": 417101, "number": 2.2, "slug": "chapter-2.2", "published_at": "2026-12-17T08:35:55.000Z", "is_premium": false, "page_count": 33}
+            ],
+            "total": 3,
+            "upcoming": null
+        }"#;
+        let chapters = parse_chapters_api(body, "bestia-sanda-makoto");
+        assert_eq!(chapters.len(), 3);
+        assert_eq!(chapters[0].num, 2.2);
+        assert_eq!(chapters[0].label, "Chapter 2.2");
+        assert_eq!(chapters[0].date, "17/12/2026");
+        assert_eq!(
+            chapters[0].url,
+            "https://komiku.to/bestia-sanda-makoto-chapter-2.2"
+        );
+        assert_eq!(chapters[1].num, 2.1);
+        assert_eq!(chapters[1].label, "Chapter 2.1");
+        assert_eq!(chapters[2].num, 1.0);
+        assert_eq!(
+            chapters[2].url,
+            "https://komiku.to/bestia-sanda-makoto-chapter-1"
+        );
+    }
+
+    #[test]
+    fn malformed_or_empty_api_chapters_are_ignored() {
+        assert!(parse_chapters_api("not json", "judul").is_empty());
+        assert!(parse_chapters_api(r#"{"chapters":[]}"#, "judul").is_empty());
+        assert!(parse_chapters_api(r#"{"chapters":"x"}"#, "judul").is_empty());
+        assert!(
+            parse_chapters_api(
+                r#"{"chapters":[{"number":null,"slug":"chapter-1"}]}"#,
+                "judul"
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn merges_api_and_html_chapters_with_fallback() {
+        let html_chapters = vec![
+            Chapter {
+                num: 2.0,
+                url: "https://komiku.to/judul-chapter-2".to_string(),
+                label: "Chapter 2".to_string(),
+                date: "17/12/2026".to_string(),
+            },
+            Chapter {
+                num: 1.0,
+                url: "https://komiku.org/judul-chapter-1/".to_string(),
+                label: "Chapter 1 HTML".to_string(),
+                date: "24/05/2025".to_string(),
+            },
+        ];
+        let api_chapters = vec![Chapter {
+            num: 1.0,
+            url: "https://komiku.to/judul-chapter-1".to_string(),
+            label: "Chapter 1".to_string(),
+            date: String::new(),
+        }];
+        let merged = merge_chapters(api_chapters, html_chapters.clone());
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0].num, 2.0);
+        assert_eq!(merged[0].date, "17/12/2026");
+        assert_eq!(merged[1].num, 1.0);
+        assert_eq!(merged[1].url, "https://komiku.to/judul-chapter-1");
+        assert_eq!(merged[1].label, "Chapter 1");
+        assert_eq!(merged[1].date, "24/05/2025");
+
+        let mut detail = MangaDetail {
+            chapters: html_chapters,
+            ..Default::default()
+        };
+        assert!(!apply_api_chapters(&mut detail, None));
+        assert_eq!(detail.chapters.len(), 2);
+        assert!(!detail.metadata.contains_key("_chapters_complete"));
+        assert!(!apply_api_chapters(&mut detail, Some(Vec::new())));
+        assert!(!detail.metadata.contains_key("_chapters_complete"));
+
+        let api = vec![Chapter {
+            num: 3.0,
+            url: "https://komiku.to/panjang-chapter-3".to_string(),
+            label: "Chapter 3".to_string(),
+            date: "20/12/2026".to_string(),
+        }];
+        assert!(apply_api_chapters(&mut detail, Some(api)));
+        assert_eq!(
+            detail.metadata.get("_chapters_complete").map(String::as_str),
+            Some("true")
+        );
+        assert_eq!(detail.chapters.len(), 3);
+        assert_eq!(detail.chapters[0].num, 3.0);
+        assert_eq!(detail.chapters[2].num, 1.0);
     }
 
     #[test]

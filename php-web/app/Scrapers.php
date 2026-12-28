@@ -238,6 +238,136 @@ final class Scrapers
         return '';
     }
 
+    /**
+     * Daftar chapter lengkap dari API JSON Komiku. HTML halaman detail hanya
+     * merender sebagian chapter terbaru (batas 60 baris).
+     *
+     * @return array<int,array{num:float,url:string,label:string,date:string}>
+     */
+    public static function parseKomikuChaptersApi(string $body, string $mangaSlug): array
+    {
+        $decoded = json_decode($body, true);
+        if (!is_array($decoded)) {
+            return [];
+        }
+        $items = $decoded['chapters'] ?? null;
+        if (!is_array($items)) {
+            return [];
+        }
+        $mangaSlug = trim($mangaSlug);
+        $chapters = [];
+        $seen = [];
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $rawNumber = $item['number'] ?? null;
+            if (is_int($rawNumber) || is_float($rawNumber)) {
+                $numberValue = (float)$rawNumber;
+            } elseif (is_string($rawNumber) && preg_match('/^\d+(?:\.\d+)?$/', trim($rawNumber)) === 1) {
+                $numberValue = (float)trim($rawNumber);
+            } else {
+                continue;
+            }
+            if (!is_finite($numberValue) || $numberValue < 0) {
+                continue;
+            }
+            $number = rtrim(rtrim(sprintf('%.10F', $numberValue), '0'), '.');
+            if ($number === '' || isset($seen[$number])) {
+                continue;
+            }
+            $seen[$number] = true;
+            $chapterSlug = trim((string)($item['slug'] ?? ''));
+            if ($chapterSlug === '') {
+                $chapterSlug = 'chapter-' . $number;
+            }
+            $path = $chapterSlug;
+            if (!preg_match('~^https?://~i', $path)) {
+                $path = ltrim($path, '/');
+                if ($mangaSlug !== '' && !str_starts_with($path, $mangaSlug . '-')) {
+                    $path = $mangaSlug . '-' . $path;
+                }
+            }
+            $date = self::formatKomikuDate('', (string)($item['published_at'] ?? ''));
+            $chapters[] = [
+                'num' => $numberValue,
+                'url' => Util::absoluteUrl('https://komiku.to/', $path),
+                'label' => 'Chapter ' . $number,
+                'date' => $date,
+            ];
+        }
+        usort($chapters, static fn(array $a, array $b): int => $b['num'] <=> $a['num']);
+        return $chapters;
+    }
+
+    /**
+     * @param array<int,array<string,mixed>> $apiChapters
+     * @param array<int,array<string,mixed>> $htmlChapters
+     * @return array<int,array{num:float,url:string,label:string,date:string}>
+     */
+    private static function mergeKomikuChapters(array $apiChapters, array $htmlChapters): array
+    {
+        $byKey = [];
+        foreach ($htmlChapters as $chapter) {
+            if (!is_array($chapter)) {
+                continue;
+            }
+            $key = sprintf('%.10f', (float)($chapter['num'] ?? 0));
+            if (!isset($byKey[$key])) {
+                $byKey[$key] = [
+                    'num' => (float)($chapter['num'] ?? 0),
+                    'url' => (string)($chapter['url'] ?? ''),
+                    'label' => (string)($chapter['label'] ?? ''),
+                    'date' => (string)($chapter['date'] ?? ''),
+                ];
+            }
+        }
+        foreach ($apiChapters as $chapter) {
+            if (!is_array($chapter)) {
+                continue;
+            }
+            $num = (float)($chapter['num'] ?? 0);
+            $key = sprintf('%.10f', $num);
+            $merged = [
+                'num' => $num,
+                'url' => (string)($chapter['url'] ?? ''),
+                'label' => (string)($chapter['label'] ?? ''),
+                'date' => (string)($chapter['date'] ?? ''),
+            ];
+            $fallback = $byKey[$key] ?? null;
+            if ($fallback !== null) {
+                foreach (['url', 'label', 'date'] as $field) {
+                    if ($merged[$field] === '' && $fallback[$field] !== '') {
+                        $merged[$field] = $fallback[$field];
+                    }
+                }
+            }
+            $byKey[$key] = $merged;
+        }
+        $chapters = array_values($byKey);
+        usort($chapters, static fn(array $a, array $b): int => $b['num'] <=> $a['num']);
+        return $chapters;
+    }
+
+    /**
+     * @return array<int,array{num:float,url:string,label:string,date:string}>|null
+     */
+    private static function fetchKomikuChaptersApi(string $slug, int $timeout = 20): ?array
+    {
+        $url = 'https://komiku.to/api/comics/' . $slug . '/chapters';
+        $res = self::httpRequest('GET', $url, [
+            'user_agent' => self::KOMIKU_UA,
+            'timeout' => max(5, $timeout),
+            'accept' => 'application/json',
+            'referer' => 'https://komiku.to/manga/' . $slug,
+        ]);
+        if ($res['errno'] !== 0 || $res['status'] < 200 || $res['status'] >= 300 || $res['body'] === '') {
+            return null;
+        }
+        $chapters = self::parseKomikuChaptersApi($res['body'], $slug);
+        return $chapters === [] ? null : $chapters;
+    }
+
     /** @return array<int,array{num:float,url:string,label:string,date:string}> */
     private static function parseKomikuChapters(string $html, DOMDocument $doc, string $base = 'https://komiku.org/'): array
     {
@@ -715,6 +845,13 @@ final class Scrapers
         if (!self::komikuDetailHasContent($fresh)) {
             return $existing;
         }
+        $apiChapters = self::fetchKomikuChaptersApi($slug, $timeout);
+        if ($apiChapters !== null) {
+            $fresh['chapters'] = self::mergeKomikuChapters($apiChapters, $fresh['chapters']);
+            $metadata = is_array($fresh['metadata'] ?? null) ? $fresh['metadata'] : [];
+            $metadata['_chapters_complete'] = 'true';
+            $fresh['metadata'] = $metadata;
+        }
         if ($existing !== null) {
             $freshByNum = [];
             foreach ($fresh['chapters'] as $chapter) {
@@ -808,7 +945,9 @@ final class Scrapers
         $now = Freshness::now();
         $completed = $dbRow !== null && Util::isMangaCompleted($dbRow['metadata']);
         $cacheReady = $dbRow !== null
-            && ($completed ? Freshness::isDetailComplete($dbRow) : !Freshness::refreshDue($dbRow, $now));
+            && ($completed
+                ? (Freshness::isDetailComplete($dbRow) && Freshness::hasCompleteChapterList($dbRow))
+                : !Freshness::refreshDue($dbRow, $now));
         if ($cacheReady) {
             $detail = $dbRow;
         } else {
