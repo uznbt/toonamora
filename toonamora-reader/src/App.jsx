@@ -21,6 +21,9 @@ import { lazyWithRetry } from './lib/lazyWithRetry';
 import ReaderLoadingSkeleton from './components/ReaderLoadingSkeleton';
 import AuthLoadingSkeleton from './components/auth/AuthLoadingSkeleton';
 import DownloadLoadingSkeleton from './components/DownloadLoadingSkeleton';
+import SearchLoadingSkeleton from './components/SearchLoadingSkeleton';
+import BookmarkLoadingSkeleton from './components/BookmarkLoadingSkeleton';
+import SettingsLoadingSkeleton from './components/SettingsLoadingSkeleton';
 
 // Lazy load pages agar tidak berat di HP saat pertama kali buka
 const Home = lazyWithRetry(() => import('./pages/Home'), 'Home');
@@ -209,10 +212,21 @@ function DeepLinkBridge() {
 
 export default function App() {
   const location = useLocation();
+  const routePath = location.pathname !== '/'
+    ? location.pathname.replace(/\/+$/, '')
+    : '/';
+  const locationParams = new URLSearchParams(location.search);
+  const mobileView = (locationParams.get('mobile_view') || '').trim().toLowerCase();
   const isReaderPage = location.pathname.startsWith('/read/');
   const isDownloadPage = location.pathname === '/download';
   const isAuthPage = location.pathname === '/masuk' || location.pathname === '/daftar';
   const isDetailPage = ['/manga/', '/manhwa/', '/manhua/'].some((prefix) => location.pathname.startsWith(prefix));
+  const isSearchPage = routePath === '/cari';
+  const searchHasQuery = isSearchPage && (locationParams.get('q') || '').trim() !== '';
+  const isBookmarkPage = routePath === '/bookmark'
+    || (routePath === '/' && (mobileView === 'bookmark' || mobileView === 'history'));
+  const isSettingsPage = routePath === '/pengaturan'
+    || (routePath === '/' && mobileView === 'settings');
   const isBarePage = isReaderPage || isAuthPage;
   const rawReaderSlug = isReaderPage ? (location.pathname.split('/')[2] || '') : '';
   let readerSlug = '';
@@ -237,8 +251,25 @@ export default function App() {
           ? <DownloadLoadingSkeleton />
           : isDetailPage
             ? <MangaDetailSkeleton />
-            : <PageLoader />
-  ), [isReaderPage, isAuthPage, isDownloadPage, isDetailPage, readerSlug, readerSource]);
+            : isSearchPage
+              ? <SearchLoadingSkeleton hasQuery={searchHasQuery} />
+              : isBookmarkPage
+                ? <BookmarkLoadingSkeleton />
+                : isSettingsPage
+                  ? <SettingsLoadingSkeleton />
+                  : <PageLoader />
+  ), [
+    isReaderPage,
+    isAuthPage,
+    isDownloadPage,
+    isDetailPage,
+    isSearchPage,
+    isBookmarkPage,
+    isSettingsPage,
+    searchHasQuery,
+    readerSlug,
+    readerSource,
+  ]);
 
   const mangaCacheValue = useMemo(() => ({
     homeCache,

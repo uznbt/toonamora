@@ -1454,6 +1454,28 @@ html.light .footer-wordmark .footer-light { display: none; }
   .search-main .manga-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
+
+  /* Six discovery cards fill the shelf as a grid instead of a clipped rail. */
+  .search-main .manga-rail {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 1.6rem 1rem;
+    margin-inline: 0;
+    padding-inline: 0;
+    padding-bottom: 0;
+    overflow: visible;
+    scroll-snap-type: none;
+    scroll-padding-inline: 0;
+  }
+
+  .search-main .manga-rail > .manga-tile {
+    width: auto;
+    scroll-snap-align: none;
+  }
+
+  .search-main .manga-rail > .manga-tile:nth-child(n + 7) {
+    display: none;
+  }
 }
 
 /* Genre index Cari memakai kartu dan chrome heading yang sama dengan Beranda. */
@@ -2250,6 +2272,362 @@ button:disabled { cursor: not-allowed; }
 
 @media (max-width: 639px) {
   .page-skeleton-hero { height: 300px; }
+}
+
+/* ---------- Route loading skeletons ---------- */
+.route-skeleton-heading {
+  width: 11rem;
+  max-width: 55%;
+  height: 1.5rem;
+  border-radius: 4px;
+}
+
+.route-skeleton-heading.is-mid { width: 9rem; }
+.route-skeleton-heading.is-short { width: 10rem; }
+
+.route-skeleton-meta {
+  flex: 0 0 auto;
+  width: 6rem;
+  height: 1rem;
+  border-radius: 4px;
+}
+
+.route-skeleton-meta.is-short { width: 5rem; }
+
+.search-line-skeleton { pointer-events: none; }
+
+.search-line-skeleton > .skeleton-shimmer:first-child {
+  display: block;
+  flex: 0 1 18rem;
+  width: min(18rem, 100%);
+  height: 1.75rem;
+  border-radius: 4px;
+}
+
+.search-line-skeleton > .skeleton-shimmer:last-child {
+  display: block;
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--ui-radius-xs);
+}
+
+@media (min-width: 768px) {
+  .search-line-skeleton > .skeleton-shimmer:first-child {
+    flex-basis: 15rem;
+    height: 1.1rem;
+  }
+
+  .search-line-skeleton > .skeleton-shimmer:last-child {
+    width: 2rem;
+    height: 2rem;
+  }
+}
+
+.bookmark-main.bookmark-loading {
+  width: min(1320px, 100%);
+  flex: 1;
+  margin: 0 auto;
+  padding: 2rem 1rem 2.5rem;
+}
+
+@media (min-width: 640px) {
+  .bookmark-main.bookmark-loading { padding-inline: 1.5rem; }
+}
+
+@media (min-width: 768px) {
+  .bookmark-main.bookmark-loading { padding: 0 1.5rem 5rem; }
+}
+
+.bookmark-segmented-skeleton { min-height: 2.25rem; }
+
+.bookmark-segmented-skeleton > span {
+  display: block;
+  flex: 0 0 auto;
+  width: 4.25rem;
+  height: 0.9rem;
+  border-radius: 3px;
+}
+
+.settings-desktop-main.settings-loading {
+  width: min(1160px, 100%);
+  flex: 1;
+  margin: 0 auto;
+  padding: 1.75rem 1.5rem 6rem;
+}
+
+@media (min-width: 768px) {
+  .settings-desktop-main.settings-loading { padding: 2rem 2rem 6rem; }
+}
+
+@media (min-width: 1024px) {
+  .settings-desktop-main.settings-loading { padding: 2.25rem 2.5rem 6.5rem; }
+}
+
+.settings-loading-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 224px) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(1.75rem, 3.2vw, 2.75rem);
+}
+
+@media (max-width: 1023px) {
+  .settings-loading-layout {
+    grid-template-columns: minmax(0, 204px) minmax(0, 1fr);
+    gap: 1.75rem;
+  }
+}
+
+.settings-loading-side {
+  display: grid;
+  gap: 1.1rem;
+}
+
+.settings-loading-group { display: grid; }
+
+.settings-loading-label {
+  display: block;
+  width: 4.5rem;
+  height: 0.55rem;
+  margin: 0 0.55rem 0.3rem;
+  border-radius: 3px;
+}
+
+.settings-loading-account {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.4rem 0.55rem;
+}
+
+.settings-loading-account-copy {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 0.35rem;
+}
+
+.settings-loading-avatar {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: 0 0 auto;
+  margin: 0 0.3rem;
+  border-radius: 4px;
+  transform: rotate(45deg);
+}
+
+.settings-loading-line {
+  display: block;
+  width: 5.5rem;
+  max-width: 100%;
+  height: 0.6rem;
+  border-radius: 3px;
+}
+
+.settings-loading-line.is-strong {
+  width: 6.5rem;
+  height: 0.7rem;
+}
+
+.settings-loading-line.is-muted {
+  width: 4.25rem;
+  height: 0.5rem;
+  opacity: 0.8;
+}
+
+.settings-loading-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-loading-nav-row {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-height: 2.625rem;
+  padding: 0 0.6875rem;
+}
+
+.settings-loading-nav-icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: 0 0 auto;
+  margin: 0 0.3rem;
+  border-radius: 4px;
+  transform: rotate(45deg);
+}
+
+.settings-loading-nav-row .settings-loading-line { width: 4.5rem; }
+.settings-loading-nav-row:nth-child(2) .settings-loading-line { width: 6.25rem; }
+.settings-loading-nav-row:nth-child(3) .settings-loading-line { width: 5rem; }
+
+.settings-loading-panel {
+  min-width: 0;
+  max-width: 780px;
+}
+
+.settings-loading-panel-head {
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--ui-line-soft);
+}
+
+.settings-loading-kicker {
+  display: block;
+  width: 5rem;
+  height: 0.5rem;
+  border-radius: 3px;
+}
+
+.settings-loading-title {
+  display: block;
+  width: min(15rem, 60%);
+  height: 1.75rem;
+  margin-top: 0.3rem;
+  border-radius: 4px;
+}
+
+.settings-loading-desc {
+  display: block;
+  width: min(26rem, 86%);
+  height: 0.65rem;
+  margin-top: 0.55rem;
+  border-radius: 3px;
+}
+
+.settings-loading-desc.is-short {
+  width: min(18rem, 62%);
+  margin-top: 0.35rem;
+}
+
+.settings-loading-body { padding-top: 0.25rem; }
+
+.settings-loading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 4rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--ui-line-soft);
+}
+
+.settings-loading-row:last-child { border-bottom: 0; }
+
+.settings-loading-row-copy {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 0.45rem;
+}
+
+.settings-loading-row-copy .settings-loading-line { width: 8rem; }
+
+.settings-loading-row-copy .settings-loading-line.is-muted {
+  width: min(18rem, 80%);
+  height: 0.5rem;
+}
+
+.settings-loading-row:nth-child(2) .settings-loading-row-copy .settings-loading-line.is-strong { width: 10.5rem; }
+.settings-loading-row:nth-child(3) .settings-loading-row-copy .settings-loading-line.is-strong { width: 7rem; }
+.settings-loading-row:nth-child(4) .settings-loading-row-copy .settings-loading-line.is-strong { width: 9.5rem; }
+.settings-loading-row:nth-child(5) .settings-loading-row-copy .settings-loading-line.is-strong { width: 8.5rem; }
+
+.settings-loading-control {
+  width: 2.6rem;
+  height: 1.5rem;
+  flex: 0 0 auto;
+  border-radius: 999px;
+}
+
+.settings-loading-row:nth-child(2) .settings-loading-control,
+.settings-loading-row:nth-child(4) .settings-loading-control {
+  width: 7.5rem;
+  height: 2.25rem;
+  border-radius: 6px;
+}
+
+.settings-mobile-loading {
+  display: none;
+  width: 100%;
+  max-width: 1180px;
+  min-height: 100vh;
+  flex: 1;
+  margin: 0 auto;
+  padding: 2rem 1rem 2.5rem;
+}
+
+@media (max-width: 767px) {
+  .settings-desktop-main.settings-loading { display: none; }
+  .settings-mobile-loading { display: block; }
+}
+
+@media (min-width: 640px) {
+  .settings-mobile-loading { padding-inline: 1.5rem; }
+}
+
+.settings-loading-mobile-inner {
+  width: min(760px, 100%);
+  margin: 0 auto;
+}
+
+.settings-loading-mobile-head .settings-loading-kicker {
+  width: 4.5rem;
+  height: 0.55rem;
+}
+
+.settings-loading-mobile-title {
+  display: block;
+  width: 8.5rem;
+  height: 1.8rem;
+  margin-top: 0.2rem;
+  border-radius: 4px;
+}
+
+.settings-loading-mobile-group { margin-top: 2rem; }
+.settings-loading-mobile-head + .settings-loading-mobile-group { margin-top: 1.25rem; }
+
+.settings-loading-mobile-group > .settings-loading-label {
+  width: 3.75rem;
+  height: 0.5rem;
+  margin: 0 0 0.4rem;
+}
+
+.settings-loading-mobile-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 4.15rem;
+  padding: 0.72rem 0;
+}
+
+.settings-loading-mobile-row .settings-loading-avatar {
+  width: 1.6rem;
+  height: 1.6rem;
+  margin: 0 0.35rem;
+}
+
+.settings-loading-mobile-row .settings-loading-row-copy { gap: 0.35rem; }
+
+.settings-loading-mobile-row .settings-loading-row-copy .settings-loading-line {
+  width: 6.5rem;
+  height: 0.7rem;
+}
+
+.settings-loading-mobile-row .settings-loading-row-copy .settings-loading-line.is-muted {
+  width: min(15rem, 82%);
+  height: 0.55rem;
+}
+
+.settings-loading-mobile-row:nth-child(3) .settings-loading-row-copy .settings-loading-line.is-strong { width: 8rem; }
+.settings-loading-mobile-row:nth-child(4) .settings-loading-row-copy .settings-loading-line.is-strong { width: 7rem; }
+
+.settings-loading-mobile-chevron {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  border-radius: 3px;
 }
 
 /* ---------- Download page loading skeleton ---------- */

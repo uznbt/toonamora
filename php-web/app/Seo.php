@@ -62,11 +62,12 @@ final class Seo
         if ($description !== '') {
             $meta['description'] = ShareCard::truncateText($description, self::MAX_DESCRIPTION_LENGTH);
         }
-        $meta['boot_shell'] = self::bootShellForPath($path);
+        $meta['boot_shell'] = self::bootShellForPath($path, $query);
         return $meta;
     }
 
-    private static function bootShellForPath(string $path): string
+    /** @param array<string,mixed> $query */
+    private static function bootShellForPath(string $path, array $query = []): string
     {
         $normalized = '/' . ltrim($path, '/');
         if ($normalized !== '/') {
@@ -74,6 +75,27 @@ final class Seo
         }
         if (preg_match('~^/(?:manga|manhwa|manhua)/.+~', $normalized) === 1) {
             return 'detail';
+        }
+        if ($normalized === '/cari') {
+            $searchQuery = isset($query['q']) && is_string($query['q']) ? trim($query['q']) : '';
+            return $searchQuery !== '' ? 'search-results' : 'search';
+        }
+        if ($normalized === '/bookmark') {
+            return 'bookmark';
+        }
+        if ($normalized === '/pengaturan') {
+            return 'settings';
+        }
+        if ($normalized === '/') {
+            $mobileView = isset($query['mobile_view']) && is_string($query['mobile_view'])
+                ? strtolower(trim($query['mobile_view']))
+                : '';
+            if ($mobileView === 'settings') {
+                return 'settings';
+            }
+            if ($mobileView === 'bookmark' || $mobileView === 'history') {
+                return 'bookmark';
+            }
         }
         return 'page';
     }
@@ -834,9 +856,14 @@ final class Seo
         foreach ($links as [$label, $href]) {
             $nav[] = '<a href="' . $esc($href) . '">' . $esc($label) . '</a>';
         }
-        $loader = $variant === 'detail'
-            ? self::detailBootShell()
-            : self::pageBootShell();
+        $loader = match ($variant) {
+            'detail' => self::detailBootShell(),
+            'search' => self::searchBootShell(false),
+            'search-results' => self::searchBootShell(true),
+            'bookmark' => self::bookmarkBootShell(),
+            'settings' => self::settingsBootShell(),
+            default => self::pageBootShell(),
+        };
         $seo = '<div style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">'
             . '<p>ToonAmora</p>'
             . '<h1>' . $esc($heading) . '</h1>'
@@ -844,6 +871,13 @@ final class Seo
             . '<nav aria-label="Navigasi utama">' . implode('', $nav) . '</nav>'
             . '</div>';
         return $loader . $seo;
+    }
+
+    private static function bootShellFrame(string $content): string
+    {
+        return '<div class="app desktop-shell pt-[51px] sm:pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0" aria-busy="true" data-boot-shell="1">'
+            . $content
+            . '</div>';
     }
 
     private static function pageBootShell(): string
@@ -856,15 +890,16 @@ final class Seo
                 . '</div>',
             6
         );
-        return '<div class="app desktop-shell pt-[51px] sm:pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0" aria-busy="true" data-boot-shell="1">'
-            . '<main class="page-skeleton">'
+        return self::bootShellFrame(
+            '<main class="page-skeleton">'
             . '<span class="sr-only">Memuat halaman</span>'
             . '<div aria-hidden="true">'
             . '<div class="page-skeleton-hero skeleton-shimmer"></div>'
             . '<div class="page-skeleton-section">'
             . '<div class="page-skeleton-head"><span class="skeleton-shimmer"></span><span class="skeleton-shimmer"></span></div>'
             . '<div class="page-skeleton-grid">' . $cards . '</div>'
-            . '</div></div></main></div>';
+            . '</div></div></main>'
+        );
     }
 
     private static function detailBootShell(): string
@@ -877,8 +912,8 @@ final class Seo
             4
         );
         $chapters = str_repeat('<div class="skeleton-shimmer h-14"></div>', 8);
-        return '<div class="app desktop-shell pt-[51px] sm:pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0" aria-busy="true" data-boot-shell="1">'
-            . '<main class="detail-main" aria-busy="true">'
+        return self::bootShellFrame(
+            '<main class="detail-main" aria-busy="true">'
             . '<span class="sr-only">Memuat detail judul</span>'
             . '<div class="detail-topbar">'
             . '<div class="skeleton-shimmer h-9 w-9"></div>'
@@ -908,7 +943,194 @@ final class Seo
             . '<div class="detail-section">'
             . '<div class="skeleton-shimmer h-6 w-40"></div>'
             . '<div class="chapter-grid mt-5">' . $chapters . '</div>'
-            . '</div></main></div>';
+            . '</div></main>'
+        );
+    }
+
+    private static function mangaTileSkeleton(string $variant = 'rail'): string
+    {
+        $lines = match ($variant) {
+            'grid' => ['skeleton-shimmer h-3 w-11/12', 'skeleton-shimmer mt-1.5 h-2.5 w-8/12'],
+            'compact' => ['skeleton-shimmer h-3 w-10/12', 'skeleton-shimmer mt-1.5 h-3 w-6/12'],
+            'minimal' => ['skeleton-shimmer h-3 w-10/12'],
+            'search' => [
+                'skeleton-shimmer h-3 w-full',
+                'skeleton-shimmer mt-1.5 h-3 w-8/12',
+                'skeleton-shimmer mt-3 h-4 w-full',
+            ],
+            default => ['skeleton-shimmer h-3 w-11/12', 'skeleton-shimmer mt-1.5 h-2.5 w-6/12'],
+        };
+        $body = '';
+        foreach ($lines as $line) {
+            $body .= '<div class="' . $line . '"></div>';
+        }
+        return '<div class="manga-tile" aria-hidden="true">'
+            . '<div class="manga-tile-cover skeleton-shimmer"></div>'
+            . '<div class="manga-tile-body">' . $body . '</div>'
+            . '</div>';
+    }
+
+    private static function genreCardSkeleton(): string
+    {
+        return '<div class="genre-card genre-card--tile genre-card--skeleton" aria-hidden="true">'
+            . '<div class="h-3 w-20 rounded skeleton-shimmer"></div>'
+            . '<div class="h-2.5 w-8 rounded skeleton-shimmer"></div>'
+            . '</div>';
+    }
+
+    private static function searchBootShell(bool $hasQuery): string
+    {
+        $label = $hasQuery ? 'Memuat hasil pencarian' : 'Memuat halaman pencarian';
+        return self::bootShellFrame(
+            '<main class="search-main" aria-busy="true">'
+            . '<span class="sr-only">' . $label . '</span>'
+            . '<div class="search-page-form mb-8" aria-hidden="true">'
+            . '<div class="search-line search-line-skeleton">'
+            . '<span class="skeleton-shimmer"></span>'
+            . '<span class="skeleton-shimmer"></span>'
+            . '</div></div>'
+            . ($hasQuery ? self::searchResultsBootSkeleton() : self::searchDiscoveryBootSkeleton())
+            . '</main>'
+        );
+    }
+
+    private static function searchResultsBootSkeleton(): string
+    {
+        return '<div class="mb-12" aria-hidden="true">'
+            . '<div class="section-head">'
+            . '<div>'
+            . '<div class="skeleton-shimmer h-3 w-24 rounded"></div>'
+            . '<div class="skeleton-shimmer mt-2 h-7 w-48 rounded"></div>'
+            . '</div>'
+            . '<div class="skeleton-shimmer h-4 w-20 rounded"></div>'
+            . '</div>'
+            . '<div class="manga-grid">'
+            . str_repeat(self::mangaTileSkeleton('search'), 9)
+            . '</div>'
+            . '</div>';
+    }
+
+    private static function searchDiscoveryBootSkeleton(): string
+    {
+        $compact = str_repeat(self::mangaTileSkeleton('compact'), 6);
+        $genres = str_repeat(self::genreCardSkeleton(), 8);
+        $minimal = str_repeat(self::mangaTileSkeleton('minimal'), 6);
+        $section = '<div>'
+            . '<div class="section-head">'
+            . '<div class="skeleton-shimmer route-skeleton-heading is-mid"></div>'
+            . '<div class="skeleton-shimmer route-skeleton-meta is-short"></div>'
+            . '</div>'
+            . '<div class="manga-rail">' . $minimal . '</div>'
+            . '</div>';
+        return '<div class="mb-12 space-y-6" aria-hidden="true">'
+            . '<div class="mb-2">'
+            . '<div class="section-head">'
+            . '<div class="skeleton-shimmer route-skeleton-heading"></div>'
+            . '<div class="skeleton-shimmer route-skeleton-meta"></div>'
+            . '</div>'
+            . '<div class="manga-rail">' . $compact . '</div>'
+            . '</div>'
+            . '<div class="mb-2">'
+            . '<div class="section-head">'
+            . '<div class="skeleton-shimmer route-skeleton-heading is-short"></div>'
+            . '</div>'
+            . '<div class="genre-index">' . $genres . '</div>'
+            . '</div>'
+            . $section . $section
+            . '</div>';
+    }
+
+    private static function bookmarkBootShell(): string
+    {
+        $tabs = str_repeat('<span class="skeleton-shimmer"></span>', 4);
+        $tiles = str_repeat(self::mangaTileSkeleton('grid'), 12);
+        return self::bootShellFrame(
+            '<main class="bookmark-main bookmark-loading" aria-busy="true">'
+            . '<span class="sr-only">Memuat koleksi</span>'
+            . '<div class="mb-6" aria-hidden="true">'
+            . '<div class="segmented bookmark-segmented-skeleton">' . $tabs . '</div>'
+            . '</div>'
+            . '<div class="manga-grid" aria-hidden="true">' . $tiles . '</div>'
+            . '</main>'
+        );
+    }
+
+    private static function settingsBootShell(): string
+    {
+        $navRow = '<div class="settings-loading-nav-row">'
+            . '<div class="skeleton-shimmer settings-loading-nav-icon"></div>'
+            . '<div class="skeleton-shimmer settings-loading-line"></div>'
+            . '</div>';
+        $navGroups = '';
+        foreach ([3, 1, 1] as $count) {
+            $navGroups .= '<div class="settings-loading-group">'
+                . '<div class="skeleton-shimmer settings-loading-label"></div>'
+                . '<div class="settings-loading-nav">' . str_repeat($navRow, $count) . '</div>'
+                . '</div>';
+        }
+        $panelRows = '';
+        for ($i = 0; $i < 5; $i++) {
+            $panelRows .= '<div class="settings-loading-row">'
+                . '<div class="settings-loading-row-copy">'
+                . '<div class="skeleton-shimmer settings-loading-line is-strong"></div>'
+                . '<div class="skeleton-shimmer settings-loading-line is-muted"></div>'
+                . '</div>'
+                . '<div class="skeleton-shimmer settings-loading-control"></div>'
+                . '</div>';
+        }
+        $desktop = '<main class="settings-desktop-main settings-loading" aria-busy="true">'
+            . '<span class="sr-only">Memuat pengaturan</span>'
+            . '<div class="settings-loading-layout" aria-hidden="true">'
+            . '<aside class="settings-loading-side">'
+            . '<div class="settings-loading-group">'
+            . '<div class="skeleton-shimmer settings-loading-label"></div>'
+            . '<div class="settings-loading-account">'
+            . '<div class="skeleton-shimmer settings-loading-avatar"></div>'
+            . '<div class="settings-loading-account-copy">'
+            . '<div class="skeleton-shimmer settings-loading-line is-strong"></div>'
+            . '<div class="skeleton-shimmer settings-loading-line is-muted"></div>'
+            . '</div></div></div>'
+            . $navGroups
+            . '</aside>'
+            . '<section class="settings-loading-panel">'
+            . '<div class="settings-loading-panel-head">'
+            . '<div class="skeleton-shimmer settings-loading-kicker"></div>'
+            . '<div class="skeleton-shimmer settings-loading-title"></div>'
+            . '<div class="skeleton-shimmer settings-loading-desc"></div>'
+            . '<div class="skeleton-shimmer settings-loading-desc is-short"></div>'
+            . '</div>'
+            . '<div class="settings-loading-body">' . $panelRows . '</div>'
+            . '</section></div></main>';
+
+        $mobileRow = '<div class="settings-loading-mobile-row">'
+            . '<div class="skeleton-shimmer settings-loading-avatar"></div>'
+            . '<div class="settings-loading-row-copy">'
+            . '<div class="skeleton-shimmer settings-loading-line is-strong"></div>'
+            . '<div class="skeleton-shimmer settings-loading-line is-muted"></div>'
+            . '</div>'
+            . '<div class="skeleton-shimmer settings-loading-mobile-chevron"></div>'
+            . '</div>';
+        $mobileGroups = '<div class="settings-loading-mobile-group">'
+            . '<div class="skeleton-shimmer settings-loading-label"></div>'
+            . $mobileRow
+            . '</div>';
+        foreach ([3, 1, 1] as $count) {
+            $mobileGroups .= '<div class="settings-loading-mobile-group">'
+                . '<div class="skeleton-shimmer settings-loading-label"></div>'
+                . str_repeat($mobileRow, $count)
+                . '</div>';
+        }
+        $mobile = '<div class="settings-mobile-loading" aria-busy="true">'
+            . '<span class="sr-only">Memuat pengaturan</span>'
+            . '<div class="settings-loading-mobile-inner" aria-hidden="true">'
+            . '<div class="settings-loading-mobile-head">'
+            . '<div class="skeleton-shimmer settings-loading-kicker"></div>'
+            . '<div class="skeleton-shimmer settings-loading-mobile-title"></div>'
+            . '</div>'
+            . $mobileGroups
+            . '</div></div>';
+
+        return self::bootShellFrame($desktop . $mobile);
     }
 
     private static function upsertMeta(string $html, string $attr, string $key, string $content): string
