@@ -1400,24 +1400,8 @@ final class Catalog
         if ($slugs === []) {
             return;
         }
-        $covers = [];
-        foreach (array_chunk($slugs, 200) as $chunk) {
-            $placeholders = implode(',', array_fill(0, count($chunk), '?'));
-            try {
-                $rows = Db::all(
-                    "SELECT slug, cover FROM web_manga_detail WHERE slug IN ($placeholders) AND cover <> ''",
-                    $chunk
-                );
-            } catch (Throwable) {
-                continue;
-            }
-            foreach ($rows as $row) {
-                $cover = trim((string)($row['cover'] ?? ''));
-                if ($cover !== '') {
-                    $covers[(string)$row['slug']] = $cover;
-                }
-            }
-        }
+        $covers = self::coverMapForSlugs($slugs);
+        $covers += self::aliasCoverMap($slugs, $covers);
         if ($covers === []) {
             return;
         }
@@ -1453,6 +1437,77 @@ final class Catalog
             }
         }
         unset($section);
+    }
+
+    /**
+     * @param array<int,string> $slugs
+     * @return array<string,string>
+     */
+    private static function coverMapForSlugs(array $slugs): array
+    {
+        $slugs = array_values(array_unique($slugs));
+        $covers = [];
+        foreach (array_chunk($slugs, 200) as $chunk) {
+            $placeholders = implode(',', array_fill(0, count($chunk), '?'));
+            try {
+                $rows = Db::all(
+                    "SELECT slug, cover FROM web_manga_detail WHERE slug IN ($placeholders) AND cover <> ''",
+                    $chunk
+                );
+            } catch (Throwable) {
+                continue;
+            }
+            foreach ($rows as $row) {
+                $cover = trim((string)($row['cover'] ?? ''));
+                if ($cover !== '') {
+                    $covers[(string)$row['slug']] = $cover;
+                }
+            }
+        }
+        return $covers;
+    }
+
+    /**
+     * Sampul untuk slug alias diambil dari baris kanoniknya.
+     *
+     * @param array<int,string> $slugs
+     * @param array<string,string> $known
+     * @return array<string,string>
+     */
+    private static function aliasCoverMap(array $slugs, array $known): array
+    {
+        $aliases = [];
+        $canonicalSlugs = [];
+        foreach ($slugs as $slug) {
+            if ($slug === '' || isset($known[$slug])) {
+                continue;
+            }
+            try {
+                $canonical = Aliases::resolve($slug);
+            } catch (Throwable) {
+                $canonical = $slug;
+            }
+            if ($canonical === '' || $canonical === $slug) {
+                continue;
+            }
+            $aliases[$slug] = $canonical;
+            if (!isset($known[$canonical])) {
+                $canonicalSlugs[] = $canonical;
+            }
+        }
+        if ($aliases === []) {
+            return [];
+        }
+        if ($canonicalSlugs !== []) {
+            $known += self::coverMapForSlugs($canonicalSlugs);
+        }
+        $covers = [];
+        foreach ($aliases as $slug => $canonical) {
+            if (isset($known[$canonical])) {
+                $covers[$slug] = $known[$canonical];
+            }
+        }
+        return $covers;
     }
 
     private static function coverNeedsCatalogPoster(string $cover): bool
@@ -1578,6 +1633,23 @@ final class Catalog
                     $info['db_chapter_num'] = (float)($latest['num'] ?? 0);
                 }
                 $map[(string)$row['slug']] = $info;
+            }
+        }
+        $knownCovers = [];
+        $missingCovers = [];
+        foreach ($slugs as $slug) {
+            $cover = (string)($map[$slug]['cover'] ?? '');
+            if ($cover !== '') {
+                $knownCovers[$slug] = $cover;
+            } else {
+                $missingCovers[] = $slug;
+            }
+        }
+        foreach (self::aliasCoverMap($missingCovers, $knownCovers) as $slug => $cover) {
+            if (isset($map[$slug])) {
+                $map[$slug]['cover'] = $cover;
+            } else {
+                $map[$slug] = ['cover' => $cover];
             }
         }
         return $map;

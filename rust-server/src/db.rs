@@ -1228,6 +1228,71 @@ fn cover_needs_catalog_poster(cover: &str) -> bool {
     width > 0 && height > 0 && width > height
 }
 
+fn cover_map_for_slugs(conn: &Connection, slugs: &[String]) -> HashMap<String, String> {
+    let mut covers = HashMap::new();
+    for chunk in slugs.chunks(200) {
+        let placeholders = std::iter::repeat_n("?", chunk.len())
+            .collect::<Vec<_>>()
+            .join(",");
+        let sql = format!(
+            "SELECT slug, cover FROM web_manga_detail WHERE slug IN ({placeholders}) AND cover <> ''"
+        );
+        let Ok(mut stmt) = conn.prepare(&sql) else {
+            continue;
+        };
+        let Ok(rows) = stmt.query_map(rusqlite::params_from_iter(chunk.iter()), |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        }) else {
+            continue;
+        };
+        for (slug, cover) in rows.flatten() {
+            let cover = cover.trim();
+            if !cover.is_empty() {
+                covers.insert(slug, cover.to_string());
+            }
+        }
+    }
+    covers
+}
+
+fn alias_cover_map(
+    conn: &Connection,
+    slugs: &[String],
+    known: &HashMap<String, String>,
+) -> HashMap<String, String> {
+    let mut aliases = Vec::new();
+    let mut canonical_slugs = Vec::new();
+    for slug in slugs {
+        if slug.is_empty() || known.contains_key(slug) {
+            continue;
+        }
+        let canonical = crate::aliases::resolve(conn, slug);
+        if canonical.is_empty() || canonical == *slug {
+            continue;
+        }
+        if !known.contains_key(&canonical) {
+            canonical_slugs.push(canonical.clone());
+        }
+        aliases.push((slug.clone(), canonical));
+    }
+    if aliases.is_empty() {
+        return HashMap::new();
+    }
+    let mut covers = known.clone();
+    if !canonical_slugs.is_empty() {
+        canonical_slugs.sort_unstable();
+        canonical_slugs.dedup();
+        covers.extend(cover_map_for_slugs(conn, &canonical_slugs));
+    }
+    let mut result = HashMap::new();
+    for (slug, canonical) in aliases {
+        if let Some(cover) = covers.get(&canonical) {
+            result.insert(slug, cover.clone());
+        }
+    }
+    result
+}
+
 fn manga_info_map(conn: &Connection, slugs: &[String]) -> HashMap<String, Value> {
     let placeholders = std::iter::repeat_n("?", slugs.len())
         .collect::<Vec<_>>()
@@ -1272,6 +1337,27 @@ fn manga_info_map(conn: &Connection, slugs: &[String]) -> HashMap<String, Value>
             info.insert("db_chapter_num".to_string(), json!(latest.num));
         }
         map.insert(slug, Value::Object(info));
+    }
+    let mut known_covers = HashMap::new();
+    let mut missing_covers = Vec::new();
+    for slug in slugs {
+        match map
+            .get(slug)
+            .and_then(|info| info.get("cover"))
+            .and_then(Value::as_str)
+        {
+            Some(cover) if !cover.is_empty() => {
+                known_covers.insert(slug.clone(), cover.to_string());
+            }
+            _ => missing_covers.push(slug.clone()),
+        }
+    }
+    for (slug, cover) in alias_cover_map(conn, &missing_covers, &known_covers) {
+        if let Some(info) = map.get_mut(&slug).and_then(Value::as_object_mut) {
+            info.insert("cover".to_string(), json!(cover));
+        } else {
+            map.insert(slug, json!({ "cover": cover }));
+        }
     }
     map
 }
@@ -1442,29 +1528,9 @@ pub fn enrich_section_covers(sections: &mut [Value]) {
     let Ok(conn) = open() else {
         return;
     };
-    let mut covers = HashMap::new();
-    for chunk in slugs.chunks(200) {
-        let placeholders = std::iter::repeat_n("?", chunk.len())
-            .collect::<Vec<_>>()
-            .join(",");
-        let sql = format!(
-            "SELECT slug, cover FROM web_manga_detail WHERE slug IN ({placeholders}) AND cover <> ''"
-        );
-        let Ok(mut stmt) = conn.prepare(&sql) else {
-            continue;
-        };
-        let Ok(rows) = stmt.query_map(rusqlite::params_from_iter(chunk.iter()), |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        }) else {
-            continue;
-        };
-        for (slug, cover) in rows.flatten() {
-            let cover = cover.trim();
-            if !cover.is_empty() {
-                covers.insert(slug, cover.to_string());
-            }
-        }
-    }
+    let mut covers = cover_map_for_slugs(&conn, &slugs);
+    let alias_covers = alias_cover_map(&conn, &slugs, &covers);
+    covers.extend(alias_covers);
     if !covers.is_empty() {
         apply_section_cover_map(sections, &covers);
     }
