@@ -62,7 +62,20 @@ final class Seo
         if ($description !== '') {
             $meta['description'] = ShareCard::truncateText($description, self::MAX_DESCRIPTION_LENGTH);
         }
+        $meta['boot_shell'] = self::bootShellForPath($path);
         return $meta;
+    }
+
+    private static function bootShellForPath(string $path): string
+    {
+        $normalized = '/' . ltrim($path, '/');
+        if ($normalized !== '/') {
+            $normalized = rtrim($normalized, '/');
+        }
+        if (preg_match('~^/(?:manga|manhwa|manhua)/.+~', $normalized) === 1) {
+            return 'detail';
+        }
+        return 'page';
     }
 
     /** @return array<string,mixed> */
@@ -790,7 +803,7 @@ final class Seo
         if ($heading === '') {
             $heading = $title;
         }
-        $shell = self::staticShell($heading, $description);
+        $shell = self::staticShell($heading, $description, (string)($meta['boot_shell'] ?? 'page'));
         $html = preg_replace_callback(
             '~<div\s+id=(["\'])root\1\s*>\s*</div>~i',
             static fn(array $match): string => '<div id="root">' . $shell . '</div>',
@@ -800,7 +813,7 @@ final class Seo
         return $html;
     }
 
-    private static function staticShell(string $heading, string $description): string
+    private static function staticShell(string $heading, string $description, string $variant = 'page'): string
     {
         $esc = static fn(string $value): string => htmlspecialchars(
             $value,
@@ -821,6 +834,20 @@ final class Seo
         foreach ($links as [$label, $href]) {
             $nav[] = '<a href="' . $esc($href) . '">' . $esc($label) . '</a>';
         }
+        $loader = $variant === 'detail'
+            ? self::detailBootShell()
+            : self::pageBootShell();
+        $seo = '<div style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">'
+            . '<p>ToonAmora</p>'
+            . '<h1>' . $esc($heading) . '</h1>'
+            . '<p>' . $esc($description) . '</p>'
+            . '<nav aria-label="Navigasi utama">' . implode('', $nav) . '</nav>'
+            . '</div>';
+        return $loader . $seo;
+    }
+
+    private static function pageBootShell(): string
+    {
         $cards = str_repeat(
             '<div class="page-skeleton-card">'
                 . '<div class="page-skeleton-cover skeleton-shimmer"></div>'
@@ -829,7 +856,7 @@ final class Seo
                 . '</div>',
             6
         );
-        $loader = '<div class="app desktop-shell pt-[51px] sm:pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0" aria-busy="true" data-boot-shell="1">'
+        return '<div class="app desktop-shell pt-[51px] sm:pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0" aria-busy="true" data-boot-shell="1">'
             . '<main class="page-skeleton">'
             . '<span class="sr-only">Memuat halaman</span>'
             . '<div aria-hidden="true">'
@@ -838,13 +865,50 @@ final class Seo
             . '<div class="page-skeleton-head"><span class="skeleton-shimmer"></span><span class="skeleton-shimmer"></span></div>'
             . '<div class="page-skeleton-grid">' . $cards . '</div>'
             . '</div></div></main></div>';
-        $seo = '<div style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">'
-            . '<p>ToonAmora</p>'
-            . '<h1>' . $esc($heading) . '</h1>'
-            . '<p>' . $esc($description) . '</p>'
-            . '<nav aria-label="Navigasi utama">' . implode('', $nav) . '</nav>'
-            . '</div>';
-        return $loader . $seo;
+    }
+
+    private static function detailBootShell(): string
+    {
+        $metaItems = str_repeat(
+            '<div class="detail-meta-item">'
+                . '<div class="skeleton-shimmer h-2 w-14"></div>'
+                . '<div class="skeleton-shimmer mt-2 h-3 w-24"></div>'
+                . '</div>',
+            4
+        );
+        $chapters = str_repeat('<div class="skeleton-shimmer h-14"></div>', 8);
+        return '<div class="app desktop-shell pt-[51px] sm:pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0" aria-busy="true" data-boot-shell="1">'
+            . '<main class="detail-main" aria-busy="true">'
+            . '<span class="sr-only">Memuat detail judul</span>'
+            . '<div class="detail-topbar">'
+            . '<div class="skeleton-shimmer h-9 w-9"></div>'
+            . '<div class="skeleton-shimmer hidden h-3 w-32 sm:block"></div>'
+            . '</div>'
+            . '<div class="detail-hero">'
+            . '<div class="detail-aside">'
+            . '<div class="detail-cover skeleton-shimmer"></div>'
+            . '<div class="detail-actions">'
+            . '<div class="skeleton-shimmer h-10 w-full"></div>'
+            . '<div class="skeleton-shimmer h-10 w-full"></div>'
+            . '</div></div>'
+            . '<div class="detail-content">'
+            . '<div class="skeleton-shimmer h-2.5 w-24"></div>'
+            . '<div class="skeleton-shimmer mt-4 h-12 w-4/5"></div>'
+            . '<div class="skeleton-shimmer mt-3 h-12 w-3/5"></div>'
+            . '<div class="mt-5 flex gap-2">'
+            . '<div class="skeleton-shimmer h-5 w-16"></div>'
+            . '<div class="skeleton-shimmer h-5 w-20"></div>'
+            . '<div class="skeleton-shimmer h-5 w-14"></div>'
+            . '</div>'
+            . '<div class="skeleton-shimmer mt-7 h-3 w-full"></div>'
+            . '<div class="skeleton-shimmer mt-2 h-3 w-11/12"></div>'
+            . '<div class="skeleton-shimmer mt-2 h-3 w-9/12"></div>'
+            . '<div class="detail-meta mt-7">' . $metaItems . '</div>'
+            . '</div></div>'
+            . '<div class="detail-section">'
+            . '<div class="skeleton-shimmer h-6 w-40"></div>'
+            . '<div class="chapter-grid mt-5">' . $chapters . '</div>'
+            . '</div></main></div>';
     }
 
     private static function upsertMeta(string $html, string $attr, string $key, string $content): string
