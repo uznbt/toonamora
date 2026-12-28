@@ -13,6 +13,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import RailDiamond from '../components/RailDiamond';
+import HalftoneTerrain from '../components/HalftoneTerrain';
 import useMediaQuery from '../lib/useMediaQuery';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import {
@@ -279,6 +280,8 @@ function DownloadPage() {
   return (
     <main className="download-main">
       <section className="dl-hero" aria-labelledby="download-hero-title">
+        <HalftoneTerrain className="dl-hero-dots" />
+        <div className="dl-hero-inner">
         <div className="dl-hero-copy">
           <p className="kicker">Aplikasi ToonAmora</p>
           <h1 id="download-hero-title" className="dl-hero-title">
@@ -348,6 +351,7 @@ function DownloadPage() {
             </div>
           </figure>
         )}
+        </div>
       </section>
 
       <div className="dl-stats" role="list" aria-label="Ringkasan rilis">
@@ -369,6 +373,7 @@ function DownloadPage() {
         </div>
       </div>
 
+      <div className="dl-inner">
       <section className="dl-section" id="unduh" aria-labelledby="download-packages-title">
         <div className="dl-section-head">
           <h2 id="download-packages-title">Pilih paket.</h2>
@@ -734,6 +739,7 @@ sudo pacman -U \\
           })}
         </ul>
       </section>
+      </div>
     </main>
   );
 }

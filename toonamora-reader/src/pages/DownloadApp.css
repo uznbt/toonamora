@@ -1,14 +1,24 @@
 /* Gaya halaman unduh aplikasi di dalam shell web publik. */
 
 .download-main {
-  width: min(1320px, 100%);
+  --dl-gutter: 1rem;
+  width: 100%;
   margin: 0 auto;
-  padding: 1.25rem 1rem 5rem;
+  padding: 1.25rem 0 5rem;
   flex: 1;
 }
 
 @media (min-width: 768px) {
-  .download-main { padding: 1.75rem 1.5rem 5rem; }
+  .download-main {
+    --dl-gutter: 1.5rem;
+    padding: 1.75rem 0 5rem;
+  }
+}
+
+.dl-inner {
+  width: min(1320px, 100%);
+  margin-inline: auto;
+  padding-inline: var(--dl-gutter);
 }
 
 .download-main a:focus-visible,
@@ -20,17 +30,41 @@
 /* ---------- Hero ---------- */
 
 .dl-hero {
-  display: grid;
-  gap: 2rem;
-  padding: 0.5rem 0 1.75rem;
+  position: relative;
+  isolation: isolate;
 }
 
+.dl-hero-inner {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: min(1320px, 100%);
+  margin-inline: auto;
+  gap: 2rem;
+  padding: 0.5rem var(--dl-gutter) 1.75rem;
+}
+
+.dl-hero-dots {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: rgba(241, 90, 59, 0.42);
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.22) 18%, rgba(0, 0, 0, 0.72) 46%, #000 72%, #000 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.22) 18%, rgba(0, 0, 0, 0.72) 46%, #000 72%, #000 100%);
+}
+
+html.light .dl-hero-dots { color: rgba(194, 65, 12, 0.3); }
+
 @media (min-width: 960px) {
-  .dl-hero {
+  .dl-hero-inner {
     grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
     align-items: center;
     gap: 3.25rem;
-    padding: 1.25rem 0 1.75rem;
+    padding: 1.25rem var(--dl-gutter) 1.75rem;
   }
 }
 
@@ -155,7 +189,9 @@
 
 .dl-stats {
   display: grid;
+  width: 100%;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-inline: max(var(--dl-gutter), calc((100% - 1320px) / 2 + var(--dl-gutter)));
   border-top: 1px solid var(--ui-line);
   border-bottom: 1px solid var(--ui-line);
 }
@@ -176,6 +212,22 @@
 
 .dl-stat:nth-child(even) { border-left: 1px solid var(--ui-line-soft); }
 .dl-stat:nth-child(n + 3) { border-top: 1px solid var(--ui-line-soft); }
+
+@media (max-width: 719px) {
+  .dl-stats { position: relative; }
+
+  .dl-stats::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    height: 1px;
+    background: var(--ui-line-soft);
+    pointer-events: none;
+  }
+
+  .dl-stat:nth-child(n + 3) { border-top: 0; }
+}
 
 @media (min-width: 720px) {
   .dl-stat { padding: 1rem 1.15rem; }
