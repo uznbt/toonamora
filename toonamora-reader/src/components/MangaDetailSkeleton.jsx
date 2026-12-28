@@ -41,7 +41,7 @@ export default function MangaDetailSkeleton() {
           </div>
         </div>
       </div>
-      <div className="detail-section">
+      <div className="detail-section detail-chapter-panel">
         <div className="skeleton-shimmer h-6 w-40" />
         <div className="chapter-grid mt-5">
           {[...Array(8)].map((_, i) => (

@@ -940,7 +940,7 @@ final class Seo
             . '<div class="skeleton-shimmer mt-2 h-3 w-9/12"></div>'
             . '<div class="detail-meta mt-7">' . $metaItems . '</div>'
             . '</div></div>'
-            . '<div class="detail-section">'
+            . '<div class="detail-section detail-chapter-panel">'
             . '<div class="skeleton-shimmer h-6 w-40"></div>'
             . '<div class="chapter-grid mt-5">' . $chapters . '</div>'
             . '</div></main>'
