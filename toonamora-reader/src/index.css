@@ -625,69 +625,150 @@ img { max-width: 100%; }
 html.light .footer-wordmark .footer-ink { display: block; }
 html.light .footer-wordmark .footer-light { display: none; }
 
-.footer-row {
+.footer-desktop {
+  --footer-bg: #0b0b0e;
+  --footer-text: #f4f4f5;
+  --footer-muted: #a6a6ad;
+  --footer-faint: #8b8b94;
+  --footer-line: rgba(255, 255, 255, 0.08);
+  --footer-soft: rgba(255, 255, 255, 0.06);
+  --footer-soft-hover: rgba(255, 255, 255, 0.11);
+  --footer-accent: #ff7a5c;
+  display: none;
+  background: var(--footer-bg);
+  color: var(--footer-muted);
+}
+
+.footer-desktop-inner {
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+}
+
+.footer-desktop-main {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 1.5rem;
-  padding-top: 1.25rem;
-  padding-bottom: 2.75rem;
-  color: var(--ui-muted);
+  gap: 44px;
+  padding: 42px 1.5rem 20px;
+}
+
+.footer-desktop-brand { max-width: 330px; }
+
+.footer-brand-link {
+  display: inline-flex;
+  align-items: center;
+  color: var(--footer-text);
+}
+
+.footer-brand-name {
+  color: var(--footer-text);
+  font-size: 2rem;
+}
+
+.footer-brand-name .brand-amora { color: var(--footer-accent); }
+
+.footer-desktop-brand p {
+  margin: 14px 0 0;
+  color: var(--footer-muted);
   font-size: 0.8125rem;
+  line-height: 1.6;
 }
 
-.footer-row p { margin: 0; }
-.footer-row nav { display: flex; flex-wrap: wrap; gap: 1.25rem; }
-
-.footer-row a { transition: color 170ms ease; }
-.footer-row a:hover {
-  color: var(--ui-text);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+.footer-social {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
 }
 
-@media (max-width: 860px) {
-  .footer-row {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.75rem;
-    padding-bottom: 2.25rem;
-  }
-  .footer-row nav { gap: 0.75rem; }
+.footer-social a {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--footer-soft);
+  color: var(--footer-muted);
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
-@media (min-width: 861px) and (max-width: 1239px) {
-  .footer-row {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.75rem;
-    padding-bottom: 2.25rem;
-  }
-  .footer-row nav { gap: 0.75rem; }
+.footer-social a:hover {
+  background: var(--footer-soft-hover);
+  color: var(--footer-accent);
+}
+
+.footer-cols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 50px;
+}
+
+.footer-col {
+  display: flex;
+  min-width: 118px;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.footer-col h4 {
+  margin: 0 0 3px;
+  color: var(--footer-text);
+  font-family: "Bricolage Grotesque", "Manrope", sans-serif;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.footer-col a {
+  width: fit-content;
+  color: var(--footer-muted);
+  font-size: 0.84375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  transition: color 150ms ease;
+}
+
+.footer-col a:hover,
+.footer-desktop-bottom a:hover {
+  color: var(--footer-accent);
+}
+
+.footer-desktop-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid var(--footer-line);
+  padding: 16px 1.5rem 28px;
+  color: var(--footer-faint);
+  font-size: 0.78125rem;
+}
+
+.footer-desktop-bottom a {
+  color: var(--footer-faint);
+  transition: color 150ms ease;
+}
+
+.footer-desktop a:focus-visible {
+  outline: 2px solid var(--footer-accent);
+  outline-offset: 2px;
+}
+
+@media (min-width: 768px) {
+  .site-footer { border-top-color: rgba(255, 255, 255, 0.08); }
+  .footer-mobile { display: none; }
+  .footer-desktop { display: block; }
 }
 
 @media (max-width: 767px) {
-  .footer-row { display: none; }
   .footer-wordmark { padding-bottom: 1.75rem; }
 }
 
 @media (max-width: 600px) {
   .footer-wrap { padding: 0 1.25rem; }
   .footer-wordmark { padding-top: 1.75rem; }
-  .footer-row { padding-top: 1rem; padding-bottom: 2.25rem; }
-  .footer-row nav { gap: 0.25rem 0.875rem; max-width: 21rem; }
-  .footer-row a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-  }
-}
-
-@media (max-width: 359px) {
-  .footer-row nav {
-    gap: 0.25rem 0.625rem;
-    font-size: 0.75rem;
-  }
 }
 
 /* ---------- Editorial primitives ---------- */
