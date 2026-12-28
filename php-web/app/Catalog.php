@@ -1367,6 +1367,131 @@ final class Catalog
         self::applyMangaInfo($mangas, $map);
     }
 
+    /**
+     * Ganti thumbnail sampul landscape dari feed dengan poster katalog.
+     * Dipakai jalur cache beranda agar data lama langsung terbaca benar tanpa
+     * menunggu cron refresh_home berikutnya.
+     *
+     * @param array<int,array<string,mixed>> $sections
+     */
+    public static function enrichSectionCovers(array &$sections): void
+    {
+        $slugs = [];
+        foreach ($sections as $section) {
+            if (!is_array($section)) {
+                continue;
+            }
+            foreach (($section['mangas'] ?? []) as $manga) {
+                if (is_array($manga) && isset($manga['slug']) && is_string($manga['slug'])) {
+                    $slugs[] = $manga['slug'];
+                }
+            }
+            if (!empty($section['isRanking'])) {
+                foreach (['mingguan', 'harian', 'total'] as $key) {
+                    foreach (($section[$key] ?? []) as $manga) {
+                        if (is_array($manga) && isset($manga['slug']) && is_string($manga['slug'])) {
+                            $slugs[] = $manga['slug'];
+                        }
+                    }
+                }
+            }
+        }
+        $slugs = array_values(array_unique($slugs));
+        if ($slugs === []) {
+            return;
+        }
+        $covers = [];
+        foreach (array_chunk($slugs, 200) as $chunk) {
+            $placeholders = implode(',', array_fill(0, count($chunk), '?'));
+            try {
+                $rows = Db::all(
+                    "SELECT slug, cover FROM web_manga_detail WHERE slug IN ($placeholders) AND cover <> ''",
+                    $chunk
+                );
+            } catch (Throwable) {
+                continue;
+            }
+            foreach ($rows as $row) {
+                $cover = trim((string)($row['cover'] ?? ''));
+                if ($cover !== '') {
+                    $covers[(string)$row['slug']] = $cover;
+                }
+            }
+        }
+        if ($covers === []) {
+            return;
+        }
+        $apply = static function (array &$items) use ($covers): void {
+            foreach ($items as &$manga) {
+                if (!is_array($manga) || !isset($manga['slug']) || !is_string($manga['slug'])) {
+                    continue;
+                }
+                $candidate = $covers[$manga['slug']] ?? '';
+                if ($candidate === '') {
+                    continue;
+                }
+                $current = (string)($manga['cover'] ?? '');
+                if (self::coverNeedsCatalogPoster($current)) {
+                    $manga['cover'] = $candidate;
+                }
+            }
+            unset($manga);
+        };
+        foreach ($sections as &$section) {
+            if (!is_array($section)) {
+                continue;
+            }
+            if (isset($section['mangas']) && is_array($section['mangas'])) {
+                $apply($section['mangas']);
+            }
+            if (!empty($section['isRanking'])) {
+                foreach (['mingguan', 'harian', 'total'] as $key) {
+                    if (isset($section[$key]) && is_array($section[$key])) {
+                        $apply($section[$key]);
+                    }
+                }
+            }
+        }
+        unset($section);
+    }
+
+    private static function coverNeedsCatalogPoster(string $cover): bool
+    {
+        $cover = trim($cover);
+        if ($cover === '') {
+            return true;
+        }
+        $inner = $cover;
+        $parts = @parse_url($cover);
+        if (is_array($parts) && str_ends_with((string)($parts['path'] ?? ''), '/api/proxy_image')) {
+            parse_str((string)($parts['query'] ?? ''), $query);
+            $inner = is_string($query['url'] ?? null) ? $query['url'] : '';
+        }
+        if ($inner === '') {
+            return false;
+        }
+        $innerParts = @parse_url($inner);
+        if (!is_array($innerParts)) {
+            return false;
+        }
+        $host = strtolower((string)($innerParts['host'] ?? ''));
+        if (!str_contains($host, 'komiku')) {
+            return false;
+        }
+        parse_str((string)($innerParts['query'] ?? ''), $params);
+        $resize = $params['resize'] ?? '';
+        if (!is_string($resize) || $resize === '') {
+            return false;
+        }
+        $dims = array_map('trim', explode(',', $resize));
+        if (count($dims) < 2) {
+            return false;
+        }
+        $width = (int)$dims[0];
+        $height = (int)$dims[1];
+        return $width > 0 && $height > 0 && $width > $height;
+    }
+
     /** @param array<int,array<string,mixed>> $sections */
     public static function enrichSections(array &$sections): void
     {
@@ -1425,7 +1550,7 @@ final class Catalog
             $placeholders = implode(',', array_fill(0, count($chunk), '?'));
             try {
                 $rows = Db::all(
-                    "SELECT slug, metadata, genres, chapters FROM web_manga_detail WHERE slug IN ($placeholders)",
+                    "SELECT slug, cover, metadata, genres, chapters FROM web_manga_detail WHERE slug IN ($placeholders)",
                     $chunk
                 );
             } catch (Throwable) {
@@ -1433,6 +1558,10 @@ final class Catalog
             }
             foreach ($rows as $row) {
                 $info = [];
+                $cover = trim((string)($row['cover'] ?? ''));
+                if ($cover !== '') {
+                    $info['cover'] = $cover;
+                }
                 $metadata = Models::parseMetadata((string)($row['metadata'] ?? ''));
                 $rating = (string)($metadata['Rating:'] ?? '');
                 if ($rating !== '') {
@@ -1465,8 +1594,15 @@ final class Catalog
             if (!is_array($info)) {
                 continue;
             }
+            $candidateCover = (string)($info['cover'] ?? '');
             foreach ($info as $key => $value) {
+                if ($key === 'cover') {
+                    continue;
+                }
                 $manga[$key] = $value;
+            }
+            if ($candidateCover !== '' && self::coverNeedsCatalogPoster((string)($manga['cover'] ?? ''))) {
+                $manga['cover'] = $candidateCover;
             }
             if (!isset($manga['chapter']) || !is_string($manga['chapter']) || $manga['chapter'] === '') {
                 if (isset($info['db_chapter'])) {

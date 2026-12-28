@@ -114,4 +114,30 @@ check(
     'host mirror lama tetap dipertahankan'
 );
 
+$coverNeedsPoster = new ReflectionMethod(Catalog::class, 'coverNeedsCatalogPoster');
+$coverNeedsPoster->setAccessible(true);
+check(
+    $coverNeedsPoster->invoke(null, 'https://thumbnail.komiku.to/new/img/a.jpg?resize=240,150') === true,
+    'thumbnail feed landscape diganti poster katalog'
+);
+check(
+    $coverNeedsPoster->invoke(
+        null,
+        '/api/proxy_image?url=' . rawurlencode('https://thumbnail.komiku.to/new/img/a.jpg?resize=450,235&quality=60')
+    ) === true,
+    'thumbnail landscape lewat proxy juga terdeteksi'
+);
+check(
+    $coverNeedsPoster->invoke(
+        null,
+        '/api/proxy_image?url=' . rawurlencode('https://thumbnail.komiku.to/uploads/manga/x/manga_thumbnail-a.jpg?resize=240,280')
+    ) === false,
+    'thumbnail potret tetap dipertahankan'
+);
+check(
+    $coverNeedsPoster->invoke(null, 'https://image.komiku.to/pub/x/cover.webp') === false,
+    'poster katalog tidak perlu diganti'
+);
+check($coverNeedsPoster->invoke(null, '') === true, 'sampul kosong diisi poster katalog');
+
 echo "OK: tes chapter Komiku PHP lulus\n";

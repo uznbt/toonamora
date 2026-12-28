@@ -1189,12 +1189,51 @@ pub fn write_chapter_pages(url: &str, title: &str, pages: &[String]) -> Result<(
     Ok(())
 }
 
+fn cover_needs_catalog_poster(cover: &str) -> bool {
+    let trimmed = cover.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    let Ok(base) = url::Url::parse("https://toonamora.local/") else {
+        return false;
+    };
+    let Ok(parsed) = base.join(trimmed) else {
+        return false;
+    };
+    let mut inner = trimmed.to_string();
+    if parsed.path().ends_with("/api/proxy_image") {
+        inner = parsed
+            .query_pairs()
+            .find(|(key, _)| key == "url")
+            .map(|(_, value)| value.into_owned())
+            .unwrap_or_default();
+    }
+    let Ok(url) = url::Url::parse(&inner) else {
+        return false;
+    };
+    let host = url.host_str().unwrap_or("").to_ascii_lowercase();
+    if !host.contains("komiku") {
+        return false;
+    }
+    let Some((width, height)) = url
+        .query_pairs()
+        .find(|(key, _)| key == "resize")
+        .and_then(|(_, value)| {
+            let (width, height) = value.split_once(',')?;
+            Some((width.trim().parse::<u32>().ok()?, height.trim().parse::<u32>().ok()?))
+        })
+    else {
+        return false;
+    };
+    width > 0 && height > 0 && width > height
+}
+
 fn manga_info_map(conn: &Connection, slugs: &[String]) -> HashMap<String, Value> {
     let placeholders = std::iter::repeat_n("?", slugs.len())
         .collect::<Vec<_>>()
         .join(",");
     let sql = format!(
-        "SELECT slug, metadata, genres, chapters FROM web_manga_detail WHERE slug IN ({placeholders})"
+        "SELECT slug, cover, metadata, genres, chapters FROM web_manga_detail WHERE slug IN ({placeholders})"
     );
     let Ok(mut stmt) = conn.prepare(&sql) else {
         return HashMap::new();
@@ -1205,14 +1244,19 @@ fn manga_info_map(conn: &Connection, slugs: &[String]) -> HashMap<String, Value>
             row.get::<_, String>(1)?,
             row.get::<_, String>(2)?,
             row.get::<_, String>(3)?,
+            row.get::<_, String>(4)?,
         ))
     }) else {
         return HashMap::new();
     };
     let mut map: HashMap<String, Value> = HashMap::new();
     for row in rows.flatten() {
-        let (slug, metadata, genres, chapters) = row;
+        let (slug, cover, metadata, genres, chapters) = row;
         let mut info = serde_json::Map::new();
+        let cover = cover.trim();
+        if !cover.is_empty() {
+            info.insert("cover".to_string(), json!(cover));
+        }
         let meta = parse_metadata(&metadata);
         if let Some(rating) = meta.get("Rating:").filter(|value| !value.is_empty()) {
             info.insert("rating".to_string(), json!(rating));
@@ -1241,8 +1285,22 @@ fn apply_manga_info(mangas: &mut [Value], map: &HashMap<String, Value>) {
             continue;
         };
         if let Some(obj) = manga.as_object_mut() {
+            let candidate_cover = info
+                .get("cover")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
             for (key, value) in info {
+                if key == "cover" {
+                    continue;
+                }
                 obj.insert(key.clone(), value.clone());
+            }
+            if !candidate_cover.is_empty() {
+                let current = obj.get("cover").and_then(Value::as_str).unwrap_or("");
+                if cover_needs_catalog_poster(current) {
+                    obj.insert("cover".to_string(), Value::String(candidate_cover));
+                }
             }
             if obj
                 .get("chapter")
@@ -1330,6 +1388,85 @@ pub fn enrich_sections(sections: &mut [Value]) {
                 }
             }
         }
+    }
+}
+
+fn apply_section_cover_map(sections: &mut [Value], covers: &HashMap<String, String>) {
+    let apply = |items: &mut Vec<Value>| {
+        for manga in items.iter_mut() {
+            let Some(slug) = manga.get("slug").and_then(Value::as_str) else {
+                continue;
+            };
+            let Some(candidate) = covers.get(slug) else {
+                continue;
+            };
+            let current = manga.get("cover").and_then(Value::as_str).unwrap_or("");
+            if cover_needs_catalog_poster(current) {
+                if let Some(obj) = manga.as_object_mut() {
+                    obj.insert("cover".to_string(), Value::String(candidate.clone()));
+                }
+            }
+        }
+    };
+    for section in sections.iter_mut() {
+        if let Some(items) = section.get_mut("mangas").and_then(Value::as_array_mut) {
+            apply(items);
+        }
+        if section
+            .get("isRanking")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+        {
+            for key in ["mingguan", "harian", "total"] {
+                if let Some(items) = section.get_mut(key).and_then(Value::as_array_mut) {
+                    apply(items);
+                }
+            }
+        }
+    }
+}
+
+/// Replace landscape Komiku feed thumbnails with catalog posters using a
+/// lightweight query, so cached home payloads stay correct without waiting for
+/// the next scrape.
+pub fn enrich_section_covers(sections: &mut [Value]) {
+    let mut slugs = Vec::new();
+    for section in sections.iter() {
+        collect_section_slugs(section, &mut slugs);
+    }
+    slugs.sort_unstable();
+    slugs.dedup();
+    if slugs.is_empty() {
+        return;
+    }
+    let Ok(conn) = open() else {
+        return;
+    };
+    let mut covers = HashMap::new();
+    for chunk in slugs.chunks(200) {
+        let placeholders = std::iter::repeat_n("?", chunk.len())
+            .collect::<Vec<_>>()
+            .join(",");
+        let sql = format!(
+            "SELECT slug, cover FROM web_manga_detail WHERE slug IN ({placeholders}) AND cover <> ''"
+        );
+        let Ok(mut stmt) = conn.prepare(&sql) else {
+            continue;
+        };
+        let Ok(rows) = stmt.query_map(rusqlite::params_from_iter(chunk.iter()), |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        }) else {
+            continue;
+        };
+        for (slug, cover) in rows.flatten() {
+            let cover = cover.trim();
+            if !cover.is_empty() {
+                covers.insert(slug, cover.to_string());
+            }
+        }
+    }
+    if !covers.is_empty() {
+        apply_section_cover_map(sections, &covers);
     }
 }
 
@@ -3001,5 +3138,54 @@ mod tests {
 
         std::fs::remove_file(&container).unwrap();
         assert!(!uses_compressed(&raw));
+    }
+
+    #[test]
+    fn landscape_komiku_feed_thumbnails_need_catalog_poster() {
+        assert!(cover_needs_catalog_poster(
+            "https://thumbnail.komiku.to/new/img/a.jpg?resize=240,150"
+        ));
+        assert!(cover_needs_catalog_poster(
+            "/api/proxy_image?url=https%3A%2F%2Fthumbnail.komiku.to%2Fnew%2Fimg%2Fa.jpg%3Fresize%3D450%2C235%26quality%3D60"
+        ));
+        assert!(!cover_needs_catalog_poster(
+            "/api/proxy_image?url=https%3A%2F%2Fthumbnail.komiku.to%2Fuploads%2Fmanga%2Fx%2Fthumb.jpg%3Fresize%3D240%2C280"
+        ));
+        assert!(!cover_needs_catalog_poster(
+            "https://image.komiku.to/pub/x/cover.webp"
+        ));
+        assert!(!cover_needs_catalog_poster(
+            "https://img.cgbum.com/covers/uji/cover.webp"
+        ));
+        assert!(cover_needs_catalog_poster(""));
+    }
+
+    #[test]
+    fn manga_info_only_upgrades_landscape_or_missing_covers() {
+        let map = HashMap::from([(
+            "uji".to_string(),
+            json!({
+                "cover": "https://image.komiku.to/pub/uji/cover.webp",
+                "rating": "13+"
+            }),
+        )]);
+        let mut mangas = vec![
+            json!({
+                "slug": "uji",
+                "title": "Uji",
+                "cover": "https://thumbnail.komiku.to/new/img/a.jpg?resize=240,150"
+            }),
+            json!({
+                "slug": "uji",
+                "title": "Uji",
+                "cover": "https://thumbnail.komiku.to/uploads/manga/uji/thumb.jpg?resize=240,280"
+            }),
+        ];
+        apply_manga_info(&mut mangas, &map);
+        assert_eq!(mangas[0]["cover"], "https://image.komiku.to/pub/uji/cover.webp");
+        assert_eq!(
+            mangas[1]["cover"],
+            "https://thumbnail.komiku.to/uploads/manga/uji/thumb.jpg?resize=240,280"
+        );
     }
 }

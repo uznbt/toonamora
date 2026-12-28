@@ -213,12 +213,14 @@ async fn home_sections_from_cache(
     filters: &util::UserFilters,
     sources: &filters::GenreSources,
 ) -> Vec<Value> {
-    let sections = match cache {
+    let mut sections = match cache {
         Value::Array(items) => items,
         _ => Vec::new(),
     };
     // The scrape already enriched every item before writing the cache, so the
-    // cached path only filters. External sections are enriched here.
+    // cached path only filters. Repair landscape feed thumbnails from older
+    // cache rows so existing deployments pick up catalog posters immediately.
+    db::enrich_section_covers(&mut sections);
     let filtered = filters::filter_home_sections(sections, filters, sources, false);
     let filtered = filters::augment_genre_sections_with_external(filtered, filters).await;
     let external = external::get_external_home_sections().await;

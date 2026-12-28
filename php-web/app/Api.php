@@ -272,6 +272,7 @@ final class Api
         $cached = Catalog::readHome();
         if ($cached !== null) {
             $sections = is_array($cached[0] ?? null) ? $cached[0] : [];
+            Catalog::enrichSectionCovers($sections);
             $filtered = Filters::filterHomeSections($sections, $filters, $sources, false);
             Util::translateCovers($filtered);
             Http::ok(['sections' => $filtered], false, self::privateCacheHeaders(30));
