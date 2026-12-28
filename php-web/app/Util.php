@@ -47,7 +47,6 @@ final class Util
         'img.komiku.org' => 'img.mangaku.top',
         'img.komiku.co.id' => 'img.mangaku.top',
         'img.komiku.id' => 'img.mangaku.top',
-        'img.komiku.to' => 'img.mangaku.top',
         'thumbnail.komiku.org' => 'thumbnail.komiku.to',
     ];
 
@@ -357,10 +356,22 @@ final class Util
             return $raw;
         }
         $host = strtolower($parts['host']);
-        if (!isset(self::RETIRED_IMAGE_HOSTS[$host])) {
+        $path = (string)($parts['path'] ?? '');
+        // Chapter lama ada di img.mangaku.top/upload5, sedangkan chapter baru
+        // memakai img.komiku.to/pub. Jangan pindahkan host baru ke host lama,
+        // dan pulihkan URL /pub yang sempat tersimpan dengan host lama.
+        if ($host === 'img.komiku.to') {
+            if (str_starts_with($path, '/pub/')) {
+                return $raw;
+            }
+            $newHost = 'img.mangaku.top';
+        } elseif ($host === 'img.mangaku.top' && str_starts_with($path, '/pub/')) {
+            $newHost = 'img.komiku.to';
+        } elseif (isset(self::RETIRED_IMAGE_HOSTS[$host])) {
+            $newHost = self::RETIRED_IMAGE_HOSTS[$host];
+        } else {
             return $raw;
         }
-        $newHost = self::RETIRED_IMAGE_HOSTS[$host];
         $rebuilt = ($parts['scheme'] ?? 'https') . '://';
         if (isset($parts['user'])) {
             $rebuilt .= $parts['user'] . (isset($parts['pass']) ? ':' . $parts['pass'] : '') . '@';

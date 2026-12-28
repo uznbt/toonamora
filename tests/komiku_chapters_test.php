@@ -86,4 +86,23 @@ $external['source'] = 'cgbum';
 $external['metadata'] = [];
 check(Freshness::hasCompleteChapterList($external), 'source lain tidak butuh penanda');
 
+$newPage = 'https://img.komiku.to/pub/job-change-log/chapter-61/01MAY9GGGYFEWRHS4J76A0NRVA/1.webp';
+check(Util::normalizeLegacyImageUrl($newPage) === $newPage, 'host gambar baru tidak dipindah');
+check(
+    Util::normalizeLegacyImageUrl('https://img.mangaku.top/pub/job-change-log/chapter-61/01MAY9GGGYFEWRHS4J76A0NRVA/1.webp') === $newPage,
+    'URL pub lama dipulihkan ke host baru'
+);
+check(
+    Util::normalizeLegacyImageUrl('https://img.komiku.org/upload5/manga/1/1.webp') === 'https://img.mangaku.top/upload5/manga/1/1.webp',
+    'host gambar lama tetap dipindah ke mirror'
+);
+check(
+    Util::normalizeLegacyImageUrl('https://img.komiku.to/upload5/manga/1/1.webp') === 'https://img.mangaku.top/upload5/manga/1/1.webp',
+    'path upload5 tetap memakai host mirror'
+);
+check(
+    Util::normalizeLegacyImageUrl('https://img.mangaku.top/upload5/manga/1/1.webp') === 'https://img.mangaku.top/upload5/manga/1/1.webp',
+    'host mirror lama tetap dipertahankan'
+);
+
 echo "OK: tes chapter Komiku PHP lulus\n";

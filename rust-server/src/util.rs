@@ -424,19 +424,20 @@ pub fn image_referer_for_host(host: &str) -> &'static str {
     }
 }
 
-/// Komiku moved chapter images to `img.mangaku.top` and thumbnails to
-/// `thumbnail.komiku.to`. Chapter rows cached by older builds still point at
-/// the retired hosts, whose DNS no longer resolves, while the paths are
-/// unchanged on the new CDN. Rewrite the host before the request (and before
-/// caching) instead of leaving every legacy page as a permanent broken image.
+/// Komiku moved legacy chapter images to `img.mangaku.top` and thumbnails to
+/// `thumbnail.komiku.to`. Cached rows from older builds still point at the
+/// retired hosts, whose DNS no longer resolves, while the old `/upload5/` paths
+/// are unchanged on `img.mangaku.top`.
 const RETIRED_IMAGE_HOSTS: &[(&str, &str)] = &[
     ("img.komiku.org", "img.mangaku.top"),
     ("img.komiku.co.id", "img.mangaku.top"),
     ("img.komiku.id", "img.mangaku.top"),
-    ("img.komiku.to", "img.mangaku.top"),
     ("thumbnail.komiku.org", "thumbnail.komiku.to"),
 ];
 
+/// New Komiku chapters use `img.komiku.to/pub/...`, while legacy chapters use
+/// `img.mangaku.top/upload5/...`. Keep each host on the path it serves and
+/// repair cached `/pub/` URLs that were previously rewritten to the old host.
 pub fn normalize_legacy_image_url(raw: &str) -> String {
     let Ok(mut url) = Url::parse(raw) else {
         return raw.to_string();
@@ -444,10 +445,22 @@ pub fn normalize_legacy_image_url(raw: &str) -> String {
     let Some(host) = url.host_str().map(str::to_ascii_lowercase) else {
         return raw.to_string();
     };
-    let Some((_, current)) = RETIRED_IMAGE_HOSTS
-        .iter()
-        .find(|(retired, _)| *retired == host)
-    else {
+    let path = url.path().to_string();
+    let current = if host == "img.komiku.to" {
+        if path.starts_with("/pub/") {
+            None
+        } else {
+            Some("img.mangaku.top")
+        }
+    } else if host == "img.mangaku.top" && path.starts_with("/pub/") {
+        Some("img.komiku.to")
+    } else {
+        RETIRED_IMAGE_HOSTS
+            .iter()
+            .find(|(retired, _)| *retired == host)
+            .map(|(_, current)| *current)
+    };
+    let Some(current) = current else {
         return raw.to_string();
     };
     if url.set_host(Some(current)).is_ok() {
@@ -894,12 +907,7 @@ mod tests {
 
     #[test]
     fn retired_chapter_hosts_move_to_current_mirror() {
-        for host in [
-            "img.komiku.org",
-            "img.komiku.co.id",
-            "img.komiku.id",
-            "img.komiku.to",
-        ] {
+        for host in ["img.komiku.org", "img.komiku.co.id", "img.komiku.id"] {
             assert_eq!(
                 normalize_legacy_image_url(&format!(
                     "https://{host}/upload5/manga/1/2026-12-05/1.webp"
@@ -907,6 +915,18 @@ mod tests {
                 "https://img.mangaku.top/upload5/manga/1/2026-12-05/1.webp"
             );
         }
+        assert_eq!(
+            normalize_legacy_image_url("https://img.komiku.to/pub/job-change-log/chapter-61/page/1.webp"),
+            "https://img.komiku.to/pub/job-change-log/chapter-61/page/1.webp"
+        );
+        assert_eq!(
+            normalize_legacy_image_url("https://img.komiku.to/upload5/manga/1/1.webp"),
+            "https://img.mangaku.top/upload5/manga/1/1.webp"
+        );
+        assert_eq!(
+            normalize_legacy_image_url("https://img.mangaku.top/pub/job-change-log/chapter-61/page/1.webp"),
+            "https://img.komiku.to/pub/job-change-log/chapter-61/page/1.webp"
+        );
         assert_eq!(
             normalize_legacy_image_url("https://img.mangaku.top/upload5/manga/1/1.webp"),
             "https://img.mangaku.top/upload5/manga/1/1.webp"
