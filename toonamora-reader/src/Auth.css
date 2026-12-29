@@ -356,6 +356,15 @@ html.light .account-page {
   padding: 0;
 }
 
+.account-page.is-embedded > .account-alert { margin-top: 0; }
+
+.account-page.is-embedded .account-layout {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 0;
+}
+
+.account-page.is-embedded .account-aside { position: static; }
+
 @media (min-width: 768px) {
   .account-page { padding: 2rem 1.5rem 4rem; }
 }
@@ -1158,9 +1167,7 @@ html.light .account-page {
   }
 
   .account-page.is-embedded .account-layout {
-    grid-template-columns: 12rem minmax(0, 1fr);
-    gap: clamp(1.5rem, 3vw, 2.25rem);
-    margin-top: 1.15rem;
+    gap: 1.75rem;
   }
 }
 

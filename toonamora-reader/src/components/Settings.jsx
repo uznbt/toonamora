@@ -74,7 +74,7 @@ const SETTINGS_SECTION_META = {
   'mirror-node': { title: 'Mirror node' },
   tautan: { title: 'Buka tautan' },
   kopi: { title: 'Traktir kopi' },
-  akun: { title: 'Akun', description: 'Profil, sinkronisasi, dan keamanan akun.' },
+  akun: { title: 'Akun' },
 };
 
 function formatReleaseDate(value) {
@@ -1809,20 +1809,24 @@ export default function Settings({ layout = 'mobile' }) {
           <aside className="settings-desktop-side" aria-label="Navigasi pengaturan">
             <section className="settings-desktop-group" aria-labelledby="settings-desktop-akun">
               <h2 id="settings-desktop-akun" className="settings-label">Akun</h2>
-              <Link
-                to="/pengaturan?section=akun"
-                className={`settings-desktop-account${desktopSection === 'akun' ? ' is-active' : ''}`}
-                aria-current={desktopSection === 'akun' ? 'page' : undefined}
-              >
-                <DiamondAvatar className="settings-account-avatar">
-                  {user ? initial : <UserRound />}
-                </DiamondAvatar>
-                <span className="settings-desktop-account-copy">
-                  <strong>{accountTitle}</strong>
-                  <small>{accountHint}</small>
-                </span>
-                <ChevronRight aria-hidden="true" />
-              </Link>
+              <nav className="settings-desktop-nav" aria-label="Akun">
+                <Link
+                  to="/pengaturan?section=akun"
+                  className={`settings-desktop-link settings-desktop-account${desktopSection === 'akun' ? ' is-active' : ''}`}
+                  aria-current={desktopSection === 'akun' ? 'page' : undefined}
+                  title={accountHint}
+                >
+                  <span className="settings-desktop-link-icon" aria-hidden="true">
+                    <RailDiamond />
+                    {user ? (
+                      <span className="settings-desktop-account-initial">{initial}</span>
+                    ) : (
+                      <UserRound />
+                    )}
+                  </span>
+                  <span className="settings-desktop-account-label">{accountTitle}</span>
+                </Link>
+              </nav>
             </section>
 
             {menuGroups.map((entry) => (
@@ -1861,19 +1865,20 @@ export default function Settings({ layout = 'mobile' }) {
 
           <section
             className="settings-desktop-panel"
-            aria-labelledby="settings-desktop-title"
+            aria-label={desktopSection === 'akun' ? 'Akun' : undefined}
+            aria-labelledby={desktopSection === 'akun' ? undefined : 'settings-desktop-title'}
           >
-            <header className="settings-desktop-panel-head">
-              <p className="settings-desktop-panel-kicker">
-                {desktopSection === 'akun' ? 'Akun' : (group?.label || 'Pengaturan')}
-              </p>
-              <h2 id="settings-desktop-title">{sectionMeta?.title || 'Pengaturan'}</h2>
-              {(desktopSection === 'akun' ? sectionMeta?.description : item?.description) && (
-                <p className="settings-desktop-panel-desc">
-                  {desktopSection === 'akun' ? sectionMeta.description : item.description}
+            {desktopSection !== 'akun' && (
+              <header className="settings-desktop-panel-head">
+                <p className="settings-desktop-panel-kicker">
+                  {group?.label || 'Pengaturan'}
                 </p>
-              )}
-            </header>
+                <h2 id="settings-desktop-title">{sectionMeta?.title || 'Pengaturan'}</h2>
+                {item?.description && (
+                  <p className="settings-desktop-panel-desc">{item.description}</p>
+                )}
+              </header>
+            )}
             {desktopSection === 'akun' ? (
               <Suspense fallback={<p className="settings-desktop-panel-desc" role="status">Memuat akun…</p>}>
                 <Account embedded />
