@@ -48,6 +48,7 @@ Buka **Authentication → Sign In / Providers → Email**, lalu:
    akun baru tidak langsung aktif dan email konfirmasi dikirim ke alamat
    internal yang tidak bisa dibuka.
 4. Template email dan URL redirect tidak diperlukan untuk login.
+5. Atur **Minimum password length** menjadi **6** agar sama dengan validasi aplikasi.
 
 Aturan username di aplikasi:
 
@@ -159,7 +160,7 @@ catatan "Login belum aktif di build ini".
 | "Akun belum aktif" saat masuk | Akun dibuat saat `Confirm email` masih menyala |
 | "Username sudah dipakai" | Username sudah terdaftar; masuk atau pilih username lain |
 | "Username tidak valid untuk akun" | Karakter/format username tidak sesuai aturan |
-| "Kata sandi terlalu pendek" | Minimal 8 karakter |
+| "Kata sandi terlalu pendek" | Minimal 6 karakter |
 | Login berhasil di web tetapi tidak di APK | URL/key build berbeda, atau sesi perangkat lama; cek variable build |
 | Data tidak muncul di perangkat lain | Realtime belum aktif; tunggu beberapa detik, buka ulang aplikasi, atau tekan **Sinkronkan sekarang** di `/akun` |
 | Lupa kata sandi | Tidak ada reset lewat email; reset akun lewat dashboard Supabase |

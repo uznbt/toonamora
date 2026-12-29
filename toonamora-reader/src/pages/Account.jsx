@@ -146,8 +146,8 @@ export default function Account() {
     setError('');
     setNotice('');
 
-    if (password.length < 8) {
-      setError('Kata sandi minimal 8 karakter.');
+    if (password.length < 6) {
+      setError('Kata sandi minimal 6 karakter.');
       return;
     }
     if (password !== confirm) {
@@ -298,7 +298,7 @@ export default function Account() {
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     autoComplete="new-password"
-                    placeholder="Minimal 8 karakter"
+                    placeholder="Minimal 6 karakter"
                     disabled={busy === 'password'}
                   />
                 </label>
