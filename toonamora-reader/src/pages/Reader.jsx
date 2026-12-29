@@ -84,6 +84,9 @@ const GATE_PULL_THRESHOLD = 120;
 const GATE_PULL_HOLD_MS = 220;
 const READER_IMAGE_WIDTHS = [400, 480, 640, 800, 960, 1200, 1600];
 const READER_IMAGE_SIZES = '(min-width: 820px) 820px, 100vw';
+// Tinggi cadangan sebelum ukuran asli halaman diketahui; rasio asli tetap
+// menggantikannya setelah gambar termuat.
+const READER_PAGE_DEFAULT_ASPECT = '1184 / 2122';
 
 const historyUrl = (url) => {
   let short = String(url || '');
@@ -132,7 +135,7 @@ const getPreloadObserver = () => {
         callback?.();
       });
     },
-    { rootMargin: '200px 0px 200px 0px' },
+    { rootMargin: '1400px 0px 1400px 0px' },
   );
   return preloadObserver;
 };
@@ -226,7 +229,7 @@ const PAGE_AUTO_RETRY_MAX_MS = 15000;
 
 // Broken pages keep the reader in place and offer the same single-button
 // retry Webtoon uses instead of replacing the panel with an error label.
-function ReaderPageBase({ src, index, size, tiles, eager = false, onSize }) {
+function ReaderPageBase({ src, index, size, tiles, eager = false, onSize, onLoaded }) {
   const pageRef = useRef(null);
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -290,7 +293,7 @@ function ReaderPageBase({ src, index, size, tiles, eager = false, onSize }) {
     <div
       ref={pageRef}
       className={`reader-page${failed ? ' is-failed' : ''}${loaded ? ' is-loaded' : ''}`}
-      style={size ? { aspectRatio: `${size[0]} / ${size[1]}` } : undefined}
+      style={{ aspectRatio: size ? `${size[0]} / ${size[1]}` : READER_PAGE_DEFAULT_ASPECT }}
     >
       {waiting && (
         <span className="reader-page-loader" aria-hidden="true">
@@ -310,7 +313,10 @@ function ReaderPageBase({ src, index, size, tiles, eager = false, onSize }) {
               onError={handleError}
               onLoad={() => {
                 loadedTilesRef.current += 1;
-                if (loadedTilesRef.current >= tileList.length) setLoaded(true);
+                if (loadedTilesRef.current >= tileList.length) {
+                  setLoaded(true);
+                  onLoaded?.();
+                }
               }}
             />
           ))}
@@ -338,6 +344,7 @@ function ReaderPageBase({ src, index, size, tiles, eager = false, onSize }) {
               const img = event.currentTarget;
               setLoaded(true);
               onSize?.(img.naturalWidth, img.naturalHeight);
+              onLoaded?.();
             }}
             onError={handleError}
           />
@@ -491,6 +498,9 @@ export default function Reader() {
   const readerBackHandlerRef = useRef(null);
   const restoreRef = useRef(null);
   const restoredRef = useRef(false);
+  const restoreAnchorRef = useRef(null);
+  const restoreAnchorFrameRef = useRef(0);
+  const restoreCleanupRef = useRef(null);
   const loadedChapterUrlRef = useRef('');
   const positionReadyRef = useRef(false);
   const lastPositionSaveRef = useRef(0);
@@ -667,6 +677,38 @@ export default function Reader() {
     selectedSource,
     primarySource,
   ]);
+
+  const stopRestoreAnchor = useCallback(() => {
+    const anchor = restoreAnchorRef.current;
+    if (!anchor) return;
+    anchor.active = false;
+    restoreAnchorRef.current = null;
+    if (restoreAnchorFrameRef.current) {
+      window.cancelAnimationFrame(restoreAnchorFrameRef.current);
+      restoreAnchorFrameRef.current = 0;
+    }
+    restoreCleanupRef.current?.();
+    restoreCleanupRef.current = null;
+  }, []);
+
+  // Saat posisi dipulihkan sebelum semua ukuran halaman diketahui, gambar yang
+  // selesai dimuat bisa mengubah tinggi halaman di atas target. Pertahankan
+  // halaman target tetap di posisi yang sama sampai tata letak stabil atau
+  // pengguna mulai menggulir sendiri.
+  const scheduleRestoreReapply = useCallback(() => {
+    if (!restoreAnchorRef.current?.active || restoreAnchorFrameRef.current) return;
+    restoreAnchorFrameRef.current = window.requestAnimationFrame(() => {
+      restoreAnchorFrameRef.current = 0;
+      const anchor = restoreAnchorRef.current;
+      if (!anchor?.active) return;
+      const container = stageRef.current?.querySelector('.chapter-container');
+      const page = container?.querySelectorAll('.reader-page')[anchor.page];
+      if (!page) return;
+      const rect = page.getBoundingClientRect();
+      const nextTop = Math.max(0, rect.top + window.scrollY + rect.height * anchor.ratio);
+      if (Math.abs(window.scrollY - nextTop) > 0.5) window.scrollTo(0, nextTop);
+    });
+  }, []);
 
   // Catat ukuran asli tiap halaman agar kunjungan berikutnya bisa menyiapkan
   // tinggi yang sama sebelum gambar dimuat.
@@ -1747,10 +1789,29 @@ export default function Reader() {
       && chapter.sizes.length === chapter.pages?.length
       && chapter.sizes.every(Boolean)
     );
-    if (hasAllSizes || !target) return undefined;
-    const frame = window.requestAnimationFrame(apply);
-    return () => window.cancelAnimationFrame(frame);
-  }, [loading, error, loadedChapters, slug]);
+    if (!target) return undefined;
+    let frame = 0;
+    if (!hasAllSizes) frame = window.requestAnimationFrame(apply);
+
+    restoreAnchorRef.current = {
+      page: target.page,
+      ratio: target.ratio,
+      active: true,
+    };
+    const stop = () => stopRestoreAnchor();
+    const timer = window.setTimeout(stop, 8000);
+    const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    events.forEach((name) => window.addEventListener(name, stop, { passive: true }));
+    restoreCleanupRef.current = () => {
+      window.clearTimeout(timer);
+      events.forEach((name) => window.removeEventListener(name, stop));
+    };
+
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      stop();
+    };
+  }, [loading, error, loadedChapters, slug, stopRestoreAnchor]);
 
   // Simpan posisi terakhir saat chapter berganti atau pembaca ditutup, supaya
   // gulungan yang terjadi sesaat sebelum keluar tidak hilang.
@@ -3162,6 +3223,7 @@ export default function Reader() {
                         tiles={pageTiles}
                         eager={i === 0 || i === restoreRef.current?.page}
                         onSize={(width, height) => recordPageSize(chapter.url, i, width, height)}
+                        onLoaded={scheduleRestoreReapply}
                       />
                     );
                   })}

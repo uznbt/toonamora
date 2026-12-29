@@ -387,17 +387,19 @@ final class ImageProxy
             }
         }
 
-        // Hanya cache miss yang dihitung; batasnya longgar untuk pembaca normal.
-        if (!RateLimit::allow('proxy_miss', Http::clientIp(), 1500, 600)) {
-            Http::error(429, 'Terlalu banyak permintaan.', ['Retry-After' => '600']);
-        }
-
-        // Varian bisa dibuat dari cache gambar asli tanpa mengunduh ulang.
+        // Varian bisa dibuat dari cache gambar asli tanpa mengunduh ulang,
+        // jadi tidak dihitung sebagai miss upstream.
         if ($width !== null) {
             $original = ImageCache::read($imgUrl);
             if ($original !== null) {
                 self::sendVariantOrOriginal($imgUrl, $width, $original['bytes'], $original['content_type']);
             }
+        }
+
+        // Hanya pengambilan ke upstream yang dihitung; batasnya longgar untuk
+        // pembaca normal.
+        if (!RateLimit::allow('proxy_miss', Http::clientIp(), 1500, 600)) {
+            Http::error(429, 'Terlalu banyak permintaan.', ['Retry-After' => '600']);
         }
 
         // Timeout long enough for a chapter page on a slow mobile connection.
