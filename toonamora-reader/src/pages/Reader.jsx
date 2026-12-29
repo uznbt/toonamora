@@ -187,7 +187,7 @@ function ReaderTile({ src, alt, width, height, eager = false, onError, onLoad })
   return (
     <span
       ref={tileRef}
-      className="reader-page-tile"
+      className={`reader-page-tile${loaded ? ' is-loaded' : ''}`}
       style={width && height ? { aspectRatio: `${width} / ${height}` } : undefined}
     >
       {near && !loaded && (

@@ -562,8 +562,19 @@ html.reader-zoomed .reader-stage.is-panning {
 }
 
 /* Strip pendek dari chapter split tidak boleh dipaksa setinggi placeholder;
-   min-height hanya untuk panel yang belum punya gambar. */
-.reader-page.is-loaded { min-height: 0; }
+   min-height hanya untuk panel yang belum punya gambar. Setelah gambar
+   termuat, rasio asli gambar yang menentukan tinggi supaya rasio cache yang
+   dibulatkan tidak memotong gambar atau menyisakan celah. */
+.reader-page.is-loaded,
+.reader-page-tile.is-loaded {
+  min-height: 0;
+  aspect-ratio: auto !important;
+}
+
+/* WebView Android bisa membulatkan tepi gambar ke pixel perangkat dan
+   menyisakan garis 1px berlatar gelap di antara dua halaman potongan. */
+.reader-page + .reader-page { margin-top: -1px; }
+.reader-page-tile + .reader-page-tile { margin-top: -1px; }
 
 .reader-page-tiles {
   display: flex;
