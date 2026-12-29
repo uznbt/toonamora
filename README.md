@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/Android-7.0%2B-3ddc84?logo=android&logoColor=white" alt="Android 7.0+">
   <img src="https://img.shields.io/badge/Windows-10%2F11-0078d4?logo=windows&logoColor=white" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/Linux-x86__64-fcc624?logo=linux&logoColor=black" alt="Linux x86_64">
-  <img src="https://img.shields.io/badge/PHP-8.1%2B-777bb4?logo=php&logoColor=white" alt="PHP 8.1+">
+  <img src="https://img.shields.io/badge/PHP-8.6.1%2B-777bb4?logo=php&logoColor=white" alt="PHP 8.6.1+">
   <img src="https://img.shields.io/badge/Lisensi-GPL--3.0-3b82f6.svg" alt="Lisensi GPL-3.0">
 </p>
 
@@ -65,7 +65,7 @@
 |---|---|---|---|
 | Aplikasi native | `toonamora-reader/` + `rust-server/` | React 19, Vite 8, Tailwind 4, Tauri 2, Rust/Axum | Aplikasi Android, Windows, dan Linux; UI dan katalog diunduh terpisah, mendukung offline, mirror, dan pembaruan aplikasi. |
 | Core Rust | `rust-server/` | Rust, Axum, SQLite, container `play.db.omz` | Library `toonamora` untuk shell Tauri dan binary mandiri: API, scraper, katalog, proxy gambar, PDF, sinkronisasi UI/katalog, notifikasi, dan update APK. |
-| Web reader | `php-web/` | PHP native 8.1+, MySQL/MariaDB, aset React hasil build | Reader online di `toonamora.my.id`: katalog, PDF, web push, SEO, sitemap, share card, impor katalog, dan perawatan lewat CLI/cron/`tool.php`. |
+| Web reader | `php-web/` | PHP native 8.6.1+, MySQL/MariaDB, aset React hasil build | Reader online di `toonamora.my.id`: katalog, PDF, web push, SEO, sitemap, share card, impor katalog, dan perawatan lewat CLI/cron/`tool.php`. |
 | Situs unduh | `site/` | HTML, CSS, JavaScript, fungsi serverless Vercel | Halaman unduhan di `download.toonamora.my.id`; daftar paket diambil dari GitHub Releases lewat `/api/releases`. |
 | Akun & sinkronisasi | `supabase/migrations/` + `docs/SUPABASE.md` | Supabase Auth + Postgres RLS | Sinkronisasi opsional bookmark, riwayat, chapter terbaca, dan pengaturan. |
 | Launcher mandiri | `run.sh`, `run.bat` | Bash / Windows batch | Menyiapkan database, membangun/menjalankan backend Rust, dan menjalankan preload katalog. |
@@ -394,8 +394,10 @@ sedangkan endpoint pembaruan/APK mengembalikan `404`.
 
 ### `php-web/` — reader dan API di `toonamora.my.id`
 
-Web reader memakai **PHP native 8.1+ tanpa Composer/framework/CMS**, database
+Web reader memakai **PHP native 8.6.1+ tanpa Composer/framework/CMS**, database
 MySQL/MariaDB, dan aset frontend React hasil build di `php-web/frontend/`.
+Kode sintaks tetap kompatibel dengan PHP 8.1+, tetapi produksi wajib memakai
+rilis keamanan terbaru (saat ini PHP 8.6.1, dirilis 17 Desember 2026).
 Fitur utamanya:
 
 - Semua fitur reader di browser: beranda, Pustaka, pencarian, detail, reader,
@@ -490,9 +492,10 @@ Secret/variable utama yang dipakai workflow: `VITE_SUPABASE_URL`,
 ## Build dari source
 
 Prasyarat umum: Node.js 22+, Rust stable (minimal 1.85 untuk edisi 2024 sesuai
-pemeriksaan `run.sh`), dependensi Tauri untuk platformmu, dan PHP 8.1+ dengan
-ekstensi di atas untuk web reader. Untuk Android diperlukan Android SDK/NDK
-atau toolchain portable di `rust-server/scripts/setup-android-portable.sh`.
+pemeriksaan `run.sh`), dependensi Tauri untuk platformmu, dan PHP 8.6.1+ dengan
+ekstensi di atas untuk web reader (produksi; sintaks tetap kompatibel dengan
+PHP 8.1+). Untuk Android diperlukan Android SDK/NDK atau toolchain portable di
+`rust-server/scripts/setup-android-portable.sh`.
 
 ### Frontend
 

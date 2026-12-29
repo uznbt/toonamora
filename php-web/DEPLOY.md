@@ -6,10 +6,12 @@ hosting cPanel/LiteSpeed tanpa SSH/root. Frontend statis sudah ikut di folder
 
 ## 1. Prasyarat hosting
 
-- PHP **8.1+** (8.2/8.3/8.4 juga didukung).
+- PHP **8.6.1+** untuk produksi. PHP 8.6.1 adalah rilis keamanan 17 Desember
+  2026; semua pengguna PHP 8.6 disarankan segera upgrade. Kode sintaks tetap
+  kompatibel dengan PHP 8.1+, tetapi versi lama tidak boleh dipakai di produksi.
 - Ekstensi PHP: `pdo_mysql`, `curl`, `gd`, `mbstring`, `openssl`, `sodium`, `zip`, `zlib`.
   Verifikasi tanda tangan admin web push memakai `sodium`; tanpa `sodium`, jalur
-  `openssl` hanya berfungsi di PHP 8.4+ dengan OpenSSL 3.0+.
+  `openssl` membutuhkan OpenSSL 3.0+.
   Cek lewat `tool.php` aksi `status` (bagian `php`, `zip`, `zlib`, `gd`, `curl`,
   `pdo_mysql`, `sodium`).
 - MySQL/MariaDB dengan database dan user yang punya hak akses penuh ke database
@@ -18,6 +20,19 @@ hosting cPanel/LiteSpeed tanpa SSH/root. Frontend statis sudah ikut di folder
   chapter panjang) dan `max_execution_time` tidak terlalu kecil. Proses PDF
   sudah memanggil `set_time_limit(0)`, tetapi bila hosting membatasi waktu
   eksekusi secara keras, gunakan batas yang memadai di MultiPHP INI Editor.
+
+### Upgrade PHP di cPanel
+
+1. Buka cPanel → **MultiPHP Manager** (atau **PHP Selector**), lalu pilih
+   domain/subdomain ke **PHP 8.6.1**.
+2. Pastikan ekstensi PHP di atas tetap aktif dan `memory_limit` sesuai.
+3. Sesuaikan cron ke binary PHP 8.6 (misalnya `/usr/local/bin/ea-php86`) seperti
+   pada bagian 5.
+4. Setelah `tool_token` diisi, panggil `tool.php` aksi `status` untuk memastikan
+   field `php` melaporkan `8.6.1` atau lebih baru.
+5. Uji halaman utama, `/api/home`, PDF, proxy gambar, dan impor katalog. Bila
+   hosting tidak menyediakan PHP 8.6.1, minta penyedia menyediakannya atau
+   pindah ke hosting yang mendukung versi tersebut.
 
 ## 2. Upload berkas
 
@@ -139,7 +154,7 @@ nonaktif (404).
 ## 5. Cron perawatan
 
 Tambahkan di cPanel → Cron Jobs (sesuaikan path absolut dan binary PHP sesuai
-akun, misalnya `/usr/local/bin/ea-php82`):
+akun, misalnya `/usr/local/bin/ea-php86`):
 
 ```cron
 0 */6 * * * /usr/local/bin/php /home/USER/public_html/cron/maintenance.php >/dev/null 2>&1
