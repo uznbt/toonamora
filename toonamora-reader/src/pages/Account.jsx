@@ -590,9 +590,10 @@ export default function Account() {
                 className="btn-secondary account-sync-btn"
                 onClick={handleSync}
                 disabled={syncing}
+                aria-label={syncing ? 'Menyinkronkan…' : 'Sinkronkan'}
+                title={syncing ? 'Menyinkronkan…' : 'Sinkronkan'}
               >
                 <RefreshCw className={syncing ? 'auth-spin' : undefined} aria-hidden="true" />
-                {syncing ? 'Menyinkronkan…' : 'Sinkronkan'}
               </button>
             </div>
           </section>
@@ -640,8 +641,7 @@ export default function Account() {
                 {passwordOpen ? (
                   <form className="account-form" onSubmit={handlePassword} noValidate>
                     <div className="account-form-fields">
-                      <label className="account-label" htmlFor="account-password">
-                        Kata sandi baru
+                      <div className="account-field">
                         <input
                           id="account-password"
                           type="password"
@@ -652,13 +652,15 @@ export default function Account() {
                             if (passwordError) setPasswordError('');
                           }}
                           autoComplete="new-password"
-                          placeholder="Minimal 6 karakter"
+                          placeholder=" "
                           aria-invalid={passwordError ? 'true' : undefined}
                           disabled={busy === 'password'}
                         />
-                      </label>
-                      <label className="account-label" htmlFor="account-confirm">
-                        Ulangi kata sandi
+                        <label className="account-float-label" htmlFor="account-password">
+                          Kata sandi baru
+                        </label>
+                      </div>
+                      <div className="account-field">
                         <input
                           id="account-confirm"
                           type="password"
@@ -669,11 +671,14 @@ export default function Account() {
                             if (passwordError) setPasswordError('');
                           }}
                           autoComplete="new-password"
-                          placeholder="Ketik ulang"
+                          placeholder=" "
                           aria-invalid={passwordError ? 'true' : undefined}
                           disabled={busy === 'password'}
                         />
-                      </label>
+                        <label className="account-float-label" htmlFor="account-confirm">
+                          Ulangi kata sandi
+                        </label>
+                      </div>
                     </div>
                     {passwordError ? (
                       <p className="account-inline-error" role="alert">
