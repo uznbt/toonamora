@@ -228,6 +228,7 @@ export default function App() {
   const isSettingsPage = routePath === '/pengaturan'
     || (routePath === '/' && mobileView === 'settings');
   const isBarePage = isReaderPage || isAuthPage;
+  const isAccountPage = routePath === '/akun';
   const rawReaderSlug = isReaderPage ? (location.pathname.split('/')[2] || '') : '';
   let readerSlug = '';
   try {
@@ -283,7 +284,7 @@ export default function App() {
       <MemoWindowControls />
       <CatalogGate>
       <MangaCacheContext.Provider value={mangaCacheValue}>
-        <div className={`app ${isBarePage ? 'p-0' : 'desktop-shell pt-[51px] sm:pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}`}>
+        <div className={`app ${isAccountPage ? 'is-account-page' : ''} ${isBarePage ? 'p-0' : 'desktop-shell pt-[51px] sm:pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}`}>
           <a href="#main-content" className="skip-link">Lewati ke konten utama</a>
           <RouteSeo />
           <ScrollToTop />

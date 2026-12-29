@@ -419,10 +419,15 @@ Pustaka adalah halaman indeks, bukan feed kedua.
 
 ### Akun
 
-- `.account-page` maks 760 px, padding 1.5rem 1rem 7rem; header border bawah dengan judul 1.7 sampai 2.15rem dan lede 0.86rem.
-- Kartu akun memakai radius 18 px, border garis, latar surface. Statistik 3 kolom dengan angka Bricolage 1.5rem dan pemisah vertikal `--ui-line-soft`.
-- Status memakai dot 0.4rem: hijau `#34d399` untuk tersinkron, aksen untuk sinkronisasi (pulse 1.2s), kuning `#fbbf24` untuk offline, bahaya untuk error. Input akun radius 6 px. Tombol keluar berupa teks dengan ikon, hover bahaya.
-- Spinner auth 0.8s linear; pulse status sinkronisasi berhenti di reduced-motion.
+- `/akun` memakai shell biasa (navbar, rail/bottom nav) dengan penanda `.is-account-page`; footer disembunyikan di ponsel agar wordmark raksasa tidak mendominasi, sedangkan footer desktop tetap tampil.
+- `.account-page` maks 760 px, padding 1.25rem 1rem 2.25rem (2rem 1.5rem 4rem mulai 768 px; 1.1rem 0.9rem 2rem di bawah 480 px). Header memakai border bawah `--ui-line-soft`, judul `clamp(1.75rem, 4.2vw, 2.25rem)`, lede 0.85rem.
+- Konten dikelompokkan per tugas dalam kartu `.account-card` beradius 18 px, border `--ui-line`, latar `--ui-surface`, jarak antar kartu 1rem. Tiap kartu memakai kepala ikon 2.1rem berlatar `--ui-surface-raised`, judul Bricolage 1.08rem, subjudul 0.75rem, dan status di kanan yang pindah baris bila ruang tidak cukup.
+- Status memakai berlian `account-status-mark` 0.46rem, bukan pil atau dot bundar: terisi hijau (`--account-ok`: `#34d399` gelap, `#047857` terang) untuk tersinkron/terhubung, aksen berdenyut 1.2s saat menyinkronkan/memeriksa, bahaya untuk error/perlu reconnect/perlu perhatian (termasuk `lastSyncError`), kuning (`--account-warn`: `#fbbf24` gelap, `#b45309` terang) untuk offline, dan garis kosong untuk belum terhubung. Bila status yang panjang terpaksa pindah baris di layar sempit, ia rata kiri di bawah judul.
+- Kartu profil menampilkan avatar berlian 3.15rem, nama Bricolage 1.35rem, `@username`, status "Akun aktif", fakta 2 kolom (anggota sejak, perangkat ini), tombol keluar minimal 44 px dengan hover bahaya, dan catatan batas keluar.
+- Kartu Sinkronisasi akun memuat panel statistik 3 kolom berlatar `--ui-surface-raised` (angka Bricolage 1.5rem, pemisah vertikal `--ui-line-soft`), metadata waktu sync dan status perubahan, serta tombol sekunder "Sinkronkan data akun" (min-height 2.75rem).
+- Kartu MyAnimeList menampilkan monogram berlian akun MAL, daftar metadata baris label-nilai (terhubung, terakhir sinkron, hasil sinkron), pesan error inline, tombol utama aksen satu-satunya di kartu ("Hubungkan MyAnimeList"/"Hubungkan ulang" atau "Sinkronkan ke MyAnimeList" saat terhubung) dan tombol putuskan koneksi bergaya tenang yang berubah bahaya saat hover. Di ponsel (≤600 px) tombol aksi menumpuk penuh; selama proses berjalan tombol menampilkan spinner dan teks progres untuk mencegah klik berulang. Catatan batas sinkronisasi memakai ikon Info dan diletakkan di bawah garis pemisah.
+- Kartu Keamanan memuat form kata sandi (input radius 8 px, tinggi 2.75rem, font 1rem di ponsel); validasi dan konfirmasi berhasil tampil di dalam kartu Keamanan, bukan di alert atas halaman. Kartu Perangkat memuat keterangan data lokal. Semua tombol dan input di halaman akun memiliki target sentuh minimal 44 px.
+- Spinner auth 0.8s linear; animasi pulse status berhenti di reduced-motion.
 
 ## Pencarian, catalog, unduhan, dan halaman status
 
