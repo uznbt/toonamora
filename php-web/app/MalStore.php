@@ -262,6 +262,28 @@ final class MalStore
     }
 
     /** @return array{user_id:string,code_verifier:string}|null */
+    public static function getActiveState(string $stateHash): ?array
+    {
+        $now = time();
+        $row = Db::one(
+            'SELECT user_id, code_verifier, expires_at
+             FROM web_mal_oauth_states WHERE state_hash = ? LIMIT 1',
+            [$stateHash]
+        );
+        if ($row === null) {
+            return null;
+        }
+        if ((int)$row['expires_at'] < $now) {
+            Db::execute('DELETE FROM web_mal_oauth_states WHERE state_hash = ?', [$stateHash]);
+            return null;
+        }
+        return [
+            'user_id' => (string)$row['user_id'],
+            'code_verifier' => (string)$row['code_verifier'],
+        ];
+    }
+
+    /** @return array{user_id:string,code_verifier:string}|null */
     public static function consumeState(string $stateHash): ?array
     {
         $now = time();

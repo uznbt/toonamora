@@ -32,7 +32,7 @@ use axum::extract::{ConnectInfo, Query, Request};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{any, get, post};
 use axum::{Json, Router};
 use futures::stream::{self, StreamExt};
 use once_cell::sync::Lazy;
@@ -4090,6 +4090,177 @@ async fn api_catalog_download() -> Response {
     ok(catalog::status_json())
 }
 
+fn mal_proxy_error(status: StatusCode, message: &str, code: &str) -> Response {
+    let mut response = (status, Json(json!({ "error": message, "code": code }))).into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+fn mal_upstream_base() -> String {
+    #[cfg(debug_assertions)]
+    if let Ok(raw) = std::env::var("TOONAMORA_MAL_API_BASE") {
+        let trimmed = raw.trim().trim_end_matches('/');
+        if let Ok(parsed) = Url::parse(trimmed) {
+            if parsed.scheme() == "http"
+                && matches!(parsed.host_str(), Some("127.0.0.1" | "localhost"))
+            {
+                return trimmed.to_string();
+            }
+        }
+    }
+    "https://toonamora.my.id".to_string()
+}
+
+fn mal_proxy_client() -> &'static reqwest::Client {
+    static CLIENT: Lazy<reqwest::Client> = Lazy::new(|| {
+        reqwest::Client::builder()
+            .user_agent("ToonAmora-App/1.0")
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(60))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .expect("mal proxy HTTP client")
+    });
+    &CLIENT
+}
+
+/// Proxy endpoint MyAnimeList dari WebView native ke situs ToonAmora. Token
+/// Supabase diteruskan lewat header Authorization; cookie OAuth tetap diurus
+/// browser sistem melalui /oauth/mal/start, jadi proxy tidak menyimpan sesi.
+async fn api_mal_proxy(request: Request) -> Response {
+    let path = request.uri().path().to_string();
+    let method = request.method().clone();
+    let expected_method = match path.as_str() {
+        "/api/mal/status" => Method::GET,
+        "/api/mal/connect" | "/api/mal/sync" | "/api/mal/disconnect" => Method::POST,
+        _ => {
+            return mal_proxy_error(
+                StatusCode::NOT_FOUND,
+                "Endpoint MyAnimeList tidak ditemukan.",
+                "not_found",
+            );
+        }
+    };
+    if method != expected_method {
+        let mut response = mal_proxy_error(
+            StatusCode::METHOD_NOT_ALLOWED,
+            "Metode tidak didukung.",
+            "method_not_allowed",
+        );
+        if let Ok(value) = HeaderValue::from_str(expected_method.as_str()) {
+            response.headers_mut().insert(header::ALLOW, value);
+        }
+        return response;
+    }
+
+    let auth = request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .unwrap_or("")
+        .to_string();
+    if !auth.starts_with("Bearer ") || auth.len() < 8 || auth.len() > 8192 {
+        return mal_proxy_error(
+            StatusCode::UNAUTHORIZED,
+            "Sesi akun tidak valid atau sudah berakhir. Silakan masuk lagi.",
+            "unauthorized",
+        );
+    }
+    let content_type = request
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+    let body = match axum::body::to_bytes(request.into_body(), 64 * 1024).await {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            return mal_proxy_error(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "Permintaan terlalu besar.",
+                "invalid_request",
+            );
+        }
+    };
+
+    let target = format!("{}{}", mal_upstream_base(), path);
+    let method_for_upstream = reqwest::Method::from_bytes(method.as_str().as_bytes())
+        .unwrap_or(reqwest::Method::GET);
+    let mut builder = mal_proxy_client()
+        .request(method_for_upstream, &target)
+        .header(reqwest::header::AUTHORIZATION, auth.as_str())
+        .header(reqwest::header::ACCEPT, "application/json")
+        .header(reqwest::header::CACHE_CONTROL, "no-store");
+    if let Some(value) = content_type
+        .as_deref()
+        .filter(|value| value.to_ascii_lowercase().starts_with("application/json"))
+    {
+        builder = builder.header(reqwest::header::CONTENT_TYPE, value);
+    }
+    if method == Method::POST {
+        builder = builder.body(body.to_vec());
+    }
+
+    let upstream = match builder.send().await {
+        Ok(response) => response,
+        Err(err) => {
+            if err.is_timeout() {
+                return mal_proxy_error(
+                    StatusCode::GATEWAY_TIMEOUT,
+                    "Permintaan ke server ToonAmora terlalu lama.",
+                    "timeout",
+                );
+            }
+            return mal_proxy_error(
+                StatusCode::BAD_GATEWAY,
+                "Tidak dapat terhubung ke server ToonAmora.",
+                "network",
+            );
+        }
+    };
+    let status = StatusCode::from_u16(upstream.status().as_u16())
+        .unwrap_or(StatusCode::BAD_GATEWAY);
+    let response_content_type = upstream
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| HeaderValue::from_str(value).ok());
+    let retry_after = upstream
+        .headers()
+        .get(reqwest::header::RETRY_AFTER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| HeaderValue::from_str(value).ok());
+    let bytes = match read_limited_body(upstream, 1024 * 1024).await {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            return mal_proxy_error(
+                StatusCode::BAD_GATEWAY,
+                "Respons server ToonAmora tidak valid.",
+                "service_unavailable",
+            );
+        }
+    };
+
+    let mut response = Response::new(Body::from(bytes));
+    *response.status_mut() = status;
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        response_content_type
+            .unwrap_or_else(|| HeaderValue::from_static("application/json; charset=utf-8")),
+    );
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store"),
+    );
+    if let Some(value) = retry_after {
+        headers.insert(header::RETRY_AFTER, value);
+    }
+    response
+}
+
 /// Hold every API route except the catalog status/download endpoints until the
 /// one-time catalog download has been installed and the database is open.
 async fn catalog_gate(request: Request, next: Next) -> Response {
@@ -4097,7 +4268,8 @@ async fn catalog_gate(request: Request, next: Next) -> Response {
     let allowed = path == "/api/catalog/status"
         || path == "/api/catalog/download"
         || path == "/api/ui/status"
-        || path.starts_with("/api/push/");
+        || path.starts_with("/api/push/")
+        || path.starts_with("/api/mal/");
     if !allowed
         && request.method() != Method::OPTIONS
         && path.starts_with("/api/")
@@ -4486,7 +4658,9 @@ fn inject_ui_version_meta(html: &str, version: u64) -> String {
     let mut output = html.to_string();
     output.insert_str(
         position,
-        &format!("\n    <meta name=\"toonamora-ui-version\" content=\"{version}\" />\n"),
+        &format!(
+            "\n    <meta name=\"toonamora-ui-version\" content=\"{version}\" />\n    <meta name=\"toonamora-native-capabilities\" content=\"mal\" />\n"
+        ),
     );
     output
 }
@@ -4955,6 +5129,7 @@ pub fn router() -> Router {
             HeaderName::from_static("x-user-age"),
             HeaderName::from_static("x-blocked-genres"),
             HeaderName::from_static("x-download-retention-days"),
+            header::AUTHORIZATION,
         ]);
 
     // Data milik perangkat host. Tidak boleh terbuka lewat mirror publik.
@@ -4990,6 +5165,7 @@ pub fn router() -> Router {
         .route("/api/catalog/status", get(api_catalog_status))
         .route("/api/catalog/download", post(api_catalog_download))
         .route("/api/ui/status", get(api_ui_status))
+        .route("/api/mal/{*rest}", any(api_mal_proxy))
         .route("/api/push/register", post(api_push_register))
         .route("/api/push/unregister", post(api_push_unregister))
         .route("/api/push/subscriptions", get(api_push_subscriptions))
@@ -5070,8 +5246,9 @@ mod tests {
         blocked_identity, blocked_payload,
         build_offline_tile_manifest, collect_allowed_pages, csp_header_value, csp_nonce, db,
         ensure_offline_tile_manifest_sync, external_detail_from_value, freshness,
-        image_response_no_store, is_local_request, is_loopback_request, is_tunnel_proxy_request,
-        manga_type_label, normalized_chapter_url, offline_json, offline_page_data,
+        image_response_no_store, inject_ui_version_meta, is_local_request,
+        is_loopback_request, is_tunnel_proxy_request, manga_type_label,
+        normalized_chapter_url, offline_json, offline_page_data,
         offline_thumbnail_target, offline_tile_manifest_available, parse_byte_range,
         proxify_pages, proxy_image_response, push_client_ip, query_token, rate_limit_ip_key,
         read_offline_tile_manifest, redirect_image_target, request_has_app_token, safe_dist_path,
@@ -5117,6 +5294,19 @@ mod tests {
                 .iter()
                 .all(|page| page.starts_with("/api/proxy_image?url="))
         );
+    }
+
+    #[test]
+    fn ui_meta_marks_native_mal_capability() {
+        let html = "<!doctype html><html><head><title>x</title></head><body></body></html>";
+        let output = inject_ui_version_meta(html, 77);
+        assert!(output.contains(
+            "<meta name=\"toonamora-ui-version\" content=\"77\" />"
+        ));
+        assert!(output.contains(
+            "<meta name=\"toonamora-native-capabilities\" content=\"mal\" />"
+        ));
+        assert_eq!(inject_ui_version_meta("<html></html>", 1), "<html></html>");
     }
 
     #[test]

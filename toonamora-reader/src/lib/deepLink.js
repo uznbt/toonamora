@@ -9,6 +9,9 @@ const KOMIKU_RESERVED = new Set([
 const DETAIL_TYPES = new Set(['manga', 'manhwa', 'manhua']);
 const SOURCE_VALUES = new Set(['komiku', 'wurmz', 'cgbum']);
 const TOONAMORA_QUERY_KEYS = ['sumber', 'antrean', 'pilih'];
+const MAL_REASONS = new Set([
+  'denied', 'oauth', 'state', 'token', 'profile', 'config', 'rate', 'server',
+]);
 
 function withQuery(path, source = '') {
   if (!source) return path;
@@ -72,6 +75,19 @@ export function parseDeepLinkRoute(raw) {
 
   if (TOONAMORA_HOSTS.has(host)) {
     if (segments.length === 0) return '/';
+    if (segments.length === 1 && segments[0] === 'akun') {
+      const params = new URLSearchParams();
+      const mal = url.searchParams.get('mal');
+      if (mal === 'connected' || mal === 'error') {
+        params.set('mal', mal);
+        if (mal === 'error') {
+          const reason = (url.searchParams.get('reason') || '').toLowerCase();
+          if (MAL_REASONS.has(reason)) params.set('reason', reason);
+        }
+      }
+      const akunQuery = params.toString();
+      return `/akun${akunQuery ? `?${akunQuery}` : ''}`;
+    }
     const query = toonamoraQuery(url);
     if (DETAIL_TYPES.has(segments[0]) && segments[1]) {
       return `/${segments[0]}/${encodeURIComponent(segments[1])}${query}`;

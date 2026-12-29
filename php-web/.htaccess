@@ -39,6 +39,9 @@ AddDefaultCharset UTF-8
     # API PHP.
     RewriteRule ^api(?:/.*)?$ api.php [QSA,L]
 
+    # Mulai OAuth MyAnimeList di browser sistem (memasang cookie state).
+    RewriteRule ^oauth/mal/start/?$ oauth-mal-start.php [QSA,L]
+
     # Callback OAuth MyAnimeList.
     RewriteRule ^oauth/mal/callback/?$ oauth-mal.php [QSA,L]
 

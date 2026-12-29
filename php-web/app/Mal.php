@@ -144,7 +144,7 @@ final class Mal
         return $id;
     }
 
-    /** @return array{authorize_url:string,state:string} */
+    /** @return array{authorize_url:string,start_url:string,state:string} */
     public static function createConnect(string $userId): array
     {
         self::requireConfigured();
@@ -154,8 +154,15 @@ final class Mal
         MalStore::createState(hash('sha256', $state), $userId, $verifier, 600);
         return [
             'authorize_url' => self::authorizeUrl($state, $verifier),
+            'start_url' => self::startUrl($state),
             'state' => $state,
         ];
+    }
+
+    public static function startUrl(string $state): string
+    {
+        $query = http_build_query(['state' => $state], '', '&', PHP_QUERY_RFC3986);
+        return rtrim(Config::siteUrl(), '/') . '/oauth/mal/start?' . $query;
     }
 
     public static function setStateCookie(string $state): void

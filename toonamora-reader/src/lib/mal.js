@@ -19,7 +19,15 @@ export class MalApiError extends Error {
 }
 
 export function isMalSupported() {
-  return !isNativeShell() && !isDesktopShell();
+  if (!isNativeShell() && !isDesktopShell()) return true;
+  if (typeof document === 'undefined') return false;
+  return Boolean(
+    document.querySelector('meta[name="toonamora-native-capabilities"][content~="mal"]'),
+  );
+}
+
+export function malUsesSystemBrowser() {
+  return isNativeShell() || isDesktopShell();
 }
 
 function initialState() {
@@ -294,7 +302,7 @@ export async function refreshMalStatus(userId, { silent = false } = {}) {
 
 export async function startMalConnect(userId) {
   if (!isMalSupported()) {
-    throw new MalApiError('Integrasi MyAnimeList hanya tersedia di situs web.', 'unsupported');
+    throw new MalApiError('Integrasi MyAnimeList belum tersedia di versi aplikasi ini.', 'unsupported');
   }
   if (!userId) {
     throw new MalApiError('Silakan masuk terlebih dahulu.', 'unauthorized');
@@ -302,15 +310,25 @@ export async function startMalConnect(userId) {
   updateMalState({ phase: 'checking', error: '' });
   try {
     const data = await requestMal('/api/mal/connect', { method: 'POST', timeoutMs: 15000 });
-    const rawUrl = typeof data.authorize_url === 'string' ? data.authorize_url : '';
+    const systemBrowser = malUsesSystemBrowser();
+    const rawUrl = systemBrowser ? data.start_url : data.authorize_url;
+    const rawString = typeof rawUrl === 'string' ? rawUrl : '';
     let parsed = null;
     try {
-      parsed = new URL(rawUrl);
+      parsed = new URL(rawString);
     } catch {
       parsed = null;
     }
-    if (!parsed || parsed.protocol !== 'https:' || parsed.hostname !== 'myanimelist.net') {
-      throw new MalApiError('Alamat otorisasi MyAnimeList tidak valid.', 'invalid_request');
+    const valid = systemBrowser
+      ? Boolean(parsed)
+        && parsed.protocol === 'https:'
+        && (parsed.hostname === 'toonamora.my.id' || parsed.hostname === 'www.toonamora.my.id')
+        && parsed.pathname === '/oauth/mal/start'
+      : Boolean(parsed)
+        && parsed.protocol === 'https:'
+        && parsed.hostname === 'myanimelist.net';
+    if (!valid) {
+      throw new MalApiError('Alamat koneksi MyAnimeList tidak valid.', 'invalid_request');
     }
     updateMalState({ phase: 'idle' });
     return parsed.href;
@@ -322,7 +340,7 @@ export async function startMalConnect(userId) {
 
 export async function disconnectMal(userId) {
   if (!isMalSupported()) {
-    throw new MalApiError('Integrasi MyAnimeList hanya tersedia di situs web.', 'unsupported');
+    throw new MalApiError('Integrasi MyAnimeList belum tersedia di versi aplikasi ini.', 'unsupported');
   }
   updateMalState({ phase: 'checking', error: '' });
   try {
@@ -358,8 +376,10 @@ export async function syncMalNow(userId, { forceAll = false } = {}) {
         empty: true,
         at: Date.now(),
       };
-      if (malState.connected) {
+      if (malState.connected && (forceAll || !malState.lastResult)) {
         updateMalState({ lastResult: result, error: '' });
+      } else if (malState.connected) {
+        updateMalState({ error: '' });
       }
       return result;
     }
@@ -482,10 +502,11 @@ export function stopMalAutoSync() {
   autoTimer = null;
   autoUserId = null;
   if (autoListeners) {
-    const { onRead, onOnline, onVisibility, onSyncApplied } = autoListeners;
+    const { onRead, onOnline, onVisibility, onFocus, onSyncApplied } = autoListeners;
     window.removeEventListener('toonamora:read-chapters', onRead);
     window.removeEventListener('toonamora:sync-applied', onSyncApplied);
     window.removeEventListener('online', onOnline);
+    window.removeEventListener('focus', onFocus);
     document.removeEventListener('visibilitychange', onVisibility);
     autoListeners = null;
   }
@@ -519,20 +540,40 @@ export function startMalAutoSync(userId) {
   const onOnline = () => {
     refreshMalStatus(userId, { silent: true }).then(() => scheduleAutoSync(800));
   };
+  let lastResumeAt = 0;
+  const onResume = () => {
+    const now = Date.now();
+    if (now - lastResumeAt < 1500) return;
+    lastResumeAt = now;
+    if (malState.connected) {
+      scheduleAutoSync(900);
+      return;
+    }
+    if (!malState.loaded) return;
+    refreshMalStatus(userId, { silent: true }).then((state) => {
+      if (generation !== autoGeneration || autoUserId !== userId) return;
+      if (state?.connected) {
+        // OAuth selesai di browser sistem; kirim snapshot penuh sekali.
+        clearMalSyncMap(userId);
+        scheduleAutoSync(400);
+      }
+    });
+  };
   const onVisibility = () => {
     if (document.visibilityState !== 'visible') return;
-    if (malState.connected) {
-      scheduleAutoSync(1200);
-    } else if (malState.loaded) {
-      refreshMalStatus(userId, { silent: true }).then(() => scheduleAutoSync(800));
-    }
+    onResume();
   };
+  const onFocus = () => onResume();
+  const useFocus = isNativeShell() || isDesktopShell();
 
-  autoListeners = { onRead, onOnline, onVisibility, onSyncApplied };
+  autoListeners = { onRead, onOnline, onVisibility, onFocus, onSyncApplied };
   window.addEventListener('toonamora:read-chapters', onRead);
   window.addEventListener('toonamora:sync-applied', onSyncApplied);
   window.addEventListener('online', onOnline);
   document.addEventListener('visibilitychange', onVisibility);
+  if (useFocus) {
+    window.addEventListener('focus', onFocus);
+  }
 
   refreshMalStatus(userId).then(() => {
     if (generation !== autoGeneration || autoUserId !== userId) return;

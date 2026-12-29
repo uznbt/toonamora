@@ -645,6 +645,11 @@ jobs:
           ToonAmora 1.0 adalah rilis stabil pertama: katalog lengkap, indeks
           genre Pustaka, dan gambar pratinjau tautan yang baru.
 
+          Sinkronisasi progres MyAnimeList kini tersedia juga di aplikasi
+          Android dan desktop. Hubungkan akun MyAnimeList lewat browser
+          sistem; setelah kembali ke aplikasi, progres baca disinkronkan
+          otomatis. Fitur yang sama tersedia di situs web pada halaman Akun.
+
           Reader kini punya pilihan layar tetap menyala di semua platform dan
           kunci orientasi (otomatis, potret, lanskap) di Android. Keduanya
           berlaku selama halaman baca terbuka dan tidak mengubah halaman lain.

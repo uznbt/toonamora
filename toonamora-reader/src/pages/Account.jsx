@@ -14,11 +14,13 @@ import { useSync } from '../lib/syncContext';
 import {
   clearMalSyncMap,
   disconnectMal,
+  malUsesSystemBrowser,
   refreshMalStatus,
   startMalConnect,
   syncMalNow,
   useMalState,
 } from '../lib/mal';
+import { openExternallyUrl } from '../lib/externalLink';
 import { SetupNotice } from '../components/auth/AuthFields';
 import DiamondAvatar from '../components/DiamondAvatar';
 import BackIcon from '../components/BackIcon';
@@ -108,9 +110,22 @@ export default function Account() {
   }, []);
 
   useEffect(() => {
-    if (loading || !searchParams.has('mal')) return;
-    if (searchParams.get('mal') === 'connected' && user?.id) {
+    if (loading || !searchParams.has('mal') || !user?.id) return;
+    const malParam = searchParams.get('mal');
+    if (malParam === 'connected') {
+      setError('');
+      setNotice('MyAnimeList berhasil dihubungkan. Progres baca akan disinkronkan otomatis.');
       clearMalSyncMap(user.id);
+      refreshMalStatus(user.id, { silent: true }).then(() => {
+        if (malUsesSystemBrowser()) {
+          return syncMalNow(user.id, { forceAll: true });
+        }
+        return null;
+      }).catch(() => {});
+    } else if (malParam === 'error') {
+      const reason = searchParams.get('reason') || '';
+      setNotice('');
+      setError(MAL_REASON_TEXT[reason] || 'Gagal menghubungkan MyAnimeList. Coba lagi.');
     }
     const next = new URLSearchParams(searchParams);
     next.delete('mal');
@@ -221,7 +236,13 @@ export default function Account() {
     setMalBusy('connect');
     try {
       const url = await startMalConnect(user.id);
-      window.location.assign(url);
+      if (malUsesSystemBrowser()) {
+        if (!(await openExternallyUrl(url))) {
+          setError('Tidak dapat membuka browser untuk menghubungkan MyAnimeList.');
+        }
+      } else {
+        window.location.assign(url);
+      }
     } catch {
       // Pesan kesalahan ditampilkan di bagian MyAnimeList.
     } finally {

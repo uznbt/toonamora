@@ -1984,7 +1984,10 @@ final class Api
             $userId = Mal::authenticateRequest();
             $connect = Mal::createConnect($userId);
             Mal::setStateCookie($connect['state']);
-            return ['authorize_url' => $connect['authorize_url']];
+            return [
+                'authorize_url' => $connect['authorize_url'],
+                'start_url' => $connect['start_url'],
+            ];
         });
     }
 

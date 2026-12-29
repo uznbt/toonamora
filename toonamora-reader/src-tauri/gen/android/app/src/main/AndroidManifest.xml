@@ -64,7 +64,23 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="toonamora.my.id" />
+                <!-- Hanya rute aplikasi yang ditangani. /oauth/* sengaja tidak
+                     ditangkap agar OAuth MyAnimeList tetap berjalan di browser
+                     sistem; callback lalu redirect ke /akun untuk kembali ke app. -->
+                <data android:scheme="https" />
+                <data android:host="toonamora.my.id" />
+                <data android:path="/" />
+                <data android:pathPrefix="/manga/" />
+                <data android:pathPrefix="/manhwa/" />
+                <data android:pathPrefix="/manhua/" />
+                <data android:pathPrefix="/read/" />
+                <data android:path="/pustaka" />
+                <data android:path="/bookmark" />
+                <data android:path="/cari" />
+                <data android:path="/unduhan" />
+                <data android:path="/download" />
+                <data android:path="/pengaturan" />
+                <data android:path="/akun" />
             </intent-filter>
 
             <!-- Komik links from WhatsApp. We do not own these domains, so they
@@ -116,7 +132,23 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="toonamora.my.id" />
+                <!-- Hanya rute aplikasi yang ditangani. /oauth/* sengaja tidak
+                     ditangkap agar OAuth MyAnimeList tetap berjalan di browser
+                     sistem; callback lalu redirect ke /akun untuk kembali ke app. -->
+                <data android:scheme="https" />
+                <data android:host="toonamora.my.id" />
+                <data android:path="/" />
+                <data android:pathPrefix="/manga/" />
+                <data android:pathPrefix="/manhwa/" />
+                <data android:pathPrefix="/manhua/" />
+                <data android:pathPrefix="/read/" />
+                <data android:path="/pustaka" />
+                <data android:path="/bookmark" />
+                <data android:path="/cari" />
+                <data android:path="/unduhan" />
+                <data android:path="/download" />
+                <data android:path="/pengaturan" />
+                <data android:path="/akun" />
             </intent-filter>
 
             <!-- Komik links from WhatsApp. We do not own these domains, so they
@@ -168,7 +200,23 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="toonamora.my.id" />
+                <!-- Hanya rute aplikasi yang ditangani. /oauth/* sengaja tidak
+                     ditangkap agar OAuth MyAnimeList tetap berjalan di browser
+                     sistem; callback lalu redirect ke /akun untuk kembali ke app. -->
+                <data android:scheme="https" />
+                <data android:host="toonamora.my.id" />
+                <data android:path="/" />
+                <data android:pathPrefix="/manga/" />
+                <data android:pathPrefix="/manhwa/" />
+                <data android:pathPrefix="/manhua/" />
+                <data android:pathPrefix="/read/" />
+                <data android:path="/pustaka" />
+                <data android:path="/bookmark" />
+                <data android:path="/cari" />
+                <data android:path="/unduhan" />
+                <data android:path="/download" />
+                <data android:path="/pengaturan" />
+                <data android:path="/akun" />
             </intent-filter>
 
             <!-- Komik links from WhatsApp. We do not own these domains, so they
@@ -220,7 +268,23 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="toonamora.my.id" />
+                <!-- Hanya rute aplikasi yang ditangani. /oauth/* sengaja tidak
+                     ditangkap agar OAuth MyAnimeList tetap berjalan di browser
+                     sistem; callback lalu redirect ke /akun untuk kembali ke app. -->
+                <data android:scheme="https" />
+                <data android:host="toonamora.my.id" />
+                <data android:path="/" />
+                <data android:pathPrefix="/manga/" />
+                <data android:pathPrefix="/manhwa/" />
+                <data android:pathPrefix="/manhua/" />
+                <data android:pathPrefix="/read/" />
+                <data android:path="/pustaka" />
+                <data android:path="/bookmark" />
+                <data android:path="/cari" />
+                <data android:path="/unduhan" />
+                <data android:path="/download" />
+                <data android:path="/pengaturan" />
+                <data android:path="/akun" />
             </intent-filter>
 
             <!-- Komik links from WhatsApp. We do not own these domains, so they
@@ -272,7 +336,23 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="toonamora.my.id" />
+                <!-- Hanya rute aplikasi yang ditangani. /oauth/* sengaja tidak
+                     ditangkap agar OAuth MyAnimeList tetap berjalan di browser
+                     sistem; callback lalu redirect ke /akun untuk kembali ke app. -->
+                <data android:scheme="https" />
+                <data android:host="toonamora.my.id" />
+                <data android:path="/" />
+                <data android:pathPrefix="/manga/" />
+                <data android:pathPrefix="/manhwa/" />
+                <data android:pathPrefix="/manhua/" />
+                <data android:pathPrefix="/read/" />
+                <data android:path="/pustaka" />
+                <data android:path="/bookmark" />
+                <data android:path="/cari" />
+                <data android:path="/unduhan" />
+                <data android:path="/download" />
+                <data android:path="/pengaturan" />
+                <data android:path="/akun" />
             </intent-filter>
 
             <!-- Komik links from WhatsApp. We do not own these domains, so they
@@ -324,7 +404,23 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="toonamora.my.id" />
+                <!-- Hanya rute aplikasi yang ditangani. /oauth/* sengaja tidak
+                     ditangkap agar OAuth MyAnimeList tetap berjalan di browser
+                     sistem; callback lalu redirect ke /akun untuk kembali ke app. -->
+                <data android:scheme="https" />
+                <data android:host="toonamora.my.id" />
+                <data android:path="/" />
+                <data android:pathPrefix="/manga/" />
+                <data android:pathPrefix="/manhwa/" />
+                <data android:pathPrefix="/manhua/" />
+                <data android:pathPrefix="/read/" />
+                <data android:path="/pustaka" />
+                <data android:path="/bookmark" />
+                <data android:path="/cari" />
+                <data android:path="/unduhan" />
+                <data android:path="/download" />
+                <data android:path="/pengaturan" />
+                <data android:path="/akun" />
             </intent-filter>
 
             <!-- Komik links from WhatsApp. We do not own these domains, so they
@@ -376,7 +472,23 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="toonamora.my.id" />
+                <!-- Hanya rute aplikasi yang ditangani. /oauth/* sengaja tidak
+                     ditangkap agar OAuth MyAnimeList tetap berjalan di browser
+                     sistem; callback lalu redirect ke /akun untuk kembali ke app. -->
+                <data android:scheme="https" />
+                <data android:host="toonamora.my.id" />
+                <data android:path="/" />
+                <data android:pathPrefix="/manga/" />
+                <data android:pathPrefix="/manhwa/" />
+                <data android:pathPrefix="/manhua/" />
+                <data android:pathPrefix="/read/" />
+                <data android:path="/pustaka" />
+                <data android:path="/bookmark" />
+                <data android:path="/cari" />
+                <data android:path="/unduhan" />
+                <data android:path="/download" />
+                <data android:path="/pengaturan" />
+                <data android:path="/akun" />
             </intent-filter>
 
             <!-- Komik links from WhatsApp. We do not own these domains, so they
@@ -428,7 +540,23 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="toonamora.my.id" />
+                <!-- Hanya rute aplikasi yang ditangani. /oauth/* sengaja tidak
+                     ditangkap agar OAuth MyAnimeList tetap berjalan di browser
+                     sistem; callback lalu redirect ke /akun untuk kembali ke app. -->
+                <data android:scheme="https" />
+                <data android:host="toonamora.my.id" />
+                <data android:path="/" />
+                <data android:pathPrefix="/manga/" />
+                <data android:pathPrefix="/manhwa/" />
+                <data android:pathPrefix="/manhua/" />
+                <data android:pathPrefix="/read/" />
+                <data android:path="/pustaka" />
+                <data android:path="/bookmark" />
+                <data android:path="/cari" />
+                <data android:path="/unduhan" />
+                <data android:path="/download" />
+                <data android:path="/pengaturan" />
+                <data android:path="/akun" />
             </intent-filter>
 
             <!-- Komik links from WhatsApp. We do not own these domains, so they
@@ -480,7 +608,23 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="toonamora.my.id" />
+                <!-- Hanya rute aplikasi yang ditangani. /oauth/* sengaja tidak
+                     ditangkap agar OAuth MyAnimeList tetap berjalan di browser
+                     sistem; callback lalu redirect ke /akun untuk kembali ke app. -->
+                <data android:scheme="https" />
+                <data android:host="toonamora.my.id" />
+                <data android:path="/" />
+                <data android:pathPrefix="/manga/" />
+                <data android:pathPrefix="/manhwa/" />
+                <data android:pathPrefix="/manhua/" />
+                <data android:pathPrefix="/read/" />
+                <data android:path="/pustaka" />
+                <data android:path="/bookmark" />
+                <data android:path="/cari" />
+                <data android:path="/unduhan" />
+                <data android:path="/download" />
+                <data android:path="/pengaturan" />
+                <data android:path="/akun" />
             </intent-filter>
 
             <!-- Komik links from WhatsApp. We do not own these domains, so they
