@@ -25,7 +25,7 @@ import {
   useMalState,
 } from '../lib/mal';
 import { openExternallyUrl } from '../lib/externalLink';
-import { SetupNotice } from '../components/auth/AuthFields';
+import { PasswordField, SetupNotice } from '../components/auth/AuthFields';
 import DiamondAvatar from '../components/DiamondAvatar';
 import RailDiamond from '../components/RailDiamond';
 import BackIcon from '../components/BackIcon';
@@ -656,44 +656,30 @@ export default function Account({ embedded = false }) {
                 {passwordOpen ? (
                   <form className="account-form" onSubmit={handlePassword} noValidate>
                     <div className="account-form-fields">
-                      <div className="account-field">
-                        <input
-                          id="account-password"
-                          type="password"
-                          className="account-input"
-                          value={password}
-                          onChange={(event) => {
-                            setPassword(event.target.value);
-                            if (passwordError) setPasswordError('');
-                          }}
-                          autoComplete="new-password"
-                          placeholder=" "
-                          aria-invalid={passwordError ? 'true' : undefined}
-                          disabled={busy === 'password'}
-                        />
-                        <label className="account-float-label" htmlFor="account-password">
-                          Kata sandi baru
-                        </label>
-                      </div>
-                      <div className="account-field">
-                        <input
-                          id="account-confirm"
-                          type="password"
-                          className="account-input"
-                          value={confirm}
-                          onChange={(event) => {
-                            setConfirm(event.target.value);
-                            if (passwordError) setPasswordError('');
-                          }}
-                          autoComplete="new-password"
-                          placeholder=" "
-                          aria-invalid={passwordError ? 'true' : undefined}
-                          disabled={busy === 'password'}
-                        />
-                        <label className="account-float-label" htmlFor="account-confirm">
-                          Ulangi kata sandi
-                        </label>
-                      </div>
+                      <PasswordField
+                        id="account-password"
+                        label="Kata sandi baru"
+                        value={password}
+                        onChange={(event) => {
+                          setPassword(event.target.value);
+                          if (passwordError) setPasswordError('');
+                        }}
+                        autoComplete="new-password"
+                        placeholder="Minimal 6 karakter"
+                        disabled={busy === 'password'}
+                      />
+                      <PasswordField
+                        id="account-confirm"
+                        label="Ulangi kata sandi"
+                        value={confirm}
+                        onChange={(event) => {
+                          setConfirm(event.target.value);
+                          if (passwordError) setPasswordError('');
+                        }}
+                        autoComplete="new-password"
+                        placeholder="Ketik ulang kata sandi"
+                        disabled={busy === 'password'}
+                      />
                     </div>
                     {passwordError ? (
                       <p className="account-inline-error" role="alert">
