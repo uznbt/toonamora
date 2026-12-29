@@ -639,6 +639,7 @@ Pengujian yang tersedia:
 cd rust-server && cargo test                    # test live DNS ditandai ignored
 php tests/image_proxy_resize_test.php           # butuh ekstensi GD/WebP
 php tests/komiku_chapters_test.php
+php tests/mal_search_query_test.php
 cd toonamora-reader && npm run build
 ```
 
