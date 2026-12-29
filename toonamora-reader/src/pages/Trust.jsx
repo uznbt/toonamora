@@ -161,7 +161,7 @@ export function AboutPage() {
       <section>
         <h2>Prinsip</h2>
         <ul>
-          <li>Gratis dipakai dan tidak memasang iklan di antarmuka baca.</li>
+          <li>Gratis dipakai.</li>
           <li>Lokal-first: data bacaan tersimpan di perangkat lebih dulu.</li>
           <li>Akun opsional hanya untuk sinkronisasi antarperangkat.</li>
           <li>Kode terbuka dengan lisensi GPL-3.0.</li>
