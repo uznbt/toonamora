@@ -178,7 +178,7 @@ const withRetryParam = (raw, attempt) => {
   return raw;
 };
 
-function ReaderTile({ src, alt, width, height, eager = false, onError }) {
+function ReaderTile({ src, alt, width, height, eager = false, onError, onLoad }) {
   const tileRef = useRef(null);
   const [loaded, setLoaded] = useState(false);
   const near = usePreloadWhenNear(tileRef, eager);
@@ -207,7 +207,10 @@ function ReaderTile({ src, alt, width, height, eager = false, onError }) {
           loading="eager"
           decoding="async"
           referrerPolicy="no-referrer"
-          onLoad={() => setLoaded(true)}
+          onLoad={() => {
+            setLoaded(true);
+            onLoad?.();
+          }}
           onError={onError}
         />
       )}
@@ -231,6 +234,7 @@ function ReaderPageBase({ src, index, size, tiles, eager = false, onSize }) {
   const [waiting, setWaiting] = useState(false);
   const near = usePreloadWhenNear(pageRef, eager);
   const autoRetries = useRef(0);
+  const loadedTilesRef = useRef(0);
   const retryTimer = useRef(null);
   const loadStartedAt = useRef(0);
   const tileList = Array.isArray(tiles) && tiles.length > 0 ? tiles : null;
@@ -248,6 +252,7 @@ function ReaderPageBase({ src, index, size, tiles, eager = false, onSize }) {
     setFailed(false);
     setWaiting(false);
     setLoaded(false);
+    loadedTilesRef.current = 0;
     setAttempt((value) => value + 1);
   };
 
@@ -284,7 +289,7 @@ function ReaderPageBase({ src, index, size, tiles, eager = false, onSize }) {
   return (
     <div
       ref={pageRef}
-      className={`reader-page${failed ? ' is-failed' : ''}`}
+      className={`reader-page${failed ? ' is-failed' : ''}${loaded ? ' is-loaded' : ''}`}
       style={size ? { aspectRatio: `${size[0]} / ${size[1]}` } : undefined}
     >
       {waiting && (
@@ -303,6 +308,10 @@ function ReaderPageBase({ src, index, size, tiles, eager = false, onSize }) {
               height={tile.height || size?.[1]}
               eager={eager && tileIndex === 0}
               onError={handleError}
+              onLoad={() => {
+                loadedTilesRef.current += 1;
+                if (loadedTilesRef.current >= tileList.length) setLoaded(true);
+              }}
             />
           ))}
         </div>
@@ -482,6 +491,7 @@ export default function Reader() {
   const readerBackHandlerRef = useRef(null);
   const restoreRef = useRef(null);
   const restoredRef = useRef(false);
+  const loadedChapterUrlRef = useRef('');
   const positionReadyRef = useRef(false);
   const lastPositionSaveRef = useRef(0);
   const latestPositionRef = useRef(null);
@@ -1811,6 +1821,16 @@ export default function Reader() {
       }
       return undefined;
     }
+    // Chapter yang sudah dimuat lewat gate sudah tampil di DOM; perubahan URL
+    // rutenya tidak perlu memicu fetch ulang.
+    if (
+      resolvedChapterUrl
+      && trimSlash(loadedChapterUrlRef.current) === trimSlash(resolvedChapterUrl)
+    ) {
+      setLoading(false);
+      setError(null);
+      return undefined;
+    }
     let cancelled = false;
     const controller = new AbortController();
     const loadInitial = async () => {
@@ -1828,6 +1848,7 @@ export default function Reader() {
       try {
         const data = await fetchChapterData(fullUrl, controller.signal);
         if (cancelled) return;
+        loadedChapterUrlRef.current = data.url;
         restoreRef.current = readReaderPosition(slug, data.url);
         setLoadedChapters([data]);
         setActiveChapter(data);
@@ -1905,6 +1926,7 @@ export default function Reader() {
       try {
         const data = await fetchChapterData(nextChapterUrl, controller.signal);
         if (controller.signal.aborted) return false;
+        loadedChapterUrlRef.current = data.url;
         setNextLoadError('');
         paintReadProgress(0);
         // Hanya chapter aktif yang dipertahankan di DOM. Chapter sebelumnya
@@ -1912,6 +1934,16 @@ export default function Reader() {
         // jadi menyimpannya membuat DOM dan gambar terus membengkak.
         setLoadedChapters([data]);
         setActiveChapter(data);
+        // Sinkronkan rute lewat router agar tombol chapter sebelumnya/berikutnya
+        // dan URL selalu menunjuk chapter yang benar-benar tampil.
+        navigate(
+          buildReaderPath(slug, data.url, {
+            source: selectedSource,
+            primary: primarySource,
+            antrean: queueMode,
+          }),
+          { replace: true, state: location.state },
+        );
         return true;
       } catch (err) {
         if (isAbortError(err)) return false;
@@ -1938,7 +1970,19 @@ export default function Reader() {
       }
     }
     return false;
-  }, [mangaChapters, loadedChapters, loadingNext, paintReadProgress, redirectBlockedToDetail]);
+  }, [
+    mangaChapters,
+    loadedChapters,
+    loadingNext,
+    paintReadProgress,
+    redirectBlockedToDetail,
+    slug,
+    selectedSource,
+    primarySource,
+    queueMode,
+    navigate,
+    location.state,
+  ]);
 
   useEffect(() => {
     isAutoScrollingRef.current = isAutoScrolling;
@@ -2221,48 +2265,6 @@ export default function Reader() {
       settleGatePull(newestChapter.url);
     }
   }, [loadedChapters, nextLoadError, settleGatePull, springGatePull]);
-
-  // 5. Update URL on Scroll based on visible chapter
-  useEffect(() => {
-    if (loadedChapters.length === 0) return;
-    let active = true;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!active) return;
-        entries.forEach(entry => {
-          if (entry.isIntersecting) {
-            const url = entry.target.getAttribute('data-chapter-url');
-            if (url) {
-              // Pertahankan state React Router (idx/key/usr) saat menyinkronkan
-              // URL dengan chapter yang sedang terlihat. replaceState(null, ...)
-              // menghapus state itu dan membuat tombol kembali kehilangan arah.
-              const readerPath = buildReaderPath(slug, url, {
-                source: selectedSource,
-                primary: primarySource,
-                antrean: queueMode,
-              });
-              window.history.replaceState(window.history.state, '', readerPath);
-
-              const chapterObj = loadedChapters.find(c => c.url === url);
-              if (chapterObj) {
-                setActiveChapter(chapterObj);
-              }
-            }
-          }
-        });
-      },
-      { rootMargin: '-20% 0px -80% 0px' } // Triggers when the top of the chapter reaches the top 20% of viewport
-    );
-
-    const chapterContainers = document.querySelectorAll('.chapter-container');
-    chapterContainers.forEach(c => observer.observe(c));
-
-    return () => {
-      active = false;
-      observer.disconnect();
-    };
-  }, [loadedChapters, slug, selectedSource, primarySource, queueMode]);
 
   if (loading) {
     return (

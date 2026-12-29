@@ -561,6 +561,10 @@ html.reader-zoomed .reader-stage.is-panning {
   background: var(--t-slate-950);
 }
 
+/* Strip pendek dari chapter split tidak boleh dipaksa setinggi placeholder;
+   min-height hanya untuk panel yang belum punya gambar. */
+.reader-page.is-loaded { min-height: 0; }
+
 .reader-page-tiles {
   display: flex;
   width: 100%;
