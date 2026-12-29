@@ -142,7 +142,7 @@ async function fetchNewSeries() {
 }
 
 function bookmarkSlugs() {
-  const bookmarks = readJson('komiku_bookmarks', []);
+  const bookmarks = readJson('toonamora_bookmarks', []);
   if (!Array.isArray(bookmarks)) return new Set();
   return new Set(bookmarks.map((item) => String(item?.slug || '')).filter(Boolean));
 }
@@ -449,7 +449,7 @@ function useAndroidNotifications() {
         }
         return;
       }
-      const history = readJson('komiku_history', []);
+      const history = readJson('toonamora_history', []);
       const last = Array.isArray(history) ? history[0] : null;
       if (!last?.slug) return;
       const title = truncate(`Lanjutkan ${last.title || last.slug}`, 45);

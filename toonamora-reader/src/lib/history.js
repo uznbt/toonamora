@@ -1,4 +1,4 @@
-const HISTORY_KEY = 'komiku_history';
+const HISTORY_KEY = 'toonamora_history';
 
 export function removeHistoryItem(slug) {
   if (!slug) return;

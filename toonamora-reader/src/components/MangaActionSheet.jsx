@@ -23,7 +23,7 @@ import { coverUrl } from '../lib/covers';
 
 const readBookmarked = (slug) => {
   try {
-    const saved = JSON.parse(localStorage.getItem('komiku_bookmarks') || '[]');
+    const saved = JSON.parse(localStorage.getItem('toonamora_bookmarks') || '[]');
     const cleanSlug = normalizeRouteSlug(slug);
     return Array.isArray(saved) && saved.some(
       (entry) => normalizeRouteSlug(entry?.slug || '') === cleanSlug,
@@ -475,7 +475,7 @@ export default function MangaActionSheet({ manga, onClose }) {
     setError('');
     let saved = [];
     try {
-      const parsed = JSON.parse(localStorage.getItem('komiku_bookmarks') || '[]');
+      const parsed = JSON.parse(localStorage.getItem('toonamora_bookmarks') || '[]');
       saved = Array.isArray(parsed) ? parsed : [];
     } catch {
       saved = [];
@@ -507,12 +507,18 @@ export default function MangaActionSheet({ manga, onClose }) {
         primarySource: info.primary_source || info.primarySource || '',
         sourceSlug: info.source_slug || '',
         sourceLabel: info.sourceLabel || manga.sourceLabel || '',
+        genres: [...new Set([
+          ...(Array.isArray(info.genres) ? info.genres : []),
+          ...(Array.isArray(info.db_genres) ? info.db_genres : []),
+          ...(Array.isArray(manga.genres) ? manga.genres : []),
+          ...(Array.isArray(manga.db_genres) ? manga.db_genres : []),
+        ].map((genre) => String(genre || '').trim()).filter(Boolean))].slice(0, 30),
         timestamp: Date.now(),
       });
       nextBookmarked = true;
     }
     try {
-      localStorage.setItem('komiku_bookmarks', JSON.stringify(saved));
+      localStorage.setItem('toonamora_bookmarks', JSON.stringify(saved));
     } catch {
       setError('Bookmark gagal disimpan di perangkat ini.');
       return;

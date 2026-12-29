@@ -33,7 +33,12 @@ import { useSmartBack } from '../lib/navigation';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { mangaShareUrl, shareLink } from '../lib/shareLink';
 import { coverUrl, proxyImageSrcSet, proxyImageVariant } from '../lib/covers';
-import { blockedContextFromError, blockedGenresFromError, createGenreMatcher, normalizeGenreKey, revealGenres } from '../lib/genreFilters';
+import { blockedContextFromError, blockedGenresFromError, createCatalogFilter, createGenreMatcher, normalizeGenreKey, revealGenres } from '../lib/genreFilters';
+import {
+  buildCatalogFilterSignature,
+  fetchRecommendationCandidates,
+  RECOMMENDATION_CANDIDATES_PER_GENRE,
+} from '../lib/recommendations';
 import {
   SITE_URL,
   DEFAULT_ROBOTS,
@@ -252,6 +257,9 @@ export default function MangaDetail() {
   const [similarData, setSimilarData] = useState(null);
   const [similarLoading, setSimilarLoading] = useState(false);
   const [similarError, setSimilarError] = useState(null);
+  const [catalogFilterSignature, setCatalogFilterSignature] = useState(
+    () => buildCatalogFilterSignature(),
+  );
   const [isDesktop, setIsDesktop] = useState(window.innerWidth >= 768);
 
   const routeKey = `${slug}::${requestedSource}`;
@@ -275,6 +283,26 @@ export default function MangaDetail() {
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  useEffect(() => {
+    const refreshFilterSignature = () => {
+      const next = buildCatalogFilterSignature();
+      setCatalogFilterSignature((prev) => (prev === next ? prev : next));
+    };
+    window.addEventListener('toonamora:genres-changed', refreshFilterSignature);
+    window.addEventListener('toonamora:settings', refreshFilterSignature);
+    window.addEventListener('storage', refreshFilterSignature);
+    return () => {
+      window.removeEventListener('toonamora:genres-changed', refreshFilterSignature);
+      window.removeEventListener('toonamora:settings', refreshFilterSignature);
+      window.removeEventListener('storage', refreshFilterSignature);
+    };
+  }, []);
+
+  useEffect(() => {
+    setSimilarData(null);
+    setSimilarError(null);
+  }, [catalogFilterSignature]);
 
   useEffect(() => {
     selectModeRef.current = selectMode;
@@ -803,7 +831,7 @@ export default function MangaDetail() {
         }
 
         if (data.genres && data.genres.length > 0) {
-          const visits = JSON.parse(localStorage.getItem('komiku_visits') || '[]');
+          const visits = JSON.parse(localStorage.getItem('toonamora_visits') || '[]');
           const existing = visits.findIndex(v => v.slug === loadedCanonical);
           const visitItem = {
             slug: loadedCanonical,
@@ -817,7 +845,8 @@ export default function MangaDetail() {
           };
           if (existing >= 0) visits.splice(existing, 1);
           visits.unshift(visitItem);
-          localStorage.setItem('komiku_visits', JSON.stringify(visits.slice(0, 50)));
+          localStorage.setItem('toonamora_visits', JSON.stringify(visits.slice(0, 50)));
+          window.dispatchEvent(new Event('toonamora:visits'));
         }
       } catch (err) {
         if (cancelled) return;
@@ -872,7 +901,7 @@ export default function MangaDetail() {
 
   useEffect(() => {
     if (manga) {
-      const savedBookmarks = JSON.parse(localStorage.getItem('komiku_bookmarks') || '[]');
+      const savedBookmarks = JSON.parse(localStorage.getItem('toonamora_bookmarks') || '[]');
       setIsBookmarked(Array.isArray(savedBookmarks) && savedBookmarks.some(
         (entry) => normalizeRouteSlug(entry?.slug || '') === canonicalSlug,
       ));
@@ -881,7 +910,7 @@ export default function MangaDetail() {
 
   useEffect(() => {
     try {
-      const history = JSON.parse(localStorage.getItem('komiku_history') || '[]');
+      const history = JSON.parse(localStorage.getItem('toonamora_history') || '[]');
       const item = Array.isArray(history)
         ? history.find((entry) => normalizeRouteSlug(entry?.slug || '') === canonicalSlug) || null
         : null;
@@ -900,7 +929,7 @@ export default function MangaDetail() {
   useEffect(() => {
     const refreshBookmark = () => {
       try {
-        const saved = JSON.parse(localStorage.getItem('komiku_bookmarks') || '[]');
+        const saved = JSON.parse(localStorage.getItem('toonamora_bookmarks') || '[]');
         setIsBookmarked(Array.isArray(saved) && saved.some(
           (entry) => normalizeRouteSlug(entry?.slug || '') === canonicalSlug,
         ));
@@ -910,7 +939,7 @@ export default function MangaDetail() {
     };
     const refreshHistory = () => {
       try {
-        const history = JSON.parse(localStorage.getItem('komiku_history') || '[]');
+        const history = JSON.parse(localStorage.getItem('toonamora_history') || '[]');
         setHistoryItem(Array.isArray(history)
           ? history.find((entry) => normalizeRouteSlug(entry?.slug || '') === canonicalSlug) || null
           : null);
@@ -932,7 +961,7 @@ export default function MangaDetail() {
 
   const toggleBookmark = () => {
     if (!manga) return;
-    const savedBookmarks = JSON.parse(localStorage.getItem('komiku_bookmarks') || '[]');
+    const savedBookmarks = JSON.parse(localStorage.getItem('toonamora_bookmarks') || '[]');
     const existingIdx = savedBookmarks.findIndex(
       (entry) => normalizeRouteSlug(entry?.slug || '') === canonicalSlug,
     );
@@ -950,11 +979,15 @@ export default function MangaDetail() {
         primarySource,
         sourceSlug: manga.source_slug || '',
         sourceLabel: manga.sourceLabel || sourceLabelFor(selectedSource),
+        genres: [...new Set([
+          ...(Array.isArray(manga.genres) ? manga.genres : []),
+          ...(Array.isArray(manga.db_genres) ? manga.db_genres : []),
+        ].map((genre) => String(genre || '').trim()).filter(Boolean))].slice(0, 30),
         timestamp: Date.now(),
       });
       setIsBookmarked(true);
     }
-    localStorage.setItem('komiku_bookmarks', JSON.stringify(savedBookmarks));
+    localStorage.setItem('toonamora_bookmarks', JSON.stringify(savedBookmarks));
     window.dispatchEvent(new Event('toonamora:bookmarks'));
   };
 
@@ -1028,44 +1061,73 @@ export default function MangaDetail() {
     if (blockedGenres?.length) return undefined;
     if (!(activeTab === 'similar' || isDesktop) || similarData || similarError) return undefined;
 
-    const mangaGenres = [...new Set((manga?.genres || []).map(g => String(g).trim()).filter(Boolean))];
-    if (mangaGenres.length === 0) return undefined;
+    const catalogFilter = createCatalogFilter();
+    const rawGenres = [...new Set(
+      [...(manga?.genres || []), ...(manga?.db_genres || [])]
+        .map(g => String(g).trim())
+        .filter(Boolean),
+    )];
+    if (rawGenres.length === 0) return undefined;
 
+    const sourceGenres = [];
+    const seenGenres = new Set();
+    for (const genre of rawGenres) {
+      const key = normalizeGenreKey(genre);
+      if (!key || seenGenres.has(key) || catalogFilter.isGenreHidden(genre, genre)) continue;
+      seenGenres.add(key);
+      sourceGenres.push(genre);
+      if (sourceGenres.length >= 4) break;
+    }
+    if (sourceGenres.length === 0) return undefined;
+
+    const excludedSlugs = new Set([normalizeRouteSlug(canonicalSlug)]);
+    const addExcludedList = (key) => {
+      try {
+        const list = JSON.parse(localStorage.getItem(key) || '[]');
+        if (!Array.isArray(list)) return;
+        list.forEach((entry) => {
+          const slug = normalizeRouteSlug(entry?.slug || '');
+          if (slug) excludedSlugs.add(slug);
+        });
+      } catch {
+        /* localStorage tidak tersedia: tetap kecualikan judul aktif. */
+      }
+    };
+    addExcludedList('toonamora_history');
+    addExcludedList('toonamora_bookmarks');
+    try {
+      const readStore = JSON.parse(localStorage.getItem('toonamora_read_chapters') || '{}');
+      if (readStore && typeof readStore === 'object' && !Array.isArray(readStore)) {
+        Object.keys(readStore).forEach((slug) => {
+          const clean = normalizeRouteSlug(slug);
+          if (clean) excludedSlugs.add(clean);
+        });
+      }
+    } catch {
+      /* abaikan penyimpanan chapter yang rusak */
+    }
+
+    const wantedGenres = new Set(sourceGenres.map(normalizeGenreKey));
     const controller = new AbortController();
     let cancelled = false;
     const fetchSimilar = async () => {
       setSimilarLoading(true);
       setSimilarError(null);
       try {
-        // Ambil beberapa genre teratas. Dua genre saja sering menghasilkan
-        // sangat sedikit judul (mis. genre pertama cuma 4 dan genre kedua
-        // kosong), jadi tab Mirip terlihat sepi.
-        const sourceGenres = mangaGenres.slice(0, 4);
-        const wantedGenres = new Set(sourceGenres.map(normalizeGenreKey));
-
-        const settled = await Promise.allSettled(sourceGenres.map(async (genre) => {
-          const genreSlug = normalizeGenreKey(genre);
-          const res = await fetch(
-            `/api/pustaka?genre=genre/${encodeURIComponent(genreSlug)}`,
-            { signal: controller.signal },
-          );
-          const data = await readCatalogJson(res);
-          if (data.error) throw new Error(data.error);
-          return { genre, results: data.results || [] };
-        }));
+        // Ambil beberapa genre teratas dengan kandidat lebih dalam dari 24
+        // judul terbaru per genre, lalu buang judul yang sudah dibaca/disimpan.
+        const groups = await fetchRecommendationCandidates(sourceGenres, {
+          limit: RECOMMENDATION_CANDIDATES_PER_GENRE,
+          signal: controller.signal,
+        });
         if (cancelled) return;
 
-        const responses = settled.filter(r => r.status === 'fulfilled').map(r => r.value);
-        if (responses.length === 0) {
-          const failed = settled.find(r => r.status === 'rejected');
-          if (failed && isAbortError(failed.reason)) return;
-          throw failed?.reason || new Error('Gagal memuat rekomendasi.');
-        }
-
         const candidates = new Map();
-        responses.forEach(({ genre, results }) => {
+        groups.forEach(({ genre, results }) => {
           results.forEach(item => {
-            if (!item?.slug || normalizeRouteSlug(item.slug) === canonicalSlug) return;
+            if (!item?.slug) return;
+            const slug = normalizeRouteSlug(item.slug);
+            if (!slug || excludedSlugs.has(slug) || !catalogFilter.isAllowed(item)) return;
 
             const existing = candidates.get(item.slug) || { manga: item, hits: 0, shared: 0 };
             existing.hits += 1;
@@ -1106,7 +1168,7 @@ export default function MangaDetail() {
       cancelled = true;
       controller.abort();
     };
-  }, [activeTab, isDesktop, manga, blockedGenres, similarData, similarError, canonicalSlug, canonicalType]);
+  }, [activeTab, isDesktop, manga, blockedGenres, similarData, similarError, canonicalSlug, canonicalType, catalogFilterSignature]);
 
   useEffect(() => {
     if (!manga || !detailReady || error) return;

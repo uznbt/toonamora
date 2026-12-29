@@ -67,6 +67,10 @@ final class Api
                 self::requireGet($method);
                 self::apiPustaka();
                 return;
+            case '/api/recommendations':
+                self::requireGet($method);
+                self::apiRecommendations();
+                return;
             case '/api/search':
                 self::requireGet($method);
                 self::apiSearch();
@@ -528,6 +532,55 @@ final class Api
             'results' => $results,
             'has_more' => $hasMore,
         ], false, self::privateCacheHeaders(60));
+    }
+
+    private static function apiRecommendations(): void
+    {
+        $genres = [];
+        $seen = [];
+        foreach (explode(',', Http::query('genres')) as $part) {
+            $slug = Util::normalizeGenreKey(trim($part));
+            if ($slug === '' || $slug === 'populer-update' || isset($seen[$slug])) {
+                continue;
+            }
+            $seen[$slug] = true;
+            $genres[] = $slug;
+            if (count($genres) >= 8) {
+                break;
+            }
+        }
+        if ($genres === []) {
+            Http::error(400, 'Missing query param: genres');
+        }
+
+        $rawLimit = trim(Http::query('limit'));
+        $limit = is_numeric($rawLimit) ? (int)$rawLimit : 48;
+        $limit = max(1, min(60, $limit));
+        $filters = self::filters();
+
+        try {
+            $groups = [];
+            foreach ($genres as $slug) {
+                [$results, $hasMore] = self::collectAllowed(
+                    '',
+                    $filters,
+                    $limit,
+                    0,
+                    static fn(int $l, int $o): array => Catalog::queryPustaka('', 'genre/' . $slug, $l, $o)
+                );
+                $groups[] = [
+                    'genre' => $slug,
+                    'results' => $results,
+                    'has_more' => $hasMore,
+                ];
+            }
+        } catch (Throwable $e) {
+            self::fail(500, 'Gagal memuat rekomendasi. Coba lagi sebentar.', $e);
+            return;
+        }
+
+        Util::translateCovers($groups);
+        Http::ok(['groups' => $groups], false, self::privateCacheHeaders(60));
     }
 
     private static function apiSearch(): void

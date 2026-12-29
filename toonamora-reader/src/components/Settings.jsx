@@ -337,7 +337,7 @@ export default function Settings({ layout = 'mobile' }) {
     setInitialGenres(saved);
     setInitialDark(document.documentElement.classList.contains('light') === false);
     setIsDark(document.documentElement.classList.contains('light') === false);
-    const recSaved = localStorage.getItem('komiku_smart_recommendation') !== 'false';
+    const recSaved = localStorage.getItem('toonamora_smart_recommendation') !== 'false';
     setSmartRec(recSaved);
     setInitialSmartRec(recSaved);
     const savedRetention = localStorage.getItem('toonamora_download_retention_days') || '0';
@@ -890,7 +890,7 @@ export default function Settings({ layout = 'mobile' }) {
 
   const handleApplyChanges = () => {
     localStorage.setItem('hidden_genres', JSON.stringify(inactiveGenres));
-    localStorage.setItem('komiku_smart_recommendation', smartRec.toString());
+    localStorage.setItem('toonamora_smart_recommendation', smartRec.toString());
     localStorage.setItem('toonamora_download_retention_days', retentionDays);
     localStorage.setItem('toonamora_auto_download_next', autoDownloadNext);
     writeNotifyPrefs(notifyPrefs);
@@ -898,10 +898,10 @@ export default function Settings({ layout = 'mobile' }) {
     const html = document.documentElement;
     if (isDark) {
       html.classList.remove('light');
-      localStorage.setItem('komiku-theme', 'dark');
+      localStorage.setItem('toonamora-theme', 'dark');
     } else {
       html.classList.add('light');
-      localStorage.setItem('komiku-theme', 'light');
+      localStorage.setItem('toonamora-theme', 'light');
     }
     html.style.colorScheme = isDark ? 'dark' : 'light';
     const meta = document.querySelector('meta[name="theme-color"]');

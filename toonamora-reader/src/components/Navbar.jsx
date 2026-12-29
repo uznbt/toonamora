@@ -58,7 +58,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
       })
       .catch(err => console.error('Error fetching genres:', err));
 
-    const savedTheme = localStorage.getItem('komiku-theme');
+    const savedTheme = localStorage.getItem('toonamora-theme');
     if (savedTheme === 'light') {
       setIsLightMode(true);
       document.documentElement.classList.add('light');
@@ -85,7 +85,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
   // Segarkan kontrol di navbar tanpa perlu reload.
   useEffect(() => {
     const refreshPreferences = () => {
-      setIsLightMode(localStorage.getItem('komiku-theme') === 'light');
+      setIsLightMode(localStorage.getItem('toonamora-theme') === 'light');
       try {
         const stored = JSON.parse(localStorage.getItem('hidden_genres') || '[]');
         if (Array.isArray(stored)) setInactiveGenres(stored);
@@ -101,7 +101,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
     const next = !isLightMode;
     setIsLightMode(next);
     document.documentElement.classList.toggle('light', next);
-    localStorage.setItem('komiku-theme', next ? 'light' : 'dark');
+    localStorage.setItem('toonamora-theme', next ? 'light' : 'dark');
     window.dispatchEvent(new Event('toonamora:settings'));
     document.documentElement.style.colorScheme = next ? 'light' : 'dark';
     const meta = document.querySelector('meta[name="theme-color"]');

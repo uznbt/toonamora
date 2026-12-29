@@ -29,16 +29,16 @@ const LOCAL_DEBOUNCE_MS = 2_500;
 const VISIBILITY_SYNC_COOLDOWN_MS = 15_000;
 const MAX_READ_CHAPTERS = 3000;
 
-const BOOKMARKS_KEY = 'komiku_bookmarks';
-const HISTORY_KEY = 'komiku_history';
-const READ_KEY = 'komiku_read_chapters';
+const BOOKMARKS_KEY = 'toonamora_bookmarks';
+const HISTORY_KEY = 'toonamora_history';
+const READ_KEY = 'toonamora_read_chapters';
 
 const SETTINGS = {
   theme: {
-    storageKey: 'komiku-theme',
+    storageKey: 'toonamora-theme',
     defaultValue: 'dark',
     read: (raw) => (raw === 'light' ? 'light' : 'dark'),
-    write: (value) => writeRaw('komiku-theme', value === 'light' ? 'light' : 'dark'),
+    write: (value) => writeRaw('toonamora-theme', value === 'light' ? 'light' : 'dark'),
   },
   hiddenGenres: {
     storageKey: 'hidden_genres',
@@ -50,10 +50,10 @@ const SETTINGS = {
     write: (value) => writeRaw('hidden_genres', JSON.stringify(Array.isArray(value) ? value : [])),
   },
   smartRecommendation: {
-    storageKey: 'komiku_smart_recommendation',
+    storageKey: 'toonamora_smart_recommendation',
     defaultValue: true,
     read: (raw) => raw !== 'false',
-    write: (value) => writeRaw('komiku_smart_recommendation', value === false ? 'false' : 'true'),
+    write: (value) => writeRaw('toonamora_smart_recommendation', value === false ? 'false' : 'true'),
   },
   downloadRetention: {
     storageKey: 'toonamora_download_retention_days',
@@ -68,13 +68,13 @@ const SETTINGS = {
     write: (value) => writeRaw('toonamora_auto_download_next', String(value ?? '0')),
   },
   autoscrollSpeed: {
-    storageKey: 'komiku_autoscroll_speed',
+    storageKey: 'toonamora_autoscroll_speed',
     defaultValue: 2,
     read: (raw) => {
       const parsed = Number.parseInt(raw, 10);
       return Number.isFinite(parsed) ? parsed : 2;
     },
-    write: (value) => writeRaw('komiku_autoscroll_speed', String(Number(value) || 2)),
+    write: (value) => writeRaw('toonamora_autoscroll_speed', String(Number(value) || 2)),
   },
   readerKeepAwake: {
     storageKey: READER_KEEP_AWAKE_KEY,
@@ -176,6 +176,9 @@ function sanitizeBookmark(item, slug) {
     primarySource: clampText(item?.primarySource, 80),
     sourceSlug: clampText(item?.sourceSlug, 300),
     sourceLabel: clampText(item?.sourceLabel, 120),
+    genres: Array.isArray(item?.genres)
+      ? item.genres.slice(0, 30).filter((genre) => typeof genre === 'string')
+      : [],
     timestamp: safeTimestamp(item?.timestamp),
   };
 }

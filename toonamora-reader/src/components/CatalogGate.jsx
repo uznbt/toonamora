@@ -26,7 +26,7 @@ export default function CatalogGate({ children }) {
 
   useEffect(() => {
     try {
-      if (localStorage.getItem('komiku-theme') === 'light') {
+      if (localStorage.getItem('toonamora-theme') === 'light') {
         document.documentElement.classList.add('light');
       }
     } catch {

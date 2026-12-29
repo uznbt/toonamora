@@ -5,7 +5,7 @@ import { X } from 'lucide-react';
 import GenreCard from './GenreCard';
 import { fetchGenres } from '../lib/catalogApi';
 
-const GENRE_COVERS_KEY = 'komiku_genre_covers_v1';
+const GENRE_COVERS_KEY = 'toonamora_genre_covers_v1';
 
 function readGenreCovers() {
   try {

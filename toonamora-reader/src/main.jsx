@@ -1,3 +1,4 @@
+import './lib/storageMigration.js'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
@@ -15,11 +16,7 @@ import './Catalog.css'
 import './components/GenreCard.css'
 import './HomeLayout.css'
 
-// Age gate dan pengaturan umur sudah dihapus; bersihkan sisa preferensi lama.
-try {
-  localStorage.removeItem('komiku_user_age');
-  localStorage.removeItem('komiku_age_verified');
-} catch (e) {}
+// Preferensi umur lama dibersihkan oleh storageMigration yang diimpor pertama.
 
 // Intercept all fetches to inject blocked genre filters to the server
 const originalFetch = window.fetch;

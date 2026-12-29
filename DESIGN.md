@@ -71,7 +71,7 @@ Aturan pemakaian:
 - Kelas Tailwind lama (`slate`, `indigo`, `cyan`, `amber`, `white`) dipetakan di `@theme` ke variabel `--t-*` per edisi, jadi komponen yang masih memakai utility lama tetap mengikuti tema. Jangan menambah warna literal baru di luar palet ini.
 - `--card-shadow: transparent` dan utility `shadow-sm` sampai `shadow-2xl` dinetralkan. Elevasi statis dibawa garis, bukan bayangan.
 
-Tema disimpan di `komiku-theme`. Toggle tema menambah atau menghapus `html.light`, mengubah `colorScheme`, memperbarui `meta[name="theme-color"]` (`#0d0d0f` atau `#ffffff`), lalu memancarkan event `toonamora:settings` supaya kontrol lain ikut segar tanpa reload.
+Tema disimpan di `toonamora-theme`. Toggle tema menambah atau menghapus `html.light`, mengubah `colorScheme`, memperbarui `meta[name="theme-color"]` (`#0d0d0f` atau `#ffffff`), lalu memancarkan event `toonamora:settings` supaya kontrol lain ikut segar tanpa reload.
 
 Pengecualian visual yang sah:
 
@@ -304,7 +304,7 @@ Satu pager bersama menangani rute tab ponsel (`<768px`): Beranda, Cari, Pustaka,
 
 ### Hero
 
-- Pemilih hero: pilihan harian berbasis tanggal yang di-cache di `komiku_daily_hero`, lalu daftar rekomendasi, lalu item terbaru sebagai cadangan dingin. Maksimal 4 slide. Kicker pilihan harian: "Pilihan hari ini".
+- Pemilih hero: pilihan harian berbasis tanggal yang di-cache di `toonamora_daily_hero`, lalu daftar rekomendasi, lalu item terbaru sebagai cadangan dingin. Maksimal 4 slide. Kicker pilihan harian: "Pilihan hari ini".
 - **Ponsel (`<=767px`, `HomeMobileHero`)**: `.mobile-hero` min-height 340 px (300 px di 639 px ke bawah), radius 24 px, latar `#131316`, object-position `center 14%`, scrim dua lapis gelap. Judul `clamp(1.7rem, 6.4vw, 2.7rem)`, tracking `-0.04em`. Meta tipe dan chapter 0.76rem (0.72rem di 639 px ke bawah). Deskripsi disembunyikan. Kicker menjadi uppercase `#ffd0c0` 0.62rem tracking 0.14em di 639 px ke bawah. Aksi dua kolom di 639 px ke bawah: "Baca sekarang" (primary) dan "Simpan"/"Tersimpan" (kaca gelap tipis, border putih 48%), masing-masing min-height 2.6rem.
 - **Desktop/tablet (`>=768px`)**: `.home-hero` min-height 400 px, 430 px mulai 768 px, 460 px mulai 900 px dengan margin samping 2rem. Latar `#101013`, object-position `center 30%`, scrim gelap dua lapis. Judul mengikuti skala tabel tipografi. Deskripsi 2 baris clamp, min-height 3.1em. Chip genre putih dengan teks `#d9362a`. CTA "Lihat lebih lanjut" berwarna aksen, radius 2 px, uppercase tracking 0.07em, min-height 3.2rem (3.4rem mulai 768 px), ikon chevron di kotak terpisah.
 - Navigasi korsel: di bawah 900 px panah berbentuk kotak 2.4rem di kanan atas dengan blur 4 px; mulai 900 px panah menjadi kotak 4.125rem diputar 45° yang menonjol di tepi kiri/kanan hero, inti berwarna aksen gelap, hover putih. Dots tersembunyi di bawah 900 px. Salinan hero memakai animasi `hero-copy-in` 0.35s (`translateY(8px)`), aktif hanya saat slide berganti. Hover zoom cover 1.025 selama 0.35s (ponsel) atau 1.02 selama 0.5s (desktop).
@@ -455,7 +455,7 @@ Reader adalah shell sendiri: navbar, rail, footer, dan bottom nav tab disembunyi
 
 ### Auto-scroll dan keyboard
 
-- Kecepatan `AUTO_SCROLL_SPEEDS = [30, 45, 60, 90, 120]` px per detik dengan label `0.5x, 0.75x, 1x, 1.5x, 2x`. Default indeks 2 (1x), disimpan di `komiku_autoscroll_speed`.
+- Kecepatan `AUTO_SCROLL_SPEEDS = [30, 45, 60, 90, 120]` px per detik dengan label `0.5x, 0.75x, 1x, 1.5x, 2x`. Default indeks 2 (1x), disimpan di `toonamora_autoscroll_speed`.
 - Auto-scroll dimulai atau dijeda lewat tombol ikon gulir di bottom nav; kecepatannya diatur lewat chip kecepatan di top bar desktop atau grid kecepatan di menu ponsel. Auto-scroll berhenti sendiri di dasar halaman. Menyentuh, menggulir, atau menekan tombol jeda menghentikan sementara, lalu lanjut otomatis setelah 2500 ms (`AUTO_SCROLL_RESUME_DELAY_MS`). Saat auto-scroll aktif di ponsel, ketukan stage menjeda dan menampilkan kontrol; menu ponsel juga menjeda.
 - Pintasan keyboard (desktop, diabaikan bila modifier ditekan atau dialog terbuka): Spasi memulai/menjeda, panah kiri/kanan atau A/D pindah chapter, `+`/`-` zoom 0.25, `0` reset zoom, `F` layar penuh, `?` atau Shift+`/` membuka bantuan, `Esc` menutup bantuan atau keluar layar penuh.
 - Dialog bantuan: judul "Pintasan reader", daftar `kbd` untuk Spasi, panah/A-D, +/-, 0, F, ?, Esc, dan catatan perilaku auto-scroll, pinch, serta ketuk layar. Overlay `rgba(0,0,0,0.62)`, dialog lebar maksimal 28rem.

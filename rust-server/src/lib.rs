@@ -502,6 +502,55 @@ async fn api_pustaka(
     ok(json!({ "results": value, "has_more": has_more }))
 }
 
+async fn api_recommendations(
+    headers: HeaderMap,
+    Query(params): Query<HashMap<String, String>>,
+) -> Response {
+    let mut genres: Vec<String> = Vec::new();
+    for part in param(&params, "genres").split(',') {
+        let slug = util::normalize_genre_key(part.trim());
+        if slug.is_empty() || slug == "populer-update" || genres.contains(&slug) {
+            continue;
+        }
+        genres.push(slug);
+        if genres.len() >= 8 {
+            break;
+        }
+    }
+    if genres.is_empty() {
+        return error(StatusCode::BAD_REQUEST, "Missing query param: genres");
+    }
+
+    let limit = param(&params, "limit")
+        .parse::<i64>()
+        .unwrap_or(48)
+        .clamp(1, 60);
+    let filters = util::user_filters(&headers, Some(&params));
+
+    let mut groups = Vec::with_capacity(genres.len());
+    for genre in genres {
+        let genre_filter = format!("genre/{genre}");
+        let (results, has_more) = match collect_allowed_pages(
+            "",
+            &filters,
+            limit,
+            0,
+            |chunk, chunk_offset| db::query_pustaka("", &genre_filter, chunk, chunk_offset),
+        ) {
+            Ok(page) => page,
+            Err(err) => return error(StatusCode::INTERNAL_SERVER_ERROR, err),
+        };
+        let mut value = Value::Array(results);
+        translate_all(&mut value);
+        groups.push(json!({
+            "genre": genre,
+            "results": value,
+            "has_more": has_more,
+        }));
+    }
+    ok(json!({ "groups": groups }))
+}
+
 async fn api_search(headers: HeaderMap, Query(params): Query<HashMap<String, String>>) -> Response {
     // Fuzzy search berbiaya (kata x judul): batasi panjang dan jumlah kata.
     let query = param(&params, "q")
@@ -4942,6 +4991,7 @@ pub fn router() -> Router {
         .route("/api/home", get(api_home))
         .route("/api/genres", get(api_genres))
         .route("/api/pustaka", get(api_pustaka))
+        .route("/api/recommendations", get(api_recommendations))
         .route("/api/search", get(api_search))
         .route("/api/manga", get(api_manga))
         .route("/api/chapter", get(api_chapter))

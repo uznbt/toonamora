@@ -11,7 +11,7 @@ import {
   rememberCollectionTab,
   resolveCollectionTab,
 } from '../lib/collectionTab';
-import { readRecommendationCache } from '../lib/recommendations';
+import { readCurrentProfileSignature, readRecommendationCache } from '../lib/recommendations';
 import { readHomeCache } from '../lib/homeCache';
 import { createCatalogFilter } from '../lib/genreFilters';
 import { fetchHome } from '../lib/catalogApi';
@@ -36,28 +36,29 @@ function BookmarkDesktop() {
   const readingQueue = useReadingQueue();
 
   useEffect(() => {
+    let cancelled = false;
     const refreshLists = () => {
-      const savedBookmarks = JSON.parse(localStorage.getItem('komiku_bookmarks') || '[]');
+      const savedBookmarks = JSON.parse(localStorage.getItem('toonamora_bookmarks') || '[]');
       setBookmarks(savedBookmarks.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)));
 
-      const savedHistory = JSON.parse(localStorage.getItem('komiku_history') || '[]');
+      const savedHistory = JSON.parse(localStorage.getItem('toonamora_history') || '[]');
       setHistory(Array.isArray(savedHistory) ? savedHistory : []);
     };
 
-    refreshLists();
-    window.addEventListener('toonamora:bookmarks', refreshLists);
-    window.addEventListener('toonamora:history', refreshLists);
+    const refreshRecommendations = () => {
+      const { isAllowed } = createCatalogFilter();
+      const cachedRecs = readRecommendationCache(readCurrentProfileSignature());
+      if (cachedRecs?.data?.list?.length) {
+        setRecommendations({
+          ...cachedRecs.data,
+          list: cachedRecs.data.list.filter(isAllowed),
+        });
+        return;
+      }
+      setRecommendations(null);
 
-    const { isAllowed } = createCatalogFilter();
-    const cachedRecs = readRecommendationCache();
-    if (cachedRecs?.data?.list?.length) {
-      setRecommendations({
-        ...cachedRecs.data,
-        list: cachedRecs.data.list.filter(isAllowed),
-      });
-    } else {
       const processFallback = (data) => {
-        if (!data.sections) return;
+        if (cancelled || !data.sections) return;
 
         const rankSection = data.sections.find(s => s.isRanking);
         if (rankSection && rankSection.mingguan) {
@@ -74,13 +75,31 @@ function BookmarkDesktop() {
       } else {
         fetchHome()
           .then(data => processFallback(data))
-          .catch(err => console.error(err));
+          .catch(err => {
+            if (!cancelled) console.error(err);
+          });
       }
-    }
+    };
+
+    const refreshAll = () => {
+      refreshLists();
+      refreshRecommendations();
+    };
+
+    refreshAll();
+    window.addEventListener('toonamora:bookmarks', refreshAll);
+    window.addEventListener('toonamora:history', refreshAll);
+    window.addEventListener('toonamora:genres-changed', refreshRecommendations);
+    window.addEventListener('toonamora:settings', refreshRecommendations);
+    window.addEventListener('storage', refreshRecommendations);
 
     return () => {
-      window.removeEventListener('toonamora:bookmarks', refreshLists);
-      window.removeEventListener('toonamora:history', refreshLists);
+      cancelled = true;
+      window.removeEventListener('toonamora:bookmarks', refreshAll);
+      window.removeEventListener('toonamora:history', refreshAll);
+      window.removeEventListener('toonamora:genres-changed', refreshRecommendations);
+      window.removeEventListener('toonamora:settings', refreshRecommendations);
+      window.removeEventListener('storage', refreshRecommendations);
     };
   }, []);
 

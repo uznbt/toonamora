@@ -1,8 +1,8 @@
 import { chapterIdentityFromUrl } from './format';
 
-// Daftar chapter yang sudah pernah dibuka, dipisah dari komiku_history agar
+// Daftar chapter yang sudah pernah dibuka, dipisah dari toonamora_history agar
 // chapter lama tetap bertanda setelah riwayat bergeser ke chapter berikutnya.
-const READ_KEY = 'komiku_read_chapters';
+const READ_KEY = 'toonamora_read_chapters';
 const MAX_CHAPTERS_PER_MANGA = 3000;
 
 const chapterKey = (url) => {

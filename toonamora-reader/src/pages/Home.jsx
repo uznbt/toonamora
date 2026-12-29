@@ -23,7 +23,14 @@ import {
   primarySourceFor,
   sourceLabelFor,
 } from '../lib/format';
-import { buildProfileSignature, readRecommendationCache, writeRecommendationCache } from '../lib/recommendations';
+import {
+  buildCatalogFilterSignature,
+  buildProfileSignature,
+  fetchRecommendationCandidates,
+  readRecommendationCache,
+  RECOMMENDATION_CANDIDATES_PER_GENRE,
+  writeRecommendationCache,
+} from '../lib/recommendations';
 import { coverFullSize, coverHeroSize, proxyImageSrcSet } from '../lib/covers';
 import {
   createCatalogFilter,
@@ -78,7 +85,7 @@ const orderGenreSections = (sections, priority) => {
 
 function readDailyHeroCache() {
   try {
-    const parsed = JSON.parse(localStorage.getItem('komiku_daily_hero') || 'null');
+    const parsed = JSON.parse(localStorage.getItem('toonamora_daily_hero') || 'null');
     return parsed && typeof parsed === 'object' ? parsed : null;
   } catch {
     return null;
@@ -87,7 +94,7 @@ function readDailyHeroCache() {
 
 function readHeroDetailCache() {
   try {
-    const parsed = JSON.parse(localStorage.getItem('komiku_hero_detail_v1') || 'null');
+    const parsed = JSON.parse(localStorage.getItem('toonamora_hero_detail_v1') || 'null');
     if (parsed && typeof parsed.slug === 'string' && parsed.slug && parsed.data && typeof parsed.data === 'object') {
       return { slug: parsed.slug, data: parsed.data };
     }
@@ -107,6 +114,13 @@ const formatCompactCount = (value) => {
 
 const HERO_DESKTOP_WIDTHS = [640, 960, 1200, 1400];
 const HERO_DESKTOP_SIZES = '(min-width: 900px) 1200px, 100vw';
+
+const cleanBookmarkGenres = (...sources) => [...new Set(
+  sources
+    .flatMap((source) => (Array.isArray(source) ? source : []))
+    .map((genre) => String(genre || '').trim())
+    .filter(Boolean),
+)].slice(0, 30);
 
 export default function Home() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -142,14 +156,24 @@ export default function Home() {
   const [heroDetail, setHeroDetail] = useState(readHeroDetailCache);
   const [history, setHistory] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem('komiku_history') || '[]');
+      const parsed = JSON.parse(localStorage.getItem('toonamora_history') || '[]');
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
     }
   });
   const [bookmarks, setBookmarks] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem('komiku_bookmarks') || '[]');
+      const parsed = JSON.parse(localStorage.getItem('toonamora_bookmarks') || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [visits, setVisits] = useState(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem('toonamora_visits') || '[]');
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
     }
@@ -181,7 +205,7 @@ export default function Home() {
   );
   const { isGenreHidden, isAllowed, isTextHidden } = catalogFilter;
   const filterSignature = useMemo(
-    () => `${filterSettings.hiddenGenres.join('\u0001')}|${[...filterSettings.blockedSlugs].sort().join('\u0001')}`,
+    () => buildCatalogFilterSignature(filterSettings),
     [filterSettings],
   );
 
@@ -232,13 +256,16 @@ export default function Home() {
         return [];
       }
     };
-    const refreshBookmarks = () => setBookmarks(readList('komiku_bookmarks'));
-    const refreshHistory = () => setHistory(readList('komiku_history'));
+    const refreshBookmarks = () => setBookmarks(readList('toonamora_bookmarks'));
+    const refreshHistory = () => setHistory(readList('toonamora_history'));
+    const refreshVisits = () => setVisits(readList('toonamora_visits'));
     window.addEventListener('toonamora:bookmarks', refreshBookmarks);
     window.addEventListener('toonamora:history', refreshHistory);
+    window.addEventListener('toonamora:visits', refreshVisits);
     return () => {
       window.removeEventListener('toonamora:bookmarks', refreshBookmarks);
       window.removeEventListener('toonamora:history', refreshHistory);
+      window.removeEventListener('toonamora:visits', refreshVisits);
     };
   }, []);
 
@@ -247,15 +274,14 @@ export default function Home() {
 
   useEffect(() => {
     if (!isHomeView && !needsBookmarkSuggestions) return undefined;
-    const isSmartOn = localStorage.getItem('komiku_smart_recommendation') !== 'false';
+    const isSmartOn = localStorage.getItem('toonamora_smart_recommendation') !== 'false';
     if (!isSmartOn) {
       setRecommendations(null);
       setGenrePriority([]);
       return undefined;
     }
 
-    const visits = JSON.parse(localStorage.getItem('komiku_visits') || '[]');
-    const profileSignature = buildProfileSignature(history, bookmarks, visits);
+    const profileSignature = buildProfileSignature(history, bookmarks, visits, filterSignature);
 
     // === STEP 1: Build User Profile from READS + VISITS ===
     const now = Date.now();
@@ -273,7 +299,7 @@ export default function Home() {
       const combinedWeight = recencyWeight * engagementWeight;
 
       const t = mangaTypeFor(item);
-      if (typeCounts[t] !== undefined) typeCounts[t]++;
+      if (typeCounts[t] !== undefined) typeCounts[t] += combinedWeight;
 
       if (item.genres && item.genres.length > 0) {
         hasGenres = true;
@@ -298,7 +324,7 @@ export default function Home() {
       if (combinedWeight === 0) return;
 
       const t = mangaTypeFor(item);
-      if (typeCounts[t] !== undefined) typeCounts[t]++;
+      if (typeCounts[t] !== undefined) typeCounts[t] += combinedWeight;
 
       if (item.genres && item.genres.length > 0) {
         hasGenres = true;
@@ -321,7 +347,7 @@ export default function Home() {
       const combinedWeight = recencyWeight * 0.8; // bookmark = niat kuat
 
       const t = mangaTypeFor(item);
-      if (typeCounts[t] !== undefined) typeCounts[t]++;
+      if (typeCounts[t] !== undefined) typeCounts[t] += combinedWeight;
 
       // Bookmark mungkin tidak punya genres, coba extract dari visits
       let genres = item.genres || [];
@@ -354,69 +380,54 @@ export default function Home() {
       genreAffinity[g] = s / totalScore;
     });
 
-    // Lookup case-insensitive untuk mencocokkan genre kandidat dari DB.
+    // Lookup genre kandidat dari DB memakai kunci yang dinormalisasi.
     const genreLookup = {};
     Object.entries(genreAffinity).forEach(([g, affinity]) => {
-      genreLookup[g.toLowerCase()] = affinity;
+      const key = normalizeGenreKey(g) || g.toLowerCase();
+      genreLookup[key] = (genreLookup[key] || 0) + affinity;
     });
 
     // ALL genres sorted by affinity (highest first): semua genre dihitung!
     const sortedGenres = Object.entries(genreAffinity).sort((a, b) => b[1] - a[1]);
     const allGenres = sortedGenres.map(([g]) => g);
 
-    // Type preference
-    const preferredType = Object.entries(typeCounts).sort((a, b) => b[1] - a[1])[0][0];
+    // Type preference memakai bobot recency/engagement yang sama dengan profil.
+    const preferredType = Object.entries(typeCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || 'manga';
 
     // Section genre di beranda mengikuti urutan minat pembaca.
     setGenrePriority(allGenres);
 
-    const cached = readRecommendationCache();
-    if (cached && cached.signature === profileSignature) {
+    const cached = readRecommendationCache(profileSignature);
+    if (cached) {
       const filteredList = (cached.data.list || []).filter(isAllowed);
       setRecommendations({ ...cached.data, list: filteredList });
       return;
     }
 
+    const safeGenres = allGenres.filter(g => !isGenreHidden(g, g));
+    if (safeGenres.length === 0) {
+      setRecommendations(null);
+      return undefined;
+    }
+
     let cancelled = false;
     const controller = new AbortController();
+    setRecommendations(null);
 
-    // === STEP 3: Fetch candidates from ALL genres ===
+    // === STEP 3: Fetch candidates from ALL safe genres in one request ===
     const fetchRekomendasi = async () => {
       try {
         const historySlugs = new Set(history.map(h => h.slug));
         const allCandidates = new Map(); // slug -> manga object with score
 
-        // Fetch from ALL genres with a small worker pool: maksimal 3 request
-        // berjalan bersamaan, tanpa menunggu batch lain selesai dulu.
-        const safeGenres = allGenres.filter(g => !isGenreHidden(g, g));
-        const resultsByGenre = new Map();
-        const queue = [...safeGenres];
-        const worker = async () => {
-          while (!cancelled && !controller.signal.aborted) {
-            const genre = queue.shift();
-            if (!genre) return;
-            try {
-              const slug = genre.toLowerCase().replace(/\s+/g, '-');
-              const res = await fetch(
-                `/api/pustaka?genre=genre/${encodeURIComponent(slug)}`,
-                { signal: controller.signal },
-              );
-              const data = await readCatalogJson(res);
-              resultsByGenre.set(genre, { genre, results: data.results || [] });
-            } catch (err) {
-              if (isAbortError(err) || isCatalogRequiredError(err)) return;
-              console.error('Failed to fetch recommendation genre', genre, err);
-            }
-          }
-        };
-        await Promise.all(
-          Array.from({ length: Math.min(3, queue.length) }, () => worker()),
-        );
+        const groups = await fetchRecommendationCandidates(safeGenres, {
+          limit: RECOMMENDATION_CANDIDATES_PER_GENRE,
+          signal: controller.signal,
+        });
         if (cancelled) return;
 
-        safeGenres.forEach((genre) => {
-          const { results } = resultsByGenre.get(genre) || { results: [] };
-          const genreRank = allGenres.indexOf(genre);
+        groups.forEach(({ genre, results }) => {
+          const genreRank = Math.max(0, safeGenres.findIndex(g => normalizeGenreKey(g) === genre));
           // Rank bonus: #1 genre → 0.30, descending, min 0.05
           const rankBonus = Math.max(0.05, 0.30 - genreRank * 0.025);
 
@@ -432,7 +443,8 @@ export default function Home() {
               : [genre];
             let genreMatch = 0;
             candidateGenres.forEach(g => {
-              genreMatch += genreLookup[String(g).toLowerCase()] || 0;
+              const key = normalizeGenreKey(g) || String(g).toLowerCase();
+              genreMatch += genreLookup[key] || 0;
             });
             genreMatch = Math.min(1, genreMatch);
 
@@ -469,7 +481,7 @@ export default function Home() {
 
         if (cancelled || ranked.length === 0) return;
 
-        const topLabel = allGenres.slice(0, 2).join(' & ');
+        const topLabel = safeGenres.slice(0, 2).join(' & ');
         const recData = { genre: topLabel, list: ranked };
         setRecommendations(recData);
         writeRecommendationCache(recData, profileSignature);
@@ -485,7 +497,7 @@ export default function Home() {
       cancelled = true;
       controller.abort();
     };
-  }, [history, bookmarks, isHomeView, needsBookmarkSuggestions, filterSignature]);
+  }, [history, bookmarks, visits, isHomeView, needsBookmarkSuggestions, filterSignature, isGenreHidden, isAllowed]);
 
   useEffect(() => {
     let retryTimer = null;
@@ -702,7 +714,7 @@ export default function Home() {
     }
     const next = { seed: todaySeed, manga: dailyHeroManga };
     try {
-      localStorage.setItem('komiku_daily_hero', JSON.stringify(next));
+      localStorage.setItem('toonamora_daily_hero', JSON.stringify(next));
     } catch {
       /* localStorage can be unavailable; the hero still renders for this session. */
     }
@@ -711,7 +723,7 @@ export default function Home() {
 
   const toggleBookmark = (manga) => {
     if (!manga) return;
-    const saved = JSON.parse(localStorage.getItem('komiku_bookmarks') || '[]');
+    const saved = JSON.parse(localStorage.getItem('toonamora_bookmarks') || '[]');
     const cleanSlug = normalizeRouteSlug(manga.canonical_slug || manga.slug || '');
     const exists = saved.find(item => normalizeRouteSlug(item?.slug || '') === cleanSlug);
     let next;
@@ -737,10 +749,11 @@ export default function Home() {
         primarySource: primarySourceFor(info) || info.primarySource || '',
         sourceSlug: info.source_slug || '',
         sourceLabel: info.sourceLabel || (source ? sourceLabelFor(source) : ''),
+        genres: cleanBookmarkGenres(info.genres, manga.genres, info.db_genres, manga.db_genres),
         timestamp: Date.now(),
       }];
     }
-    localStorage.setItem('komiku_bookmarks', JSON.stringify(next));
+    localStorage.setItem('toonamora_bookmarks', JSON.stringify(next));
     setBookmarks(next);
     window.dispatchEvent(new Event('toonamora:bookmarks'));
   };
@@ -812,7 +825,7 @@ export default function Home() {
   useEffect(() => {
     if (!isHomeView || !activeHeroSlug || !activeHeroDetail) return;
     try {
-      localStorage.setItem('komiku_hero_detail_v1', JSON.stringify({
+      localStorage.setItem('toonamora_hero_detail_v1', JSON.stringify({
         slug: activeHeroSlug,
         data: {
           slug: activeHeroDetail.slug || activeHeroSlug,

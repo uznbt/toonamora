@@ -1,8 +1,8 @@
 // Posisi baca disimpan per chapter supaya membuka ulang chapter yang sama
 // langsung kembali ke halaman terakhir, bukan ke atas. Ukuran gambar ikut
 // dicatat agar tinggi halaman sudah pasti sebelum gambarnya selesai dimuat.
-const POSITIONS_KEY = 'komiku_reader_positions_v1';
-const SIZES_KEY = 'komiku_reader_page_sizes_v1';
+const POSITIONS_KEY = 'toonamora_reader_positions_v1';
+const SIZES_KEY = 'toonamora_reader_page_sizes_v1';
 const MAX_POSITIONS = 120;
 const MAX_SIZE_CHAPTERS = 40;
 

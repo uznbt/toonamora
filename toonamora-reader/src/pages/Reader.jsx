@@ -456,7 +456,7 @@ export default function Reader() {
   const [isAutoScrolling, setIsAutoScrolling] = useState(false);
   const [autoScrollHeld, setAutoScrollHeld] = useState(false);
   const [autoScrollSpeedIndex, setAutoScrollSpeedIndex] = useState(() => {
-    const saved = parseInt(localStorage.getItem('komiku_autoscroll_speed') || '2', 10);
+    const saved = parseInt(localStorage.getItem('toonamora_autoscroll_speed') || '2', 10);
     return Number.isInteger(saved) && saved >= 0 && saved < AUTO_SCROLL_SPEEDS.length ? saved : 2;
   });
   const [readerKeepAwake, setReaderKeepAwake] = useState(() => readReaderKeepAwake());
@@ -613,7 +613,7 @@ export default function Reader() {
     markChapterRead(slug, activeChapter.url);
     paintReadProgress(100);
     try {
-      const history = JSON.parse(localStorage.getItem('komiku_history') || '[]');
+      const history = JSON.parse(localStorage.getItem('toonamora_history') || '[]');
       if (!Array.isArray(history)) return;
       const idx = history.findIndex((item) => item?.slug === slug);
       const shortUrl = historyUrl(activeChapter.url);
@@ -643,7 +643,7 @@ export default function Reader() {
           timestamp: now,
         };
       }
-      localStorage.setItem('komiku_history', JSON.stringify(history.slice(0, 30)));
+      localStorage.setItem('toonamora_history', JSON.stringify(history.slice(0, 30)));
       window.dispatchEvent(new Event('toonamora:history'));
     } catch {
       // localStorage penuh atau diblokir: navigasi tetap berjalan.
@@ -786,7 +786,7 @@ export default function Reader() {
   // Ambil ulang kecepatan autoscroll tanpa memuat ulang halaman.
   useEffect(() => {
     const refreshSettings = () => {
-      const saved = parseInt(localStorage.getItem('komiku_autoscroll_speed') || '2', 10);
+      const saved = parseInt(localStorage.getItem('toonamora_autoscroll_speed') || '2', 10);
       if (Number.isInteger(saved) && saved >= 0 && saved < AUTO_SCROLL_SPEEDS.length) {
         setAutoScrollSpeedIndex(saved);
       }
@@ -799,14 +799,14 @@ export default function Reader() {
 
   const selectAutoScrollSpeed = useCallback((index) => {
     setAutoScrollSpeedIndex(index);
-    localStorage.setItem('komiku_autoscroll_speed', String(index));
+    localStorage.setItem('toonamora_autoscroll_speed', String(index));
     window.dispatchEvent(new Event('toonamora:settings'));
   }, []);
 
   const cycleAutoScrollSpeed = useCallback(() => {
     const next = (autoScrollSpeedIndex + 1) % AUTO_SCROLL_SPEEDS.length;
     setAutoScrollSpeedIndex(next);
-    localStorage.setItem('komiku_autoscroll_speed', String(next));
+    localStorage.setItem('toonamora_autoscroll_speed', String(next));
     window.dispatchEvent(new Event('toonamora:settings'));
   }, [autoScrollSpeedIndex]);
 
@@ -1563,7 +1563,7 @@ export default function Reader() {
   // chapter is reopened and reset when the visible chapter changes.
   useEffect(() => {
     if (!mangaInfo || !activeChapter) return;
-    const history = JSON.parse(localStorage.getItem('komiku_history') || '[]');
+    const history = JSON.parse(localStorage.getItem('toonamora_history') || '[]');
     const idx = history.findIndex(item => item.slug === slug);
     const previous = idx !== -1 ? history[idx] : null;
     const shortUrl = historyUrl(activeChapter.url);
@@ -1589,7 +1589,7 @@ export default function Reader() {
     const filtered = history.filter(item => item.slug !== slug);
     filtered.unshift(newItem);
 
-    localStorage.setItem('komiku_history', JSON.stringify(filtered.slice(0, 30)));
+    localStorage.setItem('toonamora_history', JSON.stringify(filtered.slice(0, 30)));
     window.dispatchEvent(new Event('toonamora:history'));
   }, [mangaInfo, activeChapter, slug, canonicalType, selectedSource, primarySource]);
 
@@ -1621,7 +1621,7 @@ export default function Reader() {
           progress = Math.min(100, Math.max(0, (scrolled / totalDistance) * 100));
         }
 
-        const history = JSON.parse(localStorage.getItem('komiku_history') || '[]');
+        const history = JSON.parse(localStorage.getItem('toonamora_history') || '[]');
         const idx = history.findIndex(item => item.slug === slug);
         const newProgress = Math.round(progress);
         paintReadProgress(newProgress);
@@ -1649,7 +1649,7 @@ export default function Reader() {
             history[idx].chapterUrl = shortUrl;
             history[idx].progress = newProgress;
             history[idx].timestamp = Date.now();
-            localStorage.setItem('komiku_history', JSON.stringify(history));
+            localStorage.setItem('toonamora_history', JSON.stringify(history));
             window.dispatchEvent(new Event('toonamora:history'));
           }
         }

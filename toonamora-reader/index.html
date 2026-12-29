@@ -34,7 +34,14 @@
     </script>
     <script>
       try {
-        const light = localStorage.getItem('komiku-theme') === 'light';
+        let theme = localStorage.getItem('toonamora-theme');
+        const legacyTheme = localStorage.getItem('komiku-theme');
+        if (theme === null && legacyTheme !== null) {
+          theme = legacyTheme;
+          localStorage.setItem('toonamora-theme', legacyTheme);
+        }
+        if (legacyTheme !== null) localStorage.removeItem('komiku-theme');
+        const light = theme === 'light';
         document.documentElement.classList.toggle('light', light);
         document.documentElement.style.colorScheme = light ? 'light' : 'dark';
         const meta = document.querySelector('meta[name="theme-color"]');

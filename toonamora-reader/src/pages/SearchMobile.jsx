@@ -6,7 +6,11 @@ import MangaCard from '../components/MangaCard';
 import GenreIndexSection from '../components/GenreIndexSection';
 import MangaTileSkeleton from '../components/MangaTileSkeleton';
 import GenreCardSkeleton from '../components/GenreCardSkeleton';
-import { readRecommendationCache } from '../lib/recommendations';
+import {
+  buildCatalogFilterSignature,
+  readCurrentProfileSignature,
+  readRecommendationCache,
+} from '../lib/recommendations';
 import { writeHomeCache } from '../lib/homeCache';
 import {
   catalogErrorText,
@@ -45,7 +49,7 @@ export default function SearchMobile() {
   );
   const { isAllowed, isGenreHidden } = catalogFilter;
   const filterSignature = useMemo(
-    () => `${filterSettings.hiddenGenres.join('\u0001')}|${[...filterSettings.blockedSlugs].sort().join('\u0001')}`,
+    () => buildCatalogFilterSignature(filterSettings),
     [filterSettings],
   );
   const searchKey = `${query}\u0001${filterSignature}`;
@@ -92,15 +96,17 @@ export default function SearchMobile() {
     if (query) return undefined; // Don't need recommendations if searching
     let cancelled = false;
     const controller = new AbortController();
-    const cached = readRecommendationCache();
+    const cached = readRecommendationCache(readCurrentProfileSignature());
     const parsedRecs = cached?.data;
-    if (parsedRecs) {
+    if (parsedRecs && Array.isArray(parsedRecs.list)) {
       try {
-        if (parsedRecs.list) {
-          parsedRecs.list = parsedRecs.list.filter(isAllowed);
-        }
-        setRecommendations(parsedRecs);
+        setRecommendations({
+          ...parsedRecs,
+          list: parsedRecs.list.filter(isAllowed),
+        });
       } catch (err) {}
+    } else {
+      setRecommendations(null);
     }
     
     // Fetch discovery sections

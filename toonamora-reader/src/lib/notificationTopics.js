@@ -9,7 +9,7 @@ export const NEW_SERIES_TOPIC = 'toonamora-new-series';
 
 function readBookmarks() {
   try {
-    return JSON.parse(localStorage.getItem('komiku_bookmarks') || '[]');
+    return JSON.parse(localStorage.getItem('toonamora_bookmarks') || '[]');
   } catch {
     return [];
   }
