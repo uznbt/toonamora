@@ -416,9 +416,9 @@ Fitur utamanya:
 - `GET /api/download_chapter?url=...` membuat PDF chapter: chapter Komiku
   diambil dari cache `web_chapter_pages` (buka chapter dulu di reader agar
   tersimpan), sedangkan Wurmz/CGBUM diambil dari sumber lalu ikut dicache.
-  Promo/iklan PDF difilter, potongan `*_partN` digabung vertikal, strip terlalu
-  tinggi dipotong di celah putih, lebar maksimal 1600 px, JPEG kualitas 90,
-  PDF 1.7 dengan metadata dan bookmark. Maksimal 300 halaman dan 128 MB gambar.
+  Potongan `*_partN` digabung vertikal, strip terlalu tinggi dipotong di celah
+  putih, lebar maksimal 1600 px, JPEG kualitas 90, PDF 1.7 dengan metadata dan
+  bookmark. Maksimal 300 halaman dan 128 MB gambar.
   Hanya satu proses PDF global; per IP dibatasi **2 chapter per hari (UTC)**
   dan jeda **120 detik** setelah berhasil (bisa diatur lewat
   `pdf_daily_limit`/`pdf_ip_cooldown_seconds` atau env

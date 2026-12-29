@@ -194,21 +194,20 @@ curl -X POST -H 'X-Toonamora-Tool-Token: TOKEN' \
 
 - `GET /api/proxy_image?url=...`: mengambil gambar dari host yang diizinkan,
   memblokir host tidak dikenal/SSRF, dan mencache di `storage/cache/images`.
-  Halaman promo tidak diblokir di reader. Respons memakai `Cache-Control`
-  publik + `immutable`, `ETag` (mendukung HTTP 304), serta
-  `CDN-Cache-Control`/`Cloudflare-CDN-Cache-Control` agar bisa dicache di edge.
+  Respons memakai `Cache-Control` publik + `immutable`, `ETag` (mendukung
+  HTTP 304), serta `CDN-Cache-Control`/`Cloudflare-CDN-Cache-Control` agar bisa
+  dicache di edge.
 - `GET /api/download_chapter?url=...`:
   - Chapter Komiku diambil dari cache `web_chapter_pages` (buka chapter di
     reader terlebih dahulu agar tersimpan di cache).
   - Chapter Wurmz/CGBUM diambil dari sumbernya lalu ikut dicache di
     `web_chapter_pages`; filter konten/usia tetap diterapkan pada detail,
     chapter, dan PDF.
-  - Promo/iklan difilter khusus untuk PDF. Potongan gambar `*_partN`
-    digabung vertikal menjadi satu halaman, strip yang terlalu tinggi
-    dipotong di celah putih, lebar maksimal 1600 px, JPEG kualitas 90, dan
-    output PDF 1.7 dengan metadata serta bookmark chapter. Maksimal 300
-    halaman dan total unduhan gambar dibatasi 128 MB; unduhan dihentikan bila
-    klien memutus koneksi.
+  - Potongan gambar `*_partN` digabung vertikal menjadi satu halaman, strip
+    yang terlalu tinggi dipotong di celah putih, lebar maksimal 1600 px, JPEG
+    kualitas 90, dan output PDF 1.7 dengan metadata serta bookmark chapter.
+    Maksimal 300 halaman dan total unduhan gambar dibatasi 128 MB; unduhan
+    dihentikan bila klien memutus koneksi.
   - Hanya satu proses PDF global yang boleh berjalan. Per IP dibatasi
     maksimal **2 chapter PDF per hari** (`pdf_daily_limit`, default 2) dan
     diberi jeda setelah berhasil (default 120 detik, atur lewat

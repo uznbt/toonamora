@@ -880,8 +880,7 @@ jobs:
             unduhan hanya memeriksa satu berkas per chapter, dan posisi chapter
             di Reader tidak dicari ulang di setiap render.
           - Halaman baca dan unduhan offline tidak lagi memblokir atau
-            menghapus gambar promo/iklan. Penyaringan promo kini hanya berlaku
-            saat ekspor PDF.
+            menghapus gambar promo/iklan.
 
           Periksa SHA256SUMS.txt untuk checksum semua berkas.
           EOF

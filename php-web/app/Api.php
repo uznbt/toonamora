@@ -1475,7 +1475,7 @@ final class Api
         $rawPages = is_array($chapter['pages'] ?? null) ? $chapter['pages'] : [];
         $pages = [];
         foreach ($rawPages as $page) {
-            if (!is_string($page) || Promo::isPromoUrl($page)) {
+            if (!is_string($page)) {
                 continue;
             }
             $pages[] = $page;

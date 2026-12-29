@@ -459,7 +459,7 @@ Reader adalah shell sendiri: navbar, rail, footer, dan bottom nav tab disembunyi
 - Auto-scroll dimulai atau dijeda lewat tombol ikon gulir di bottom nav; kecepatannya diatur lewat chip kecepatan di top bar desktop atau grid kecepatan di menu ponsel. Auto-scroll berhenti sendiri di dasar halaman. Menyentuh, menggulir, atau menekan tombol jeda menghentikan sementara, lalu lanjut otomatis setelah 2500 ms (`AUTO_SCROLL_RESUME_DELAY_MS`). Saat auto-scroll aktif di ponsel, ketukan stage menjeda dan menampilkan kontrol; menu ponsel juga menjeda.
 - Pintasan keyboard (desktop, diabaikan bila modifier ditekan atau dialog terbuka): Spasi memulai/menjeda, panah kiri/kanan atau A/D pindah chapter, `+`/`-` zoom 0.25, `0` reset zoom, `F` layar penuh, `?` atau Shift+`/` membuka bantuan, `Esc` menutup bantuan atau keluar layar penuh.
 - Dialog bantuan: judul "Pintasan reader", daftar `kbd` untuk Spasi, panah/A-D, +/-, 0, F, ?, Esc, dan catatan perilaku auto-scroll, pinch, serta ketuk layar. Overlay `rgba(0,0,0,0.62)`, dialog lebar maksimal 28rem.
-- Lembar menu ponsel: header sticky dengan judul chapter dan sub info, berisi posisi chapter, auto-scroll (Mulai/Jeda, kecepatan), kontrol kenyamanan native (layar tetap menyala, kunci orientasi), dan filter promo. Radius atas 8 px, tinggi maksimal `min(86dvh, 640px)`, latar solid, safe area.
+- Lembar menu ponsel: header sticky dengan judul chapter dan sub info, berisi posisi chapter, auto-scroll (Mulai/Jeda, kecepatan), dan kontrol kenyamanan native (layar tetap menyala, kunci orientasi). Radius atas 8 px, tinggi maksimal `min(86dvh, 640px)`, latar solid, safe area.
 
 ### Gate chapter
 

@@ -16,7 +16,6 @@ require_once __DIR__ . '/Http.php';
 require_once __DIR__ . '/Models.php';
 require_once __DIR__ . '/Aliases.php';
 require_once __DIR__ . '/Freshness.php';
-require_once __DIR__ . '/Promo.php';
 require_once __DIR__ . '/ImageCache.php';
 require_once __DIR__ . '/ImageProxy.php';
 require_once __DIR__ . '/WebPush.php';

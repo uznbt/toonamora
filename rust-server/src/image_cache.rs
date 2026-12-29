@@ -430,23 +430,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn promo_payload_is_cached_like_any_other_image() {
-        let root = temp_dir("promo-cache");
-        let url = "https://cdn4.wurmz.net/img/x.webp";
-        let bytes = crate::promo::synthetic_promo_jpeg(0);
-        assert_eq!(
-            write_to_checked(&root, url, &bytes, "image/jpeg").await,
-            CacheWriteOutcome::Stored
-        );
-        assert!(cache_path_in(&root, url).exists());
-        let cached = read_from(&root, url, Duration::from_secs(60))
-            .await
-            .expect("gambar promo tetap tersedia");
-        assert_eq!(cached.bytes, bytes);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[tokio::test]
     async fn cleanup_evicts_least_recently_used() {
         let root = temp_dir("lru");
         let old = "https://img.example/old.jpg";

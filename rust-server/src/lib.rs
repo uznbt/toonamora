@@ -13,7 +13,6 @@ pub mod install_channel;
 pub mod komiku;
 pub mod models;
 pub mod pdf;
-pub mod promo;
 pub mod root_guard;
 pub mod state;
 pub mod ui_sync;
@@ -1179,20 +1178,12 @@ async fn api_chapter(
     }
 }
 
-async fn download_page_image(url: &str, filter_promo: bool) -> Option<Vec<u8>> {
-    if filter_promo && promo::is_promo_url(url) {
-        return None;
-    }
+async fn download_page_image(url: &str) -> Option<Vec<u8>> {
     if validate_image_url(url).is_none() {
         return None;
     }
     match fetch_remote_image_with(url, IMAGE_DOWNLOAD_TIMEOUT, IMAGE_DOWNLOAD_ATTEMPTS).await {
-        Ok(FetchedImage { bytes, url, .. }) => {
-            if filter_promo
-                && (promo::is_promo_url(&url) || promo::is_promo_image_bytes(&bytes))
-            {
-                return None;
-            }
+        Ok(FetchedImage { bytes, .. }) => {
             if image_cache::cacheable_mime("", &bytes).is_none() {
                 return None;
             }
@@ -1203,7 +1194,7 @@ async fn download_page_image(url: &str, filter_promo: bool) -> Option<Vec<u8>> {
 }
 
 async fn download_image(url: &str) -> Option<Vec<u8>> {
-    download_page_image(url, false).await
+    download_page_image(url).await
 }
 
 fn safe_component(raw: &str) -> String {
@@ -2283,7 +2274,6 @@ async fn api_download_chapter(Query(params): Query<HashMap<String, String>>) -> 
             pages
                 .iter()
                 .filter_map(Value::as_str)
-                .filter(|page| !promo::is_promo_url(page))
                 .take(300)
                 .map(str::to_string)
                 .collect()
@@ -2295,7 +2285,7 @@ async fn api_download_chapter(Query(params): Query<HashMap<String, String>>) -> 
 
     let mut images: Vec<(usize, Vec<u8>)> = stream::iter(pages.into_iter().enumerate())
         .map(|(index, page)| async move {
-            (index, download_page_image(&page, true).await)
+            (index, download_page_image(&page).await)
         })
         .buffer_unordered(10)
         .filter_map(|(index, image)| async move { image.map(|image| (index, image)) })
@@ -2455,7 +2445,6 @@ async fn api_proxy_image(
 struct FetchedImage {
     bytes: Vec<u8>,
     content_type: String,
-    url: String,
 }
 
 const IMAGE_PROXY_TIMEOUT: Duration = Duration::from_secs(60);
@@ -2636,7 +2625,6 @@ async fn fetch_remote_image_with(
                     return Ok(FetchedImage {
                         bytes,
                         content_type,
-                        url: current_url,
                     });
                 }
                 Ok(_) => {
@@ -5084,7 +5072,7 @@ mod tests {
         ensure_offline_tile_manifest_sync, external_detail_from_value, freshness,
         image_response_no_store, is_local_request, is_loopback_request, is_tunnel_proxy_request,
         manga_type_label, normalized_chapter_url, offline_json, offline_page_data,
-        offline_thumbnail_target, offline_tile_manifest_available, parse_byte_range, promo,
+        offline_thumbnail_target, offline_tile_manifest_available, parse_byte_range,
         proxify_pages, proxy_image_response, push_client_ip, query_token, rate_limit_ip_key,
         read_offline_tile_manifest, redirect_image_target, request_has_app_token, safe_dist_path,
         serve_catchall, token_matches, util, validate_image_url,
@@ -5620,7 +5608,9 @@ mod tests {
         let dir = root.join("manga").join("chapter-1-abcd1234");
         std::fs::create_dir_all(&dir).unwrap();
 
-        std::fs::write(dir.join("001.jpg"), promo::synthetic_promo_jpeg(0)).unwrap();
+        image::RgbImage::from_pixel(144, 128, image::Rgb([200, 60, 60]))
+            .save(dir.join("001.jpg"))
+            .unwrap();
         image::RgbImage::from_pixel(30, 4500, image::Rgb([20, 150, 40]))
             .save(dir.join("002.jpg"))
             .unwrap();

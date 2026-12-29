@@ -4,7 +4,6 @@ declare(strict_types=1);
 final class ImageProxy
 {
     public const RESULT_OK = 'ok';
-    public const RESULT_PROMO = 'promo';
     public const RESULT_FAILED = 'failed';
     private const MAX_REDIRECTS = 10;
     private const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
@@ -426,9 +425,6 @@ final class ImageProxy
     /** @return array{status:string,bytes?:string} */
     public static function downloadPageImage(string $url): array
     {
-        if (Promo::isPromoUrl($url)) {
-            return ['status' => 'promo'];
-        }
         if (!self::isAllowedImageUrl($url)) {
             return ['status' => 'failed'];
         }
@@ -438,15 +434,9 @@ final class ImageProxy
         if (($remote['status'] ?? '') !== self::RESULT_OK || !isset($remote['bytes'])) {
             return ['status' => 'failed'];
         }
-        if (Promo::isPromoUrl((string)($remote['url'] ?? $url))) {
-            return ['status' => 'promo'];
-        }
         $body = (string)$remote['bytes'];
         if ($body === '') {
             return ['status' => 'failed'];
-        }
-        if (Promo::isPromoImageBytes($body)) {
-            return ['status' => 'promo'];
         }
         if (ImageCache::cacheableMime('', $body) === null) {
             return ['status' => 'failed'];
@@ -472,12 +462,8 @@ final class ImageProxy
         $queue = [];
         $budget = (object)['bytes' => 0, 'max' => self::MAX_PDF_TOTAL_BYTES, 'handles' => [], 'exceeded' => false];
         foreach (array_values($urls) as $index => $url) {
-            if (Promo::isPromoUrl($url)) {
-                $results[$index] = ['status' => 'promo'];
-                continue;
-            }
             $cached = ImageCache::read($url);
-            if ($cached !== null && !Promo::isPromoImageBytes($cached['bytes'])) {
+            if ($cached !== null) {
                 $budget->bytes += strlen($cached['bytes']);
                 if ($budget->bytes > $budget->max) {
                     $budget->exceeded = true;
@@ -599,12 +585,8 @@ final class ImageProxy
                     if ($effective === '') {
                         $effective = (string)$entry['url'];
                     }
-                    if (Promo::isPromoUrl($effective)) {
-                        $result = ['status' => 'promo'];
-                    } elseif (!self::isAllowedImageUrl($effective)) {
+                    if (!self::isAllowedImageUrl($effective)) {
                         $result = ['status' => 'failed'];
-                    } elseif (Promo::isPromoImageBytes($body)) {
-                        $result = ['status' => 'promo'];
                     } elseif (ImageCache::cacheableMime('', $body) === null) {
                         $result = ['status' => 'failed'];
                     } else {
