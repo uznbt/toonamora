@@ -27,9 +27,10 @@ final class ImageCache
         return $mb * 1024 * 1024;
     }
 
-    public static function pathFor(string $url): string
+    public static function pathFor(string $url, ?int $width = null): string
     {
-        $digest = hash('sha256', $url);
+        $key = $width === null ? $url : $url . "\n#w=" . $width . '&f=webp';
+        $digest = hash('sha256', $key);
         return Config::imageCacheDir() . '/' . substr($digest, 0, 2) . '/' . $digest . '.img';
     }
 
@@ -107,9 +108,9 @@ final class ImageCache
     }
 
     /** @return array{bytes:string,content_type:string}|null */
-    public static function read(string $url): ?array
+    public static function read(string $url, ?int $width = null): ?array
     {
-        $path = self::pathFor($url);
+        $path = self::pathFor($url, $width);
         if (!is_file($path)) {
             return null;
         }
@@ -130,9 +131,9 @@ final class ImageCache
     }
 
     /** @return array{bytes:string,content_type:string}|null */
-    public static function readStale(string $url): ?array
+    public static function readStale(string $url, ?int $width = null): ?array
     {
-        $path = self::pathFor($url);
+        $path = self::pathFor($url, $width);
         if (!is_file($path)) {
             return null;
         }
@@ -148,13 +149,13 @@ final class ImageCache
         return $cached;
     }
 
-    public static function writeChecked(string $url, string $bytes, string $contentType): string
+    public static function writeChecked(string $url, string $bytes, string $contentType, ?int $width = null): string
     {
         $mime = self::cacheableMime($contentType, $bytes);
         if ($mime === null) {
             return self::OUTCOME_FAILED;
         }
-        $path = self::pathFor($url);
+        $path = self::pathFor($url, $width);
         $dir = dirname($path);
         if (!Config::ensureDir($dir)) {
             return self::OUTCOME_FAILED;
@@ -171,14 +172,14 @@ final class ImageCache
         return self::OUTCOME_STORED;
     }
 
-    public static function write(string $url, string $bytes, string $contentType): bool
+    public static function write(string $url, string $bytes, string $contentType, ?int $width = null): bool
     {
-        return self::writeChecked($url, $bytes, $contentType) === self::OUTCOME_STORED;
+        return self::writeChecked($url, $bytes, $contentType, $width) === self::OUTCOME_STORED;
     }
 
-    public static function remove(string $url): void
+    public static function remove(string $url, ?int $width = null): void
     {
-        $path = self::pathFor($url);
+        $path = self::pathFor($url, $width);
         if (is_file($path)) {
             @unlink($path);
         }

@@ -9,6 +9,125 @@ final class ImageProxy
     private const MAX_REDIRECTS = 10;
     private const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
     public const MAX_PDF_TOTAL_BYTES = 128 * 1024 * 1024;
+    private const RESIZE_WIDTHS = [
+        80, 120, 160, 200, 240, 280, 320, 360, 400, 480,
+        560, 640, 720, 800, 960, 1080, 1200, 1400, 1600, 1920,
+    ];
+    private const RESIZE_MAX_PIXELS = 12_000_000;
+    private const RESIZE_QUALITY = 78;
+
+    /** Hanya lebar yang dikenal yang diterima; nilai lain diabaikan. */
+    private static function requestedWidth(string $raw): ?int
+    {
+        $raw = trim($raw);
+        if ($raw === '' || !ctype_digit($raw)) {
+            return null;
+        }
+        $width = (int)$raw;
+        return in_array($width, self::RESIZE_WIDTHS, true) ? $width : null;
+    }
+
+    /**
+     * Konversi gambar raster ke WebP berukuran lebar tertentu. Mengembalikan
+     * null bila resize tidak aman/tidak didukung agar pemanggil menyajikan
+     * gambar asli (GIF animasi, sumber sudah cukup kecil, atau GD gagal).
+     */
+    private static function resizeToWebp(string $bytes, string $sourceMime, int $width): ?string
+    {
+        if ($sourceMime === 'image/gif') {
+            return null;
+        }
+        if (!function_exists('getimagesizefromstring')
+            || !function_exists('imagecreatefromstring')
+            || !function_exists('imagewebp')) {
+            return null;
+        }
+        $info = @getimagesizefromstring($bytes);
+        if (!is_array($info)) {
+            return null;
+        }
+        $sourceWidth = (int)($info[0] ?? 0);
+        $sourceHeight = (int)($info[1] ?? 0);
+        if ($sourceWidth <= 0 || $sourceHeight <= 0 || $width <= 0) {
+            return null;
+        }
+        if ($width >= $sourceWidth) {
+            return null;
+        }
+        $targetHeight = max(1, (int)round($sourceHeight * ($width / $sourceWidth)));
+        // Batasi gabungan piksel sumber + target agar puncak memori GD tetap
+        // aman di bawah memory_limit 128M.
+        if ($sourceWidth * $sourceHeight + $width * $targetHeight > self::RESIZE_MAX_PIXELS) {
+            return null;
+        }
+        $source = @imagecreatefromstring($bytes);
+        if ($source === false) {
+            return null;
+        }
+        $target = @imagecreatetruecolor($width, $targetHeight);
+        if ($target === false) {
+            imagedestroy($source);
+            return null;
+        }
+        imagealphablending($target, false);
+        imagesavealpha($target, true);
+        $transparent = imagecolorallocatealpha($target, 0, 0, 0, 127);
+        if ($transparent !== false) {
+            imagefilledrectangle($target, 0, 0, $width - 1, $targetHeight - 1, $transparent);
+        }
+        $copied = @imagecopyresampled(
+            $target,
+            $source,
+            0,
+            0,
+            0,
+            0,
+            $width,
+            $targetHeight,
+            $sourceWidth,
+            $sourceHeight
+        );
+        imagedestroy($source);
+        if (!$copied) {
+            imagedestroy($target);
+            return null;
+        }
+        ob_start();
+        $encoded = @imagewebp($target, null, self::RESIZE_QUALITY);
+        $output = ob_get_clean();
+        imagedestroy($target);
+        if (!$encoded || !is_string($output) || $output === '') {
+            return null;
+        }
+        if (ImageCache::detectMime($output) !== 'image/webp') {
+            return null;
+        }
+        return $output;
+    }
+
+    private static function sendVariantOrOriginal(string $imgUrl, int $width, string $bytes, string $contentType): void
+    {
+        $resized = self::resizeToWebp($bytes, $contentType, $width);
+        if ($resized !== null) {
+            ImageCache::writeChecked($imgUrl, $resized, 'image/webp', $width);
+            self::send($resized, 'image/webp');
+        }
+        self::send($bytes, $contentType);
+    }
+
+    private static function sendStaleFallback(string $imgUrl, ?int $width): void
+    {
+        if ($width !== null) {
+            $staleVariant = ImageCache::readStale($imgUrl, $width);
+            if ($staleVariant !== null) {
+                self::send($staleVariant['bytes'], $staleVariant['content_type']);
+            }
+        }
+        $stale = ImageCache::readStale($imgUrl);
+        if ($stale !== null) {
+            self::send($stale['bytes'], $stale['content_type']);
+        }
+    }
 
     /** Opsi curl: hanya HTTP(S) dan hentikan unduhan raksasa sebelum memori habis. */
     private static function limits(?stdClass $budget = null): array
@@ -254,14 +373,31 @@ final class ImageProxy
             Http::error(403, 'Domain not allowed (SSRF Protection)');
         }
 
-        $cached = ImageCache::read($imgUrl);
-        if ($cached !== null) {
-            self::send($cached['bytes'], $cached['content_type']);
+        $width = self::requestedWidth(Http::query('w'));
+
+        if ($width !== null) {
+            $variant = ImageCache::read($imgUrl, $width);
+            if ($variant !== null) {
+                self::send($variant['bytes'], $variant['content_type']);
+            }
+        } else {
+            $cached = ImageCache::read($imgUrl);
+            if ($cached !== null) {
+                self::send($cached['bytes'], $cached['content_type']);
+            }
         }
 
         // Hanya cache miss yang dihitung; batasnya longgar untuk pembaca normal.
         if (!RateLimit::allow('proxy_miss', Http::clientIp(), 1500, 600)) {
             Http::error(429, 'Terlalu banyak permintaan.', ['Retry-After' => '600']);
+        }
+
+        // Varian bisa dibuat dari cache gambar asli tanpa mengunduh ulang.
+        if ($width !== null) {
+            $original = ImageCache::read($imgUrl);
+            if ($original !== null) {
+                self::sendVariantOrOriginal($imgUrl, $width, $original['bytes'], $original['content_type']);
+            }
         }
 
         // Timeout long enough for a chapter page on a slow mobile connection.
@@ -270,20 +406,17 @@ final class ImageProxy
             $bytes = (string)$remote['bytes'];
             $contentType = ImageCache::cacheableMime((string)$remote['content_type'], $bytes);
             if ($contentType === null) {
-                $stale = ImageCache::readStale($imgUrl);
-                if ($stale !== null) {
-                    self::send($stale['bytes'], $stale['content_type']);
-                }
+                self::sendStaleFallback($imgUrl, $width);
                 Http::error(502, 'Upstream bukan gambar yang valid');
             }
             ImageCache::writeChecked($imgUrl, $bytes, $contentType);
+            if ($width !== null) {
+                self::sendVariantOrOriginal($imgUrl, $width, $bytes, $contentType);
+            }
             self::send($bytes, $contentType);
         }
 
-        $stale = ImageCache::readStale($imgUrl);
-        if ($stale !== null) {
-            self::send($stale['bytes'], $stale['content_type']);
-        }
+        self::sendStaleFallback($imgUrl, $width);
         error_log('[TOONAMORA] proxy_image: ' . (string)($remote['error'] ?? '?'));
         Http::error(502, 'Gagal mengambil gambar');
     }
