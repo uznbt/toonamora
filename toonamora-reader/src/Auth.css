@@ -888,6 +888,142 @@ html.light .account-page {
   line-height: 1.55;
 }
 
+.account-mal-issues {
+  margin-top: 0.7rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid color-mix(in srgb, var(--ui-border) 70%, transparent);
+}
+
+.account-mal-issues-title {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.account-mal-issues-list,
+.account-mal-list {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0.55rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-mal-issues-list li {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.account-mal-issue-title {
+  color: var(--ui-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.account-mal-item {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  padding: 0.55rem 0;
+  border-top: 1px solid color-mix(in srgb, var(--ui-border) 55%, transparent);
+}
+
+.account-mal-item:first-child { border-top: 0; padding-top: 0; }
+
+.account-mal-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.25rem 0.5rem;
+}
+
+.account-mal-item-title {
+  min-width: 0;
+  color: var(--ui-text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.account-mal-item-meta {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.account-mal-badge {
+  flex: 0 0 auto;
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.account-mal-badge.is-ok {
+  background: color-mix(in srgb, var(--account-ok) 12%, transparent);
+  color: var(--account-ok);
+}
+
+.account-mal-badge.is-warn {
+  background: color-mix(in srgb, var(--account-warn) 14%, transparent);
+  color: var(--account-warn);
+}
+
+.account-mal-badge.is-error {
+  background: color-mix(in srgb, var(--ui-danger) 12%, transparent);
+  color: var(--ui-danger);
+}
+
+.account-mal-badge.is-muted {
+  background: color-mix(in srgb, var(--ui-muted) 12%, transparent);
+  color: var(--ui-muted);
+}
+
+.account-mal-candidates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+.account-mal-candidate {
+  min-height: 2rem;
+  max-width: 100%;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--ui-border) 85%, transparent);
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--ui-text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+@media (hover: hover) {
+  .account-mal-candidate:hover:not(:disabled) {
+    border-color: var(--ui-accent);
+    background: color-mix(in srgb, var(--ui-accent) 8%, transparent);
+  }
+}
+
+.account-mal-candidate:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.account-mal-items { margin-top: 0.7rem; }
+
 .account-inline-errors {
   display: grid;
   gap: 0.35rem;

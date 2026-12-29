@@ -147,6 +147,18 @@ final class Api
                 self::requireMethod($method, 'POST');
                 self::apiMalSync();
                 return;
+            case '/api/mal/items':
+                self::requireGet($method);
+                self::apiMalItems();
+                return;
+            case '/api/mal/mapping':
+                self::requireMethod($method, 'POST');
+                self::apiMalMapping();
+                return;
+            case '/api/mal/import':
+                self::requireMethod($method, 'POST');
+                self::apiMalImport();
+                return;
             case '/api/mal/disconnect':
                 self::requireMethod($method, 'POST');
                 self::apiMalDisconnect();
@@ -2010,7 +2022,75 @@ final class Api
                 throw new MalValidationException('JSON tidak valid.');
             }
             $items = is_array($body) ? ($body['items'] ?? null) : null;
-            return Mal::sync($userId, $items);
+            $force = is_array($body) && filter_var($body['force'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            return Mal::sync($userId, $items, $force);
+        });
+    }
+
+    private static function apiMalItems(): void
+    {
+        if (!Mal::configured()) {
+            self::malNotConfigured();
+            return;
+        }
+        self::runMalEndpoint(static function (): array {
+            $userId = Mal::authenticateRequest();
+            return Mal::items($userId);
+        });
+    }
+
+    private static function apiMalMapping(): void
+    {
+        if (!Mal::configured()) {
+            self::malNotConfigured();
+            return;
+        }
+        self::runMalEndpoint(static function (): array {
+            $userId = Mal::authenticateRequest();
+            if (!RateLimit::allow('mal_mapping', $userId, 60, 60)) {
+                Http::json(429, [
+                    'error' => 'Terlalu banyak permintaan. Coba lagi sebentar lagi.',
+                    'code' => 'rate_limited',
+                ], ['Retry-After' => '60']);
+            }
+            [$ok, $body] = self::jsonPayload();
+            if (!$ok || !is_array($body)) {
+                throw new MalValidationException('JSON tidak valid.');
+            }
+            $slug = is_string($body['slug'] ?? null) ? $body['slug'] : '';
+            $malId = $body['mal_id'] ?? null;
+            if (!is_int($malId) && !(is_string($malId) && ctype_digit($malId))) {
+                throw new MalValidationException('ID manga MyAnimeList tidak valid.');
+            }
+            return Mal::setMapping($userId, $slug, (int)$malId);
+        });
+    }
+
+    private static function apiMalImport(): void
+    {
+        if (!Mal::configured()) {
+            self::malNotConfigured();
+            return;
+        }
+        self::runMalEndpoint(static function (): array {
+            $userId = Mal::authenticateRequest();
+            if (!RateLimit::allow('mal_import', $userId, 60, 60)) {
+                Http::json(429, [
+                    'error' => 'Terlalu banyak permintaan impor. Coba lagi sebentar lagi.',
+                    'code' => 'rate_limited',
+                ], ['Retry-After' => '60']);
+            }
+            [$ok, $body] = self::jsonPayload();
+            if (!$ok) {
+                throw new MalValidationException('JSON tidak valid.');
+            }
+            $offset = is_array($body) && is_numeric($body['offset'] ?? null)
+                ? (int)$body['offset']
+                : 0;
+            $limit = is_array($body) && is_numeric($body['limit'] ?? null)
+                ? (int)$body['limit']
+                : 100;
+            return Mal::importList($userId, $offset, $limit);
         });
     }
 

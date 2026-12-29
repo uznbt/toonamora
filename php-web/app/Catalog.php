@@ -10,6 +10,8 @@ final class Catalog
     private static ?array $searchDocs = null;
     /** @var array<string,array<string,mixed>|null> */
     private static array $detailMemo = [];
+    /** @var array<int,array<string,mixed>>|null */
+    private static ?array $titleIndexRows = null;
 
     /** @return array<string,mixed>|null */
     public static function readDetailExact(string $slug): ?array
@@ -76,6 +78,43 @@ final class Catalog
     public static function clearDetailMemo(): void
     {
         self::$detailMemo = [];
+        self::$titleIndexRows = null;
+    }
+
+    /**
+     * Baris ringan untuk mencocokkan judul MAL ke katalog tanpa memuat semua
+     * metadata/chapter. Di-cache per permintaan.
+     *
+     * @return array<int,array{slug:string,title:string,alt_title:string,manga_type:string}>
+     */
+    public static function titleIndexRows(): array
+    {
+        if (self::$titleIndexRows !== null) {
+            return self::$titleIndexRows;
+        }
+        try {
+            $rows = Db::all(
+                'SELECT m.slug, m.title, m.alt_title, m.manga_type
+                 FROM web_manga_detail m
+                 WHERE ' . Aliases::canonicalCondition('m')
+            );
+        } catch (Throwable) {
+            $rows = [];
+        }
+        $out = [];
+        foreach ($rows as $row) {
+            $slug = trim((string)($row['slug'] ?? ''));
+            if ($slug === '') {
+                continue;
+            }
+            $out[] = [
+                'slug' => $slug,
+                'title' => (string)($row['title'] ?? ''),
+                'alt_title' => (string)($row['alt_title'] ?? ''),
+                'manga_type' => (string)($row['manga_type'] ?? ''),
+            ];
+        }
+        return self::$titleIndexRows = $out;
     }
 
     public static function tableExists(string $table): bool

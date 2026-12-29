@@ -4133,8 +4133,12 @@ async fn api_mal_proxy(request: Request) -> Response {
     let path = request.uri().path().to_string();
     let method = request.method().clone();
     let expected_method = match path.as_str() {
-        "/api/mal/status" => Method::GET,
-        "/api/mal/connect" | "/api/mal/sync" | "/api/mal/disconnect" => Method::POST,
+        "/api/mal/status" | "/api/mal/items" => Method::GET,
+        "/api/mal/connect"
+        | "/api/mal/sync"
+        | "/api/mal/disconnect"
+        | "/api/mal/mapping"
+        | "/api/mal/import" => Method::POST,
         _ => {
             return mal_proxy_error(
                 StatusCode::NOT_FOUND,

@@ -129,6 +129,8 @@ CREATE TABLE IF NOT EXISTS web_mal_mappings (
   matched_title VARCHAR(512) NULL DEFAULT NULL,
   score DECIMAL(5,4) NOT NULL DEFAULT 0,
   num_chapters INT NOT NULL DEFAULT 0,
+  mapping_status VARCHAR(24) NOT NULL DEFAULT '',
+  candidates_json MEDIUMTEXT NULL,
   updated_at BIGINT NOT NULL,
   PRIMARY KEY (slug),
   KEY idx_web_mal_mappings_id (mal_manga_id)
@@ -137,9 +139,14 @@ CREATE TABLE IF NOT EXISTS web_mal_mappings (
 CREATE TABLE IF NOT EXISTS web_mal_sync_state (
   user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   slug VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
-  mal_manga_id INT NOT NULL,
+  mal_manga_id INT NOT NULL DEFAULT 0,
   last_progress INT NOT NULL DEFAULT 0,
   last_status VARCHAR(24) NOT NULL DEFAULT '',
+  local_title VARCHAR(512) NULL DEFAULT NULL,
+  last_result VARCHAR(24) NOT NULL DEFAULT '',
+  last_reason VARCHAR(64) NOT NULL DEFAULT '',
+  bookmarked TINYINT NOT NULL DEFAULT 0,
+  imported_progress INT NOT NULL DEFAULT 0,
   updated_at BIGINT NOT NULL,
   PRIMARY KEY (user_id, slug),
   KEY idx_web_mal_sync_mal (user_id, mal_manga_id)

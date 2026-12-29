@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { ensureSupabase, getSupabase } from './supabase';
-import { chapterNumberFromUrl } from './format';
+import { chapterIdentityFromUrl, chapterNumberFromUrl } from './format';
 import { isDesktopShell, isNativeShell } from './mobileApp';
 
 const READ_KEY = 'toonamora_read_chapters';
+const BOOKMARKS_KEY = 'toonamora_bookmarks';
 const SYNCED_PREFIX = 'toonamora_mal_synced_v2:';
 const BATCH_SIZE = 5;
 const AUTO_SYNC_DEBOUNCE_MS = 2500;
@@ -43,6 +44,9 @@ function initialState() {
     lastSyncAt: null,
     lastSyncError: null,
     lastResult: null,
+    lastImportResult: null,
+    items: [],
+    itemsLoaded: false,
     error: '',
   };
 }
@@ -211,8 +215,20 @@ function readSyncedMap(userId) {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     const out = {};
     for (const [slug, value] of Object.entries(parsed)) {
-      const number = Number(value);
-      if (slug && Number.isFinite(number) && number >= 1) out[slug] = Math.floor(number);
+      if (!slug) continue;
+      let progress = 0;
+      let bookmarked = false;
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        const number = Number(value.progress);
+        if (Number.isFinite(number) && number >= 1) progress = Math.floor(number);
+        bookmarked = Boolean(value.bookmarked);
+      } else {
+        const number = Number(value);
+        if (Number.isFinite(number) && number >= 1) progress = Math.floor(number);
+      }
+      if (progress >= 1 || bookmarked) {
+        out[slug] = { progress, bookmarked };
+      }
     }
     return out;
   } catch {
@@ -237,17 +253,123 @@ export function clearMalSyncMap(userId) {
   }
 }
 
+function readBookmarkSlugs() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(BOOKMARKS_KEY) || '[]');
+    const slugs = new Set();
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        if (item && typeof item.slug === 'string' && item.slug) {
+          slugs.add(item.slug);
+        }
+      }
+    }
+    return slugs;
+  } catch {
+    return new Set();
+  }
+}
+
 function unsyncedItems(userId, forceAll) {
   const snapshot = readProgressSnapshot();
   const synced = readSyncedMap(userId);
+  const bookmarks = readBookmarkSlugs();
+  const slugs = new Set([...Object.keys(snapshot), ...bookmarks]);
   const items = [];
-  for (const [slug, maxRead] of Object.entries(snapshot)) {
-    const previous = synced[slug] || 0;
-    if (forceAll || maxRead > previous) {
-      items.push({ slug, max_read: maxRead });
+  for (const slug of slugs) {
+    const maxRead = snapshot[slug] || 0;
+    const bookmarked = bookmarks.has(slug);
+    const previous = synced[slug] || { progress: 0, bookmarked: false };
+    const progressChanged = maxRead > previous.progress;
+    const bookmarkChanged = bookmarked && !previous.bookmarked;
+    if (forceAll || progressChanged || bookmarkChanged) {
+      items.push({ slug, max_read: maxRead, bookmarked });
     }
   }
   return items;
+}
+
+function applyImportedEntries(entries, userId) {
+  if (!Array.isArray(entries) || entries.length === 0) return;
+  const readStore = readReadStore();
+  let readChanged = false;
+  let bookmarksChanged = false;
+  let bookmarks = [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem(BOOKMARKS_KEY) || '[]');
+    if (Array.isArray(parsed)) bookmarks = parsed;
+  } catch {
+    bookmarks = [];
+  }
+  const synced = userId ? readSyncedMap(userId) : null;
+  let syncedChanged = false;
+  for (const entry of entries) {
+    if (!entry || typeof entry.slug !== 'string' || !entry.slug) continue;
+    const slug = entry.slug;
+    const keys = Array.isArray(entry.chapter_keys)
+      ? entry.chapter_keys.filter((key) => typeof key === 'string' && key.trim())
+      : [];
+    if (keys.length > 0) {
+      const existing = Array.isArray(readStore[slug]) ? [...readStore[slug]] : [];
+      const seen = new Set(existing.map((key) => chapterIdentityFromUrl(key) || String(key).toLowerCase()));
+      for (const key of keys) {
+        const identity = chapterIdentityFromUrl(key) || String(key).toLowerCase();
+        if (!identity || seen.has(identity)) continue;
+        seen.add(identity);
+        existing.push(key);
+        readChanged = true;
+      }
+      if (existing.length > 0) readStore[slug] = existing.slice(-3000);
+    }
+    const bookmark = entry.bookmark_data;
+    if (
+      bookmark
+      && typeof bookmark === 'object'
+      && typeof bookmark.slug === 'string'
+      && bookmark.slug
+      && !bookmarks.some((item) => item && item.slug === bookmark.slug)
+    ) {
+      bookmarks = [bookmark, ...bookmarks];
+      bookmarksChanged = true;
+    }
+    if (synced) {
+      const progressValue = Number(entry.target_progress ?? entry.imported_progress ?? 0);
+      const progress = Number.isFinite(progressValue) && progressValue >= 1
+        ? Math.floor(progressValue)
+        : 0;
+      const previous = synced[slug] || { progress: 0, bookmarked: false };
+      const next = {
+        progress: Math.max(previous.progress, progress),
+        bookmarked: previous.bookmarked || Boolean(bookmark) || Boolean(entry.bookmarked),
+      };
+      if (next.progress !== previous.progress || next.bookmarked !== previous.bookmarked) {
+        synced[slug] = next;
+        syncedChanged = true;
+      }
+    }
+  }
+  try {
+    if (readChanged) {
+      localStorage.setItem(READ_KEY, JSON.stringify(readStore));
+    }
+  } catch {
+    // penyimpanan penuh: abaikan
+  }
+  try {
+    if (bookmarksChanged) {
+      localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(bookmarks));
+    }
+  } catch {
+    // penyimpanan penuh: abaikan
+  }
+  if (userId && syncedChanged) {
+    writeSyncedMap(userId, synced);
+  }
+  if (typeof window !== 'undefined') {
+    if (readChanged) window.dispatchEvent(new Event('toonamora:read-chapters'));
+    if (bookmarksChanged) window.dispatchEvent(new Event('toonamora:bookmarks'));
+    if (readChanged || bookmarksChanged) window.dispatchEvent(new Event('toonamora:sync-applied'));
+  }
 }
 
 function normalizeStatus(data) {
@@ -361,15 +483,44 @@ export async function disconnectMal(userId) {
 
 let activeSync = null;
 
+export async function refreshMalItems(userId) {
+  if (!userId || !isMalSupported()) return [];
+  try {
+    const data = await requestMal('/api/mal/items', { method: 'GET', timeoutMs: 15000 });
+    const items = Array.isArray(data.items) ? data.items : [];
+    updateMalState({ items, itemsLoaded: true });
+    return items;
+  } catch {
+    updateMalState({ itemsLoaded: true });
+    return malState.items;
+  }
+}
+
+export async function saveMalMapping(userId, slug, malId) {
+  if (!userId || !isMalSupported()) {
+    throw new MalApiError('Integrasi MyAnimeList belum tersedia di versi aplikasi ini.', 'unsupported');
+  }
+  const data = await requestMal('/api/mal/mapping', {
+    method: 'POST',
+    body: { slug, mal_id: malId },
+    timeoutMs: 30000,
+  });
+  await refreshMalItems(userId);
+  return data;
+}
+
 export async function syncMalNow(userId, { forceAll = false } = {}) {
   if (!userId || !isMalSupported()) return null;
   if (activeSync) return activeSync;
+
+  const force = forceAll;
 
   const task = (async () => {
     const items = unsyncedItems(userId, forceAll);
     if (items.length === 0) {
       const result = {
         synced: 0,
+        imported: 0,
         skipped: 0,
         failed: 0,
         total: 0,
@@ -386,16 +537,18 @@ export async function syncMalNow(userId, { forceAll = false } = {}) {
 
     updateMalState({ phase: 'syncing', error: '' });
     let totalSynced = 0;
+    let totalImported = 0;
     let totalSkipped = 0;
     let totalFailed = 0;
     let lastData = null;
+    const importedEntries = [];
 
     try {
       for (let offset = 0; offset < items.length; offset += BATCH_SIZE) {
         const batch = items.slice(offset, offset + BATCH_SIZE);
         const data = await requestMal('/api/mal/sync', {
           method: 'POST',
-          body: { items: batch },
+          body: { items: batch, force },
           timeoutMs: 45000,
         });
         lastData = data;
@@ -409,18 +562,33 @@ export async function syncMalNow(userId, { forceAll = false } = {}) {
         const syncedMap = readSyncedMap(userId);
         for (const item of batch) {
           const result = bySlug.get(item.slug);
-          if (result && result.status !== 'failed') {
-            syncedMap[item.slug] = Math.max(syncedMap[item.slug] || 0, item.max_read);
+          if (!result || result.status === 'failed') continue;
+          const previous = syncedMap[item.slug] || { progress: 0, bookmarked: false };
+          let progress = Math.max(previous.progress, item.max_read || 0);
+          if (result.status === 'imported') {
+            const importedProgress = Number(result.imported_progress);
+            if (Number.isFinite(importedProgress) && importedProgress >= 1) {
+              progress = Math.max(progress, Math.floor(importedProgress));
+            }
+            importedEntries.push(result);
+          }
+          const bookmarked = previous.bookmarked || Boolean(item.bookmarked);
+          if (progress >= 1 || bookmarked) {
+            syncedMap[item.slug] = { progress, bookmarked };
           }
         }
         writeSyncedMap(userId, syncedMap);
         totalSynced += Number(data.synced) || 0;
+        totalImported += Number(data.imported) || 0;
         totalSkipped += Number(data.skipped) || 0;
         totalFailed += Number(data.failed) || 0;
       }
 
+      applyImportedEntries(importedEntries, userId);
+
       const result = {
         synced: totalSynced,
+        imported: totalImported,
         skipped: totalSkipped,
         failed: totalFailed,
         total: items.length,
@@ -441,6 +609,7 @@ export async function syncMalNow(userId, { forceAll = false } = {}) {
         lastResult: result,
         error: '',
       });
+      await refreshMalItems(userId);
       return result;
     } catch (error) {
       if (error?.code === 'reauth_required') {
@@ -460,6 +629,89 @@ export async function syncMalNow(userId, { forceAll = false } = {}) {
     }
   })();
 
+  activeSync = task;
+  try {
+    return await task;
+  } finally {
+    activeSync = null;
+  }
+}
+
+export async function importMalList(userId) {
+  if (!userId || !isMalSupported()) {
+    throw new MalApiError('Integrasi MyAnimeList belum tersedia di versi aplikasi ini.', 'unsupported');
+  }
+  if (activeSync) return activeSync;
+  const task = (async () => {
+    updateMalState({ phase: 'syncing', error: '' });
+    let offset = 0;
+    let importedCount = 0;
+    let unmatchedCount = 0;
+    let ambiguousCount = 0;
+    const importedEntries = [];
+    const unmatched = [];
+    const ambiguous = [];
+    let lastData = null;
+    try {
+      for (let page = 0; page < 50; page += 1) {
+        const data = await requestMal('/api/mal/import', {
+          method: 'POST',
+          body: { offset, limit: 100 },
+          timeoutMs: 60000,
+        });
+        lastData = data;
+        importedCount += Number(data.imported_count) || 0;
+        unmatchedCount += Number(data.unmatched_count) || 0;
+        ambiguousCount += Number(data.ambiguous_count) || 0;
+        if (Array.isArray(data.imported)) importedEntries.push(...data.imported);
+        if (Array.isArray(data.unmatched)) unmatched.push(...data.unmatched);
+        if (Array.isArray(data.ambiguous)) ambiguous.push(...data.ambiguous);
+        const nextOffset = Number(data.next_offset);
+        if (!data.has_more || !Number.isFinite(nextOffset) || nextOffset <= offset) break;
+        offset = nextOffset;
+      }
+      applyImportedEntries(importedEntries, userId);
+      const rawLastSync = Number(lastData?.last_sync_at);
+      const result = {
+        imported: importedCount,
+        unmatched: unmatchedCount,
+        ambiguous: ambiguousCount,
+        total: importedCount + unmatchedCount + ambiguousCount,
+        unmatchedItems: unmatched,
+        ambiguousItems: ambiguous,
+        at: Date.now(),
+      };
+      updateMalState({
+        phase: 'idle',
+        connected: true,
+        needsReauth: false,
+        lastSyncAt: Number.isFinite(rawLastSync) && rawLastSync > 0
+          ? rawLastSync * 1000
+          : Date.now(),
+        lastSyncError: typeof lastData?.last_sync_error === 'string' && lastData.last_sync_error
+          ? lastData.last_sync_error
+          : null,
+        lastImportResult: result,
+        error: '',
+      });
+      await refreshMalItems(userId);
+      return result;
+    } catch (error) {
+      if (error?.code === 'reauth_required') {
+        updateMalState({
+          phase: 'error',
+          connected: false,
+          needsReauth: true,
+          error: error.message,
+        });
+      } else if (error?.code === 'not_connected') {
+        updateMalState({ phase: 'error', connected: false, error: error.message });
+      } else {
+        updateMalState({ phase: 'error', error: error.message });
+      }
+      throw error;
+    }
+  })();
   activeSync = task;
   try {
     return await task;

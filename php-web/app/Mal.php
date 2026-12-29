@@ -34,8 +34,13 @@ final class Mal
     private const NEGATIVE_MAPPING_TTL = 1209600;
     private const NEGATIVE_MAPPING_MARKER = 'unmatched:v2';
     private const API_MIN_INTERVAL_US = 350000;
+    private const IMPORT_PAGE_MAX = 100;
+    private const LIST_PAGE_LIMIT = 1000;
+    private const LIST_MAX_PAGES = 20;
 
     private static float $lastApiRequestAt = 0.0;
+    /** @var array<string,array<int,string>>|null */
+    private static ?array $catalogTitleIndex = null;
 
     public static function configured(): bool
     {
@@ -351,19 +356,107 @@ final class Mal
         MalStore::deleteAccount($userId);
     }
 
+    /** @return array<string,mixed> */
+    public static function items(string $userId): array
+    {
+        MalStore::ensureSchema();
+        return ['items' => MalStore::listSyncItems($userId, 100)];
+    }
+
     /**
+     * Simpan pilihan manual pengguna untuk judul yang ambigu/tidak cocok.
+     *
      * @return array<string,mixed>
      */
-    public static function sync(string $userId, mixed $rawItems): array
+    public static function setMapping(string $userId, string $rawSlug, int $malId): array
     {
         self::requireConfigured();
         if (!Db::catalogReady()) {
             throw new MalCatalogRequiredException('Katalog belum siap.');
         }
         MalStore::ensureSchema();
-        $groups = self::normalizeSyncItems($rawItems);
+        $slug = trim($rawSlug);
+        if ($slug === '' || strlen($slug) > 255 || preg_match('/[\x00-\x1F\x7F]/', $slug) === 1) {
+            throw new MalValidationException('Slug judul tidak valid.');
+        }
+        if ($malId <= 0) {
+            throw new MalValidationException('ID manga MyAnimeList tidak valid.');
+        }
+        $detail = Catalog::readDetail($slug);
+        if ($detail === null) {
+            throw new MalValidationException('Judul tidak ditemukan di katalog.');
+        }
+        $canonical = trim((string)($detail['slug'] ?? $slug));
+        if ($canonical === '') {
+            $canonical = $slug;
+        }
 
-        return MalStore::withUserLock($userId, static function () use ($userId, $groups): array {
+        return MalStore::withUserLock($userId, static function () use ($userId, $canonical, $detail, $malId): array {
+            $account = MalStore::getAccount($userId);
+            if ($account === null) {
+                throw new MalNotConnectedException('Akun MyAnimeList belum terhubung.');
+            }
+            if ((int)($account['needs_reauth'] ?? 0) === 1) {
+                throw new MalReauthException('Koneksi MyAnimeList perlu dihubungkan ulang.');
+            }
+            $res = self::apiRequest(
+                $userId,
+                $account,
+                'GET',
+                '/manga/' . $malId . '?fields=' . rawurlencode(
+                    'id,title,num_chapters,media_type,authors{first_name,last_name},my_list_status'
+                )
+            );
+            if ($res['status'] === 404) {
+                throw new MalValidationException('Manga tidak ditemukan di MyAnimeList.');
+            }
+            if ($res['status'] !== 200 || !is_array($res['data'])) {
+                throw new MalApiException('Detail manga MyAnimeList gagal (HTTP ' . $res['status'] . ').', $res['status']);
+            }
+            $manga = $res['data'];
+            $malTitle = trim((string)($manga['title'] ?? ''));
+            if ($malTitle === '') {
+                $malTitle = 'MAL #' . $malId;
+            }
+            $localTitle = trim((string)($detail['title'] ?? $canonical));
+            MalStore::saveMapping(
+                $canonical,
+                $malId,
+                $malTitle,
+                $localTitle,
+                1.0,
+                max(0, (int)($manga['num_chapters'] ?? 0)),
+                'manual',
+                null
+            );
+            return [
+                'ok' => true,
+                'slug' => $canonical,
+                'mal_id' => $malId,
+                'mal_title' => $malTitle,
+                'num_chapters' => max(0, (int)($manga['num_chapters'] ?? 0)),
+            ];
+        });
+    }
+
+    /**
+     * Tarik satu halaman daftar manga MyAnimeList lalu impor ke data lokal
+     * (bookmark + chapter terbaca). Pemanggil mengulang dengan offset
+     * berikutnya selama has_more bernilai true.
+     *
+     * @return array<string,mixed>
+     */
+    public static function importList(string $userId, int $offset = 0, int $limit = 100): array
+    {
+        self::requireConfigured();
+        if (!Db::catalogReady()) {
+            throw new MalCatalogRequiredException('Katalog belum siap.');
+        }
+        MalStore::ensureSchema();
+        $offset = max(0, $offset);
+        $limit = max(1, min(self::IMPORT_PAGE_MAX, $limit));
+
+        return MalStore::withUserLock($userId, static function () use ($userId, $offset, $limit): array {
             $account = MalStore::getAccount($userId);
             if ($account === null) {
                 throw new MalNotConnectedException('Akun MyAnimeList belum terhubung.');
@@ -372,8 +465,155 @@ final class Mal
                 throw new MalReauthException('Koneksi MyAnimeList perlu dihubungkan ulang.');
             }
 
+            [$entries, $hasMore] = self::fetchMangaListPage($userId, $account, $offset, $limit);
+            $malIds = array_map(static fn(array $entry): int => (int)($entry['id'] ?? 0), $entries);
+            $reverse = MalStore::findMappedSlugsByMalIds($malIds);
+            $index = self::catalogTitleIndex();
+
+            $imported = [];
+            $unmatched = [];
+            $ambiguous = [];
+            foreach ($entries as $entry) {
+                $malId = (int)($entry['id'] ?? 0);
+                if ($malId <= 0) {
+                    continue;
+                }
+                $malTitle = trim((string)($entry['title'] ?? ''));
+                $slug = $reverse[$malId] ?? '';
+                $matchScore = 0.96;
+                $matchedTitle = $malTitle;
+                if ($slug !== '' && Catalog::readDetail($slug) === null) {
+                    $slug = '';
+                }
+                if ($slug === '') {
+                    $match = self::findCatalogSlugForMalEntry($entry, $index);
+                    if ($match['status'] === 'matched') {
+                        $slug = (string)$match['slug'];
+                        $matchedTitle = (string)($match['matched_title'] ?? $malTitle);
+                        $matchScore = (float)($match['score'] ?? 0.96);
+                    } elseif ($match['status'] === 'ambiguous') {
+                        $ambiguous[] = [
+                            'mal_id' => $malId,
+                            'title' => $malTitle,
+                            'candidates' => $match['candidates'] ?? [],
+                        ];
+                        continue;
+                    }
+                }
+                if ($slug === '') {
+                    $unmatched[] = ['mal_id' => $malId, 'title' => $malTitle];
+                    continue;
+                }
+                $detail = Catalog::readDetail($slug);
+                if ($detail === null) {
+                    $unmatched[] = ['mal_id' => $malId, 'title' => $malTitle];
+                    continue;
+                }
+                $canonical = trim((string)($detail['slug'] ?? $slug));
+                if ($canonical === '') {
+                    $canonical = $slug;
+                }
+                $existing = MalStore::getMapping($canonical);
+                if ($existing === null || (int)($existing['mal_manga_id'] ?? 0) <= 0) {
+                    MalStore::saveMapping(
+                        $canonical,
+                        $malId,
+                        $malTitle,
+                        $matchedTitle,
+                        $matchScore,
+                        max(0, (int)($entry['num_chapters'] ?? 0)),
+                        'imported',
+                        null
+                    );
+                }
+
+                $list = is_array($entry['list_status'] ?? null) ? $entry['list_status'] : [];
+                $listStatus = strtolower(trim((string)($list['status'] ?? '')));
+                $progress = max(0, (int)($list['num_chapters_read'] ?? 0));
+                $numChapters = max(0, (int)($entry['num_chapters'] ?? 0));
+                $target = self::importedTargetProgress($listStatus, $progress, $numChapters, $detail);
+                $chapterKeys = self::chapterKeysForProgress($detail, $target);
+                $localTitle = trim((string)($detail['title'] ?? $canonical));
+                MalStore::saveSyncItem(
+                    $userId,
+                    $canonical,
+                    $malId,
+                    $localTitle,
+                    'imported',
+                    'mal_list',
+                    $progress,
+                    $listStatus,
+                    $malTitle,
+                    true,
+                    $target
+                );
+                $imported[] = [
+                    'slug' => $canonical,
+                    'title' => $localTitle,
+                    'mal_id' => $malId,
+                    'mal_title' => $malTitle,
+                    'list_status' => $listStatus,
+                    'progress' => $progress,
+                    'target_progress' => $target,
+                    'chapter_keys' => $chapterKeys,
+                    'bookmark_data' => in_array($listStatus, ['reading', 'plan_to_read', 'on_hold'], true)
+                        ? self::buildBookmarkData($canonical, $detail)
+                        : null,
+                ];
+            }
+
+            MalStore::touchSync($userId, null);
+            $fresh = MalStore::getAccount($userId);
+            return [
+                'ok' => true,
+                'offset' => $offset,
+                'limit' => $limit,
+                'has_more' => $hasMore,
+                'next_offset' => $offset + count($entries),
+                'imported_count' => count($imported),
+                'unmatched_count' => count($unmatched),
+                'ambiguous_count' => count($ambiguous),
+                'imported' => $imported,
+                'unmatched' => array_slice($unmatched, 0, 25),
+                'ambiguous' => array_slice($ambiguous, 0, 25),
+                'last_sync_at' => is_array($fresh) && $fresh['last_sync_at'] !== null
+                    ? (int)$fresh['last_sync_at']
+                    : time(),
+                'last_sync_error' => is_array($fresh) && $fresh['last_sync_error'] !== null
+                    ? (string)$fresh['last_sync_error']
+                    : null,
+            ];
+        });
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    public static function sync(string $userId, mixed $rawItems, bool $force = false): array
+    {
+        self::requireConfigured();
+        if (!Db::catalogReady()) {
+            throw new MalCatalogRequiredException('Katalog belum siap.');
+        }
+        MalStore::ensureSchema();
+        $groups = self::normalizeSyncItems($rawItems);
+
+        return MalStore::withUserLock($userId, static function () use ($userId, $groups, $force): array {
+            $account = MalStore::getAccount($userId);
+            if ($account === null) {
+                throw new MalNotConnectedException('Akun MyAnimeList belum terhubung.');
+            }
+            if ((int)($account['needs_reauth'] ?? 0) === 1) {
+                throw new MalReauthException('Koneksi MyAnimeList perlu dihubungkan ulang.');
+            }
+
+            // Daftar MAL dibaca sekali per permintaan. Status dan progres dari
+            // daftar ini dipakai untuk aturan konflik dua arah sebelum update.
+            $remoteList = self::fetchMangaList($userId, $account);
+
             $results = [];
             $synced = 0;
+            $importedCount = 0;
             $skipped = 0;
             $failed = 0;
             $abortOutcome = null;
@@ -381,11 +621,20 @@ final class Mal
             foreach ($groups as $group) {
                 $canonical = (string)$group['canonical'];
                 $maxRead = (int)$group['max_read'];
+                $bookmarked = (bool)$group['bookmarked'];
                 if ($abortOutcome !== null) {
                     $outcome = $abortOutcome;
                 } else {
                     try {
-                        $outcome = self::syncOne($userId, $account, $canonical, $maxRead);
+                        $outcome = self::syncOne(
+                            $userId,
+                            $account,
+                            $canonical,
+                            $maxRead,
+                            $bookmarked,
+                            $force,
+                            $remoteList
+                        );
                     } catch (MalReauthException $e) {
                         MalStore::touchSync($userId, 'reauth_required');
                         throw $e;
@@ -409,18 +658,40 @@ final class Mal
                     }
                 }
 
+                $title = (string)($outcome['_local_title'] ?? $canonical);
+                $malId = (int)($outcome['mal_id'] ?? 0);
+                $malTitle = (string)($outcome['title'] ?? '');
+                $progress = (int)($outcome['progress'] ?? $maxRead);
+                $listStatus = (string)($outcome['list_status'] ?? '');
+                $importedProgress = (int)($outcome['_imported_progress'] ?? 0);
                 foreach ($group['slugs'] as $slug) {
                     $item = $outcome;
+                    unset($item['_local_title'], $item['_imported_progress']);
                     $item['slug'] = $slug;
                     $results[] = $item;
                     if ($outcome['status'] === 'synced') {
                         $synced++;
+                    } elseif ($outcome['status'] === 'imported') {
+                        $importedCount++;
                     } elseif ($outcome['status'] === 'failed') {
                         $failed++;
                     } else {
                         $skipped++;
                     }
                 }
+                MalStore::saveSyncItem(
+                    $userId,
+                    $canonical,
+                    $malId,
+                    $title,
+                    (string)($outcome['status'] ?? 'skipped'),
+                    (string)($outcome['reason'] ?? ''),
+                    $progress,
+                    $listStatus,
+                    $malTitle,
+                    $bookmarked,
+                    $importedProgress
+                );
             }
 
             MalStore::touchSync(
@@ -432,6 +703,7 @@ final class Mal
             return [
                 'ok' => true,
                 'synced' => $synced,
+                'imported' => $importedCount,
                 'skipped' => $skipped,
                 'failed' => $failed,
                 'results' => $results,
@@ -446,7 +718,7 @@ final class Mal
     }
 
     /**
-     * @return array<int,array{canonical:string,max_read:int,slugs:array<int,string>}>
+     * @return array<int,array{canonical:string,max_read:int,bookmarked:bool,slugs:array<int,string>}>
      */
     private static function normalizeSyncItems(mixed $rawItems): array
     {
@@ -473,16 +745,17 @@ final class Mal
             if ($slug === '' || strlen($slug) > 255 || preg_match('/[\x00-\x1F\x7F]/', $slug) === 1) {
                 throw new MalValidationException('Slug judul tidak valid.');
             }
-            $rawProgress = $item['max_read'] ?? null;
+            $bookmarked = filter_var($item['bookmarked'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $rawProgress = $item['max_read'] ?? 0;
             if (!is_int($rawProgress) && !is_float($rawProgress) && !(is_string($rawProgress) && is_numeric($rawProgress))) {
                 throw new MalValidationException('Progres chapter tidak valid.');
             }
             $numeric = (float)$rawProgress;
-            if (!is_finite($numeric)) {
+            if (!is_finite($numeric) || $numeric < 0) {
                 throw new MalValidationException('Progres chapter tidak valid.');
             }
             $maxRead = (int)floor($numeric);
-            if ($maxRead < 1) {
+            if ($maxRead < 1 && !$bookmarked) {
                 continue;
             }
             $maxRead = min($maxRead, 1000000);
@@ -495,10 +768,12 @@ final class Mal
                 $groups[$canonical] = [
                     'canonical' => $canonical,
                     'max_read' => $maxRead,
+                    'bookmarked' => $bookmarked,
                     'slugs' => [],
                 ];
             } else {
                 $groups[$canonical]['max_read'] = max($groups[$canonical]['max_read'], $maxRead);
+                $groups[$canonical]['bookmarked'] = $groups[$canonical]['bookmarked'] || $bookmarked;
             }
             if (!in_array($slug, $groups[$canonical]['slugs'], true)) {
                 $groups[$canonical]['slugs'][] = $slug;
@@ -512,39 +787,80 @@ final class Mal
 
     /**
      * @param array<string,mixed> $account
+     * @param array<int,array<string,mixed>> $remoteList
      * @return array<string,mixed>
      */
-    private static function syncOne(string $userId, array &$account, string $slug, int $maxRead): array
-    {
+    private static function syncOne(
+        string $userId,
+        array &$account,
+        string $slug,
+        int $maxRead,
+        bool $bookmarked,
+        bool $force,
+        array $remoteList
+    ): array {
         $detail = Catalog::readDetail($slug);
         if ($detail === null) {
-            return ['status' => 'skipped', 'reason' => 'unknown_title'];
+            return [
+                'status' => 'skipped',
+                'reason' => 'unknown_title',
+                '_local_title' => $slug,
+                '_imported_progress' => 0,
+            ];
         }
         $mapSlug = trim((string)($detail['slug'] ?? $slug));
         if ($mapSlug === '') {
             $mapSlug = $slug;
         }
+        $localTitle = trim((string)($detail['title'] ?? $mapSlug));
+        if ($localTitle === '') {
+            $localTitle = $mapSlug;
+        }
         $titles = self::sourceTitlesFromDetail($detail);
         if ($titles === []) {
-            return ['status' => 'skipped', 'reason' => 'unknown_title'];
+            return [
+                'status' => 'skipped',
+                'reason' => 'unknown_title',
+                '_local_title' => $localTitle,
+                '_imported_progress' => 0,
+            ];
         }
+        $localType = self::detailType($detail);
+        $localAuthors = self::authorsFromDetail($detail);
 
         $malId = 0;
         $mapping = MalStore::getMapping($mapSlug);
+        $cachedCandidates = [];
         if ($mapping !== null) {
             $cachedId = (int)($mapping['mal_manga_id'] ?? 0);
+            $cachedStatus = (string)($mapping['mapping_status'] ?? '');
+            $cachedCandidates = is_array($mapping['candidates'] ?? null) ? $mapping['candidates'] : [];
             if ($cachedId > 0) {
                 $malId = $cachedId;
             } elseif (
-                (string)($mapping['mal_title'] ?? '') === self::NEGATIVE_MAPPING_MARKER
+                !$force
+                && in_array($cachedStatus, ['unmatched', 'ambiguous'], true)
                 && time() - (int)($mapping['updated_at'] ?? 0) < self::NEGATIVE_MAPPING_TTL
             ) {
-                return ['status' => 'skipped', 'reason' => 'unmatched'];
+                $out = [
+                    'status' => 'skipped',
+                    'reason' => $cachedStatus === 'ambiguous' ? 'ambiguous' : 'unmatched',
+                    'mal_id' => 0,
+                    'title' => '',
+                    'progress' => 0,
+                    'list_status' => '',
+                    '_local_title' => $localTitle,
+                    '_imported_progress' => 0,
+                ];
+                if ($cachedStatus === 'ambiguous') {
+                    $out['candidates'] = $cachedCandidates;
+                }
+                return $out;
             }
         }
 
         if ($malId <= 0) {
-            $match = self::findMangaMapping($userId, $account, $titles);
+            $match = self::findMangaMapping($userId, $account, $titles, $localType, $localAuthors);
             if ($match === null) {
                 MalStore::saveMapping(
                     $mapSlug,
@@ -552,20 +868,44 @@ final class Mal
                     self::NEGATIVE_MAPPING_MARKER,
                     '',
                     0.0,
-                    0
+                    0,
+                    'unmatched',
+                    null
                 );
-                return ['status' => 'skipped', 'reason' => 'unmatched'];
+                return [
+                    'status' => 'skipped',
+                    'reason' => 'unmatched',
+                    'mal_id' => 0,
+                    'title' => '',
+                    'progress' => 0,
+                    'list_status' => '',
+                    '_local_title' => $localTitle,
+                    '_imported_progress' => 0,
+                ];
             }
             if (!empty($match['ambiguous'])) {
+                $candidates = is_array($match['candidates'] ?? null) ? $match['candidates'] : [];
                 MalStore::saveMapping(
                     $mapSlug,
                     0,
                     self::NEGATIVE_MAPPING_MARKER,
                     '',
                     0.0,
-                    0
+                    0,
+                    'ambiguous',
+                    $candidates
                 );
-                return ['status' => 'skipped', 'reason' => 'ambiguous'];
+                return [
+                    'status' => 'skipped',
+                    'reason' => 'ambiguous',
+                    'mal_id' => 0,
+                    'title' => '',
+                    'progress' => 0,
+                    'list_status' => '',
+                    'candidates' => $candidates,
+                    '_local_title' => $localTitle,
+                    '_imported_progress' => 0,
+                ];
             }
             $malId = (int)$match['id'];
             MalStore::saveMapping(
@@ -574,76 +914,180 @@ final class Mal
                 (string)($match['title'] ?? ''),
                 (string)($match['matched_title'] ?? ''),
                 (float)($match['score'] ?? 0),
-                (int)($match['num_chapters'] ?? 0)
+                (int)($match['num_chapters'] ?? 0),
+                'matched',
+                null
             );
         }
 
-        $res = self::apiRequest(
-            $userId,
-            $account,
-            'GET',
-            '/manga/' . $malId . '?fields=' . rawurlencode('id,title,num_chapters,my_list_status')
-        );
-        if ($res['status'] === 404) {
-            MalStore::deleteMapping($mapSlug);
-            throw new MalApiException('Manga tidak ditemukan di MyAnimeList (404).', 404);
+        $remoteEntry = null;
+        foreach ($remoteList as $entry) {
+            if ((int)($entry['id'] ?? 0) === $malId) {
+                $remoteEntry = $entry;
+                break;
+            }
         }
-        if ($res['status'] !== 200 || !is_array($res['data'])) {
-            throw new MalApiException('Detail manga MyAnimeList gagal (HTTP ' . $res['status'] . ').', $res['status']);
+        if ($remoteEntry !== null) {
+            $title = (string)($remoteEntry['title'] ?? '');
+            $numChapters = max(0, (int)($remoteEntry['num_chapters'] ?? 0));
+            $current = is_array($remoteEntry['list_status'] ?? null)
+                ? $remoteEntry['list_status']
+                : null;
+        } else {
+            $res = self::apiRequest(
+                $userId,
+                $account,
+                'GET',
+                '/manga/' . $malId . '?fields=' . rawurlencode(
+                    'id,title,num_chapters,media_type,authors{first_name,last_name},my_list_status'
+                )
+            );
+            if ($res['status'] === 404) {
+                MalStore::deleteMapping($mapSlug);
+                throw new MalApiException('Manga tidak ditemukan di MyAnimeList (404).', 404);
+            }
+            if ($res['status'] !== 200 || !is_array($res['data'])) {
+                throw new MalApiException('Detail manga MyAnimeList gagal (HTTP ' . $res['status'] . ').', $res['status']);
+            }
+            $manga = $res['data'];
+            $title = (string)($manga['title'] ?? '');
+            $numChapters = max(0, (int)($manga['num_chapters'] ?? 0));
+            $current = is_array($manga['my_list_status'] ?? null) ? $manga['my_list_status'] : null;
         }
-        $manga = $res['data'];
-        $title = (string)($manga['title'] ?? '');
-        $numChapters = max(0, (int)($manga['num_chapters'] ?? 0));
 
-        $targetProgress = $numChapters > 0 ? min($maxRead, $numChapters) : $maxRead;
-        if ($targetProgress < 1) {
-            return ['status' => 'skipped', 'reason' => 'no_read_progress'];
-        }
-        $targetStatus = ($numChapters > 0 && $targetProgress >= $numChapters) ? 'completed' : 'reading';
+        $currentStatus = $current !== null
+            ? strtolower(trim((string)($current['status'] ?? '')))
+            : '';
+        $currentProgress = $current !== null
+            ? max(0, (int)($current['num_chapters_read'] ?? 0))
+            : 0;
+        $remoteBookmark = in_array($currentStatus, ['reading', 'plan_to_read', 'on_hold'], true);
+        $localProgressRaw = max(0, $maxRead);
+        $targetProgress = $numChapters > 0 ? min($localProgressRaw, $numChapters) : $localProgressRaw;
 
-        $current = is_array($manga['my_list_status'] ?? null) ? $manga['my_list_status'] : null;
-        $currentStatus = $current !== null ? strtolower(trim((string)($current['status'] ?? ''))) : '';
-        $currentProgress = $current !== null ? max(0, (int)($current['num_chapters_read'] ?? 0)) : 0;
-
+        // Progres MAL yang lebih tinggi diimpor ke perangkat, bukan diturunkan.
+        $remoteProgress = $currentProgress;
         if ($currentStatus === 'completed') {
-            return ['status' => 'skipped', 'reason' => 'completed', 'mal_id' => $malId, 'title' => $title];
+            if ($numChapters > 0) {
+                $remoteProgress = max($remoteProgress, $numChapters);
+            } else {
+                $localChapterCount = count(is_array($detail['chapters'] ?? null) ? $detail['chapters'] : []);
+                $remoteProgress = max($remoteProgress, $localChapterCount);
+            }
         }
-        if ($currentStatus === 'on_hold' || $currentStatus === 'dropped') {
-            return ['status' => 'skipped', 'reason' => 'status_preserved', 'mal_id' => $malId, 'title' => $title];
-        }
-        if ($currentStatus !== '' && $currentStatus !== 'reading' && $currentStatus !== 'plan_to_read') {
-            return ['status' => 'skipped', 'reason' => 'status_preserved', 'mal_id' => $malId, 'title' => $title];
+        if ($remoteProgress > $targetProgress) {
+            $chapterKeys = self::chapterKeysForProgress($detail, $remoteProgress);
+            $out = [
+                'status' => 'imported',
+                'reason' => 'remote_progress',
+                'mal_id' => $malId,
+                'title' => $title,
+                'progress' => $currentProgress,
+                'list_status' => $currentStatus,
+                'imported_progress' => $remoteProgress,
+                'chapter_keys' => $chapterKeys,
+                '_local_title' => $localTitle,
+                '_imported_progress' => $remoteProgress,
+            ];
+            if ($remoteBookmark && !$bookmarked) {
+                $out['bookmark_data'] = self::buildBookmarkData($mapSlug, $detail);
+            }
+            return $out;
         }
 
-        $progressIncrease = $targetProgress > $currentProgress;
-        $completeNow = $targetStatus === 'completed' && $numChapters > 0 && $targetProgress >= $numChapters;
-        if (!$progressIncrease && !$completeNow) {
-            return ['status' => 'skipped', 'reason' => 'up_to_date', 'mal_id' => $malId, 'title' => $title];
+        $completionNow = $numChapters > 0 && $targetProgress >= $numChapters && $targetProgress >= 1;
+        $desiredStatus = $completionNow
+            ? 'completed'
+            : ($targetProgress >= 1 ? 'reading' : ($bookmarked ? 'plan_to_read' : ''));
+        $form = [];
+        if ($currentStatus === '') {
+            if ($desiredStatus === '') {
+                return [
+                    'status' => 'skipped',
+                    'reason' => 'no_local_activity',
+                    'mal_id' => $malId,
+                    'title' => $title,
+                    'progress' => 0,
+                    'list_status' => '',
+                    '_local_title' => $localTitle,
+                    '_imported_progress' => 0,
+                ];
+            }
+            $form['status'] = $desiredStatus;
+            if ($targetProgress > 0) {
+                $form['num_chapters_read'] = (string)$targetProgress;
+            }
+        } elseif ($currentStatus === 'completed') {
+            // Status completed dipertahankan; hanya progres yang boleh naik.
+            if ($targetProgress > $currentProgress) {
+                $form['num_chapters_read'] = (string)$targetProgress;
+            }
+        } elseif ($currentStatus === 'on_hold' || $currentStatus === 'dropped') {
+            // Shelf on_hold/dropped tidak dilawan; progres tetap boleh maju.
+            if ($targetProgress > $currentProgress) {
+                $form['num_chapters_read'] = (string)$targetProgress;
+            }
+        } else {
+            if ($currentStatus === 'reading' || $currentStatus === 'plan_to_read') {
+                if ($completionNow) {
+                    $form['status'] = 'completed';
+                } elseif ($currentStatus === 'plan_to_read' && $targetProgress >= 1) {
+                    $form['status'] = 'reading';
+                }
+            } elseif ($desiredStatus !== '') {
+                $form['status'] = $desiredStatus;
+            }
+            if ($targetProgress > $currentProgress) {
+                $form['num_chapters_read'] = (string)$targetProgress;
+            }
         }
 
-        $form = [
-            'status' => $targetStatus,
-            'num_chapters_read' => (string)$targetProgress,
-        ];
+        if ($form === []) {
+            $reason = match ($currentStatus) {
+                'completed' => 'completed',
+                'on_hold', 'dropped' => 'status_preserved',
+                default => 'up_to_date',
+            };
+            return [
+                'status' => 'skipped',
+                'reason' => $reason,
+                'mal_id' => $malId,
+                'title' => $title,
+                'progress' => $currentProgress,
+                'list_status' => $currentStatus,
+                '_local_title' => $localTitle,
+                '_imported_progress' => 0,
+            ];
+        }
+
         $update = self::updateListStatus($userId, $account, $malId, $form);
         if ($update['status'] !== 200 || !is_array($update['data'])) {
             throw new MalApiException('Update daftar MyAnimeList gagal (HTTP ' . $update['status'] . ').', $update['status']);
         }
-        $afterStatus = (string)($update['data']['status'] ?? $targetStatus);
-        $afterProgress = (int)($update['data']['num_chapters_read'] ?? $targetProgress);
+        $afterStatus = strtolower((string)($update['data']['status']
+            ?? ($form['status'] ?? $currentStatus)));
+        $afterProgress = (int)($update['data']['num_chapters_read']
+            ?? ($form['num_chapters_read'] ?? $currentProgress));
         MalStore::saveSyncState($userId, $mapSlug, $malId, $afterProgress, $afterStatus);
 
         return [
             'status' => 'synced',
-            'reason' => 'updated',
+            'reason' => isset($form['status']) ? 'updated' : 'progress_updated',
             'mal_id' => $malId,
             'title' => $title,
             'progress' => $afterProgress,
             'list_status' => $afterStatus,
+            '_local_title' => $localTitle,
+            '_imported_progress' => 0,
         ];
     }
 
-    /** @param array<string,string> $form */
+    /**
+     * Update parsial memakai PATCH agar score/comment/tags yang tidak dikirim
+     * tidak tersentuh. PUT hanya cadangan bila server menolak metode PATCH.
+     *
+     * @param array<string,string> $form
+     */
     private static function updateListStatus(
         string $userId,
         array &$account,
@@ -651,25 +1095,31 @@ final class Mal
         array $form
     ): array {
         $path = '/manga/' . $malId . '/my_list_status';
-        $res = self::apiRequest($userId, $account, 'PUT', $path, $form);
+        $res = self::apiRequest($userId, $account, 'PATCH', $path, $form);
         if ($res['status'] === 405 || $res['status'] === 501) {
-            $res = self::apiRequest($userId, $account, 'PATCH', $path, $form);
+            $res = self::apiRequest($userId, $account, 'PUT', $path, $form);
         }
         return $res;
     }
 
     /**
      * @param array<int,string> $titles
+     * @param array<int,string> $sourceAuthors
      * @param array<string,mixed> $account
      * @return array<string,mixed>|null
      */
-    private static function findMangaMapping(string $userId, array &$account, array $titles): ?array
-    {
+    private static function findMangaMapping(
+        string $userId,
+        array &$account,
+        array $titles,
+        string $sourceType = '',
+        array $sourceAuthors = []
+    ): ?array {
         foreach (self::searchQueries($titles) as $query) {
             $path = '/manga?' . http_build_query([
                 'q' => $query,
                 'limit' => 10,
-                'fields' => 'id,title,alternative_titles,num_chapters,media_type',
+                'fields' => 'id,title,alternative_titles,num_chapters,media_type,authors{first_name,last_name}',
                 'nsfw' => 'true',
             ], '', '&', PHP_QUERY_RFC3986);
             $res = self::apiRequest($userId, $account, 'GET', $path);
@@ -688,12 +1138,368 @@ final class Mal
                 }
                 $candidates[] = $row['node'];
             }
-            $match = self::chooseBestMatch($titles, $candidates);
+            $match = self::chooseBestMatch($titles, $candidates, $sourceType, $sourceAuthors);
             if ($match !== null) {
                 return $match;
             }
         }
         return null;
+    }
+
+    /**
+     * @param array<string,mixed> $account
+     * @return array{0:array<int,array<string,mixed>>,1:bool}
+     */
+    private static function fetchMangaListPage(
+        string $userId,
+        array &$account,
+        int $offset,
+        int $limit
+    ): array {
+        $path = '/users/@me/mangalist?' . http_build_query([
+            'fields' => 'list_status,alternative_titles,media_type,num_chapters,authors{first_name,last_name}',
+            'limit' => $limit,
+            'offset' => $offset,
+            'nsfw' => 'true',
+        ], '', '&', PHP_QUERY_RFC3986);
+        $res = self::apiRequest($userId, $account, 'GET', $path);
+        [$entries, $next] = self::decodeMangaListResponse($res);
+        return [$entries, $next !== ''];
+    }
+
+    /**
+     * @param array<string,mixed> $account
+     * @return array<int,array<string,mixed>>
+     */
+    private static function fetchMangaList(string $userId, array &$account): array
+    {
+        $all = [];
+        $offset = 0;
+        $next = '';
+        $pageLimit = self::LIST_PAGE_LIMIT;
+        for ($page = 0; $page < self::LIST_MAX_PAGES; $page++) {
+            $path = '/users/@me/mangalist?' . http_build_query([
+                'fields' => 'list_status,alternative_titles,media_type,num_chapters,authors{first_name,last_name}',
+                'limit' => $pageLimit,
+                'offset' => $offset,
+                'nsfw' => 'true',
+            ], '', '&', PHP_QUERY_RFC3986);
+            $res = self::apiRequest($userId, $account, 'GET', $path);
+            if ($res['status'] === 400 && $pageLimit > self::IMPORT_PAGE_MAX) {
+                // Sebagian server/versi API membatasi limit halaman daftar.
+                $pageLimit = self::IMPORT_PAGE_MAX;
+                $page--;
+                continue;
+            }
+            [$entries, $next] = self::decodeMangaListResponse($res);
+            foreach ($entries as $entry) {
+                $id = (int)($entry['id'] ?? 0);
+                if ($id > 0) {
+                    $all[$id] = $entry;
+                }
+            }
+            $offset += count($entries);
+            if ($next === '' || count($entries) === 0) {
+                break;
+            }
+        }
+        return array_values($all);
+    }
+
+    /**
+     * @param array{status:int,data:array<string,mixed>|null} $res
+     * @return array{0:array<int,array<string,mixed>>,1:string}
+     */
+    private static function decodeMangaListResponse(array $res): array
+    {
+        if ($res['status'] !== 200 || !is_array($res['data'])) {
+            throw new MalApiException('Daftar manga MyAnimeList gagal (HTTP ' . $res['status'] . ').', $res['status']);
+        }
+        $rows = is_array($res['data']['data'] ?? null) ? $res['data']['data'] : [];
+        $entries = [];
+        foreach ($rows as $row) {
+            if (!is_array($row) || !is_array($row['node'] ?? null)) {
+                continue;
+            }
+            $node = $row['node'];
+            $id = (int)($node['id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            $status = null;
+            if (is_array($row['list_status'] ?? null)) {
+                $status = $row['list_status'];
+            } elseif (is_array($node['my_list_status'] ?? null)) {
+                $status = $node['my_list_status'];
+            }
+            $node['list_status'] = $status;
+            $entries[] = $node;
+        }
+        $next = '';
+        if (is_array($res['data']['paging'] ?? null) && is_string($res['data']['paging']['next'] ?? null)) {
+            $next = trim((string)$res['data']['paging']['next']);
+        }
+        return [$entries, $next];
+    }
+
+    /** @return array<string,array<int,string>> */
+    private static function catalogTitleIndex(): array
+    {
+        if (self::$catalogTitleIndex !== null) {
+            return self::$catalogTitleIndex;
+        }
+        $index = [];
+        foreach (Catalog::titleIndexRows() as $row) {
+            $slug = Aliases::resolve((string)($row['slug'] ?? ''));
+            if ($slug === '') {
+                continue;
+            }
+            $titles = array_merge(
+                [(string)($row['title'] ?? '')],
+                self::splitAlternativeTitles((string)($row['alt_title'] ?? ''))
+            );
+            foreach ($titles as $title) {
+                $norm = self::normalizeTitle($title);
+                if ($norm === '') {
+                    continue;
+                }
+                $index[$norm][$slug] = true;
+            }
+        }
+        foreach ($index as $norm => $slugs) {
+            $index[$norm] = array_keys($slugs);
+        }
+        return self::$catalogTitleIndex = $index;
+    }
+
+    /**
+     * @param array<string,mixed> $entry
+     * @param array<string,array<int,string>> $index
+     * @return array<string,mixed>
+     */
+    private static function findCatalogSlugForMalEntry(array $entry, array $index): array
+    {
+        $titles = self::malEntryTitles($entry);
+        if ($titles === []) {
+            return ['status' => 'unmatched'];
+        }
+        $slugSet = [];
+        foreach ($titles as $title) {
+            $norm = self::normalizeTitle($title);
+            if ($norm !== '' && isset($index[$norm])) {
+                foreach ($index[$norm] as $slug) {
+                    $slugSet[$slug] = true;
+                }
+            }
+        }
+        if ($slugSet === []) {
+            return ['status' => 'unmatched'];
+        }
+        $candidates = [];
+        $byId = [];
+        $id = 0;
+        foreach (array_slice(array_keys($slugSet), 0, 20) as $slug) {
+            $detail = Catalog::readDetail($slug);
+            if ($detail === null) {
+                continue;
+            }
+            $id++;
+            $localTitles = self::sourceTitlesFromDetail($detail);
+            $synonyms = array_slice($localTitles, 1);
+            $candidate = [
+                'id' => $id,
+                'title' => (string)($detail['title'] ?? ''),
+                'alternative_titles' => ['synonyms' => $synonyms],
+                'media_type' => self::localTypeToMalMediaType(self::detailType($detail)),
+                'num_chapters' => count(is_array($detail['chapters'] ?? null) ? $detail['chapters'] : []),
+                'authors' => self::authorsFromDetail($detail),
+            ];
+            $candidates[] = $candidate;
+            $byId[$id] = [
+                'slug' => (string)($detail['slug'] ?? $slug),
+                'title' => (string)($detail['title'] ?? $slug),
+            ];
+        }
+        if ($candidates === []) {
+            return ['status' => 'unmatched'];
+        }
+        $sourceType = self::localTypeFromMalMediaType((string)($entry['media_type'] ?? ''));
+        $match = self::chooseBestMatch(
+            $titles,
+            $candidates,
+            $sourceType,
+            self::candidateAuthors($entry)
+        );
+        if ($match === null) {
+            return ['status' => 'unmatched'];
+        }
+        if (!empty($match['ambiguous'])) {
+            $list = [];
+            foreach ($match['candidates'] ?? [] as $candidate) {
+                $cid = (int)($candidate['id'] ?? 0);
+                if (isset($byId[$cid])) {
+                    $list[] = $byId[$cid];
+                }
+            }
+            return ['status' => 'ambiguous', 'candidates' => $list];
+        }
+        $matchedId = (int)($match['id'] ?? 0);
+        if (!isset($byId[$matchedId])) {
+            return ['status' => 'unmatched'];
+        }
+        return [
+            'status' => 'matched',
+            'slug' => $byId[$matchedId]['slug'],
+            'matched_title' => $byId[$matchedId]['title'],
+            'score' => (float)($match['score'] ?? 0.96),
+        ];
+    }
+
+    /**
+     * @param array<string,mixed> $entry
+     * @return array<int,string>
+     */
+    private static function malEntryTitles(array $entry): array
+    {
+        $titles = [];
+        $add = static function (string $value) use (&$titles): void {
+            $value = trim($value);
+            if ($value !== '' && !in_array($value, $titles, true)) {
+                $titles[] = $value;
+            }
+        };
+        $add((string)($entry['title'] ?? ''));
+        $alt = $entry['alternative_titles'] ?? null;
+        if (is_array($alt)) {
+            foreach (['en', 'ja'] as $key) {
+                if (is_string($alt[$key] ?? null)) {
+                    $add($alt[$key]);
+                }
+            }
+            if (is_array($alt['synonyms'] ?? null)) {
+                foreach ($alt['synonyms'] as $synonym) {
+                    if (is_string($synonym)) {
+                        $add($synonym);
+                    }
+                }
+            }
+        }
+        return $titles;
+    }
+
+    /**
+     * @param array<string,mixed> $detail
+     */
+    private static function importedTargetProgress(
+        string $status,
+        int $progress,
+        int $numChapters,
+        array $detail
+    ): int {
+        $target = max(0, $progress);
+        if ($status === 'completed') {
+            $localCount = count(is_array($detail['chapters'] ?? null) ? $detail['chapters'] : []);
+            $total = $numChapters > 0 ? $numChapters : $localCount;
+            $target = max($target, $total);
+        }
+        return $target;
+    }
+
+    /**
+     * @param array<string,mixed> $detail
+     * @return array<int,string>
+     */
+    private static function chapterKeysForProgress(array $detail, int $targetProgress): array
+    {
+        if ($targetProgress <= 0) {
+            return [];
+        }
+        $chapters = is_array($detail['chapters'] ?? null) ? $detail['chapters'] : [];
+        $rows = [];
+        foreach ($chapters as $index => $chapter) {
+            if (!is_array($chapter)) {
+                continue;
+            }
+            $url = trim((string)($chapter['url'] ?? ''));
+            if ($url === '') {
+                continue;
+            }
+            $clean = preg_split('/[?#]/', $url)[0] ?? $url;
+            $clean = rtrim($clean, '/');
+            $parts = array_values(array_filter(explode('/', $clean), static fn(string $part): bool => $part !== ''));
+            $key = strtolower((string)(end($parts) ?: ''));
+            if ($key === '') {
+                continue;
+            }
+            $num = isset($chapter['num']) && is_numeric($chapter['num'])
+                ? (float)$chapter['num']
+                : 0.0;
+            if ($num <= 0) {
+                $numText = Models::chapterNumText($chapter);
+                if (is_numeric($numText)) {
+                    $num = (float)$numText;
+                }
+            }
+            $rows[] = ['num' => $num, 'key' => $key, 'index' => (int)$index];
+        }
+        usort($rows, static function (array $left, array $right): int {
+            if (abs($left['num'] - $right['num']) > 0.0001) {
+                return $left['num'] <=> $right['num'];
+            }
+            return $left['index'] <=> $right['index'];
+        });
+        $keys = [];
+        $seen = [];
+        $numbered = false;
+        foreach ($rows as $row) {
+            if ($row['num'] > 0) {
+                $numbered = true;
+                if ($row['num'] > $targetProgress) {
+                    continue;
+                }
+            } elseif ($numbered) {
+                continue;
+            }
+            if (!isset($seen[$row['key']])) {
+                $seen[$row['key']] = true;
+                $keys[] = $row['key'];
+            }
+            if (count($keys) >= 3000) {
+                break;
+            }
+        }
+        if (!$numbered && $keys !== []) {
+            return array_slice($keys, 0, min(count($keys), max(1, $targetProgress)));
+        }
+        return $keys;
+    }
+
+    /**
+     * @param array<string,mixed> $detail
+     * @return array<string,mixed>
+     */
+    private static function buildBookmarkData(string $slug, array $detail): array
+    {
+        $type = self::detailType($detail);
+        $source = Aliases::normalizeSource((string)($detail['source'] ?? ''));
+        if ($source === '') {
+            $source = Aliases::sourceFromSlug($slug);
+        }
+        $genres = is_array($detail['genres'] ?? null)
+            ? array_values(array_map('strval', $detail['genres']))
+            : [];
+        return [
+            'slug' => $slug,
+            'title' => (string)($detail['title'] ?? $slug),
+            'cover' => (string)($detail['cover'] ?? ''),
+            'type' => $type,
+            'source' => $source,
+            'primarySource' => $source,
+            'sourceSlug' => '',
+            'sourceLabel' => Aliases::sourceLabel($source),
+            'genres' => array_slice($genres, 0, 30),
+            'timestamp' => (int)round(microtime(true) * 1000),
+        ];
     }
 
     /**
@@ -737,6 +1543,216 @@ final class Mal
         return trim($cut);
     }
 
+    /** @param array<string,mixed> $detail */
+    private static function detailType(array $detail): string
+    {
+        $metadata = is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [];
+        $raw = '';
+        foreach (['Tipe:', 'Tipe', 'Type:', 'Type'] as $key) {
+            if (is_scalar($metadata[$key] ?? null) && trim((string)$metadata[$key]) !== '') {
+                $raw = trim((string)$metadata[$key]);
+                break;
+            }
+        }
+        if ($raw === '') {
+            $raw = trim((string)($detail['manga_type'] ?? ''));
+        }
+        if ($raw === '') {
+            $slug = strtolower((string)($detail['slug'] ?? ''));
+            if (str_contains($slug, 'manhwa')) {
+                $raw = 'manhwa';
+            } elseif (str_contains($slug, 'manhua')) {
+                $raw = 'manhua';
+            }
+        }
+        return Aliases::normalizeType($raw !== '' ? $raw : 'manga');
+    }
+
+    private static function localTypeFromMalMediaType(string $mediaType): string
+    {
+        $type = strtolower(trim($mediaType));
+        if ($type === 'manhwa') {
+            return 'manhwa';
+        }
+        if ($type === 'manhua') {
+            return 'manhua';
+        }
+        return 'manga';
+    }
+
+    private static function localTypeToMalMediaType(string $localType): string
+    {
+        $type = Aliases::normalizeType($localType);
+        return $type === 'manhwa' || $type === 'manhua' ? $type : 'manga';
+    }
+
+    private static function mediaTypesCompatible(string $sourceLocalType, string $malMediaType): bool
+    {
+        $mediaType = strtolower(trim($malMediaType));
+        if ($mediaType === '') {
+            return true;
+        }
+        $local = Aliases::normalizeType($sourceLocalType);
+        if ($local === 'manhwa') {
+            return $mediaType === 'manhwa';
+        }
+        if ($local === 'manhua') {
+            return $mediaType === 'manhua';
+        }
+        return in_array($mediaType, ['manga', 'doujinshi'], true);
+    }
+
+    /** @return array<int,string> */
+    private static function parseAuthorNames(string $raw): array
+    {
+        $parts = preg_split('/[\r\n,;&]+|\s+(?:dan|and)\s+|\s+\/\s+/iu', $raw);
+        if (!is_array($parts)) {
+            $parts = [$raw];
+        }
+        $names = [];
+        foreach ($parts as $part) {
+            $name = trim((string)$part);
+            if ($name !== '' && !in_array($name, $names, true)) {
+                $names[] = $name;
+            }
+        }
+        return $names;
+    }
+
+    /** @param array<string,mixed> $detail @return array<int,string> */
+    private static function authorsFromDetail(array $detail): array
+    {
+        $metadata = is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [];
+        $authors = [];
+        foreach ([
+            'Author:', 'Author', 'Author(s):', 'Pengarang:', 'Pengarang',
+            'Penulis:', 'Penulis', 'Artist:', 'Artist', 'Artis:',
+        ] as $key) {
+            $value = $metadata[$key] ?? null;
+            if (!is_scalar($value) || trim((string)$value) === '') {
+                continue;
+            }
+            foreach (self::parseAuthorNames((string)$value) as $name) {
+                if (!in_array($name, $authors, true)) {
+                    $authors[] = $name;
+                }
+            }
+        }
+        return $authors;
+    }
+
+    /** @param array<string,mixed> $candidate @return array<int,string> */
+    private static function candidateAuthors(array $candidate): array
+    {
+        $raw = $candidate['authors'] ?? null;
+        if (!is_array($raw)) {
+            return [];
+        }
+        $authors = [];
+        foreach ($raw as $author) {
+            if (is_string($author)) {
+                $name = trim($author);
+            } elseif (is_array($author)) {
+                $name = trim(
+                    trim((string)($author['first_name'] ?? '')) . ' '
+                    . trim((string)($author['last_name'] ?? ''))
+                );
+            } else {
+                continue;
+            }
+            if ($name !== '' && !in_array($name, $authors, true)) {
+                $authors[] = $name;
+            }
+        }
+        return $authors;
+    }
+
+    /** @return array<int,string> */
+    private static function authorKeys(string $name): array
+    {
+        $text = html_entity_decode($name, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        if (class_exists('Normalizer')) {
+            $normalized = Normalizer::normalize($text, Normalizer::FORM_KC);
+            if (is_string($normalized)) {
+                $text = $normalized;
+            }
+        }
+        $text = mb_strtolower($text, 'UTF-8');
+        $tokens = preg_split('/[^\p{L}\p{N}]+/u', $text, -1, PREG_SPLIT_NO_EMPTY);
+        if (!is_array($tokens) || $tokens === []) {
+            return [];
+        }
+        $full = implode('', $tokens);
+        $keys = [$full];
+        $sorted = $tokens;
+        sort($sorted, SORT_STRING);
+        $keys[] = implode('', $sorted);
+        if (count($tokens) >= 2) {
+            $keys[] = $tokens[0] . $tokens[count($tokens) - 1];
+            $last = $tokens[count($tokens) - 1];
+            if (mb_strlen($last, 'UTF-8') >= 4) {
+                $keys[] = $last;
+            }
+        }
+        return array_values(array_unique(array_filter($keys)));
+    }
+
+    /**
+     * @param array<int,string> $left
+     * @param array<int,string> $right
+     */
+    private static function authorsCompatible(array $left, array $right): bool
+    {
+        if ($left === [] || $right === []) {
+            return true;
+        }
+        $keys = [];
+        foreach ($right as $author) {
+            foreach (self::authorKeys($author) as $key) {
+                $keys[$key] = true;
+            }
+        }
+        foreach ($left as $author) {
+            foreach (self::authorKeys($author) as $key) {
+                if (isset($keys[$key])) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** @return array<int,string> */
+    private static function splitAlternativeTitles(string $alt): array
+    {
+        $alt = trim($alt);
+        if ($alt === '') {
+            return [];
+        }
+        $titles = [];
+        $chunks = preg_split('/[\r\n|;,]+/u', $alt);
+        if (!is_array($chunks) || $chunks === []) {
+            $chunks = [$alt];
+        }
+        foreach ($chunks as $chunk) {
+            $chunk = trim((string)$chunk, " \t\n\r\0\x0B/");
+            if ($chunk === '') {
+                continue;
+            }
+            $parts = preg_split('/\s+\/\s+/u', $chunk);
+            if (!is_array($parts) || $parts === []) {
+                $parts = [$chunk];
+            }
+            foreach ($parts as $part) {
+                $part = trim((string)$part, " \t\n\r\0\x0B/");
+                if ($part !== '' && !in_array($part, $titles, true)) {
+                    $titles[] = $part;
+                }
+            }
+        }
+        return $titles;
+    }
+
     /**
      * @param array<string,mixed> $detail
      * @return array<int,string>
@@ -762,25 +1778,8 @@ final class Mal
             }
         }
         if ($alt !== '') {
-            $chunks = preg_split('/[\r\n|;,]+/u', $alt);
-            if (!is_array($chunks) || $chunks === []) {
-                $chunks = [$alt];
-            }
-            foreach ($chunks as $chunk) {
-                $chunk = trim((string)$chunk, " \t\n\r\0\x0B/");
-                if ($chunk === '') {
-                    continue;
-                }
-                $parts = preg_split('/\s+\/\s+/u', $chunk);
-                if (!is_array($parts) || $parts === []) {
-                    $parts = [$chunk];
-                }
-                foreach ($parts as $part) {
-                    $part = trim((string)$part, " \t\n\r\0\x0B/");
-                    if ($part !== '') {
-                        $add($part);
-                    }
-                }
+            foreach (self::splitAlternativeTitles($alt) as $part) {
+                $add($part);
             }
             if (count($titles) === 1) {
                 $add($alt);
@@ -814,16 +1813,22 @@ final class Mal
     }
 
     /**
-     * IoU-like exact normalized matching yang konservatif. Mengembalikan null
-     * bila tidak ada judul yang cocok, atau ['ambiguous' => true] bila ada
-     * lebih dari satu kandidat dengan skor tertinggi.
+     * Pencocokan judul ternormalisasi yang konservatif. Tipe media dan
+     * author dipakai untuk mempersempit kandidat; bila masih ada lebih dari
+     * satu kandidat dengan skor terbaik, hasilnya ambigu dan kandidat
+     * dikembalikan agar pengguna dapat memilih secara manual.
      *
      * @param array<int,string> $sourceTitles
      * @param array<int,array<string,mixed>> $candidates
+     * @param array<int,string> $sourceAuthors
      * @return array<string,mixed>|null
      */
-    public static function chooseBestMatch(array $sourceTitles, array $candidates): ?array
-    {
+    public static function chooseBestMatch(
+        array $sourceTitles,
+        array $candidates,
+        string $sourceType = '',
+        array $sourceAuthors = []
+    ): ?array {
         $mainRaw = trim((string)($sourceTitles[0] ?? ''));
         $main = self::normalizeTitle($mainRaw);
         if ($main === '') {
@@ -836,12 +1841,15 @@ final class Mal
                 $sourceAlts[$norm] = true;
             }
         }
+        $sourceType = strtolower(trim($sourceType));
+        $hasSourceAuthors = $sourceAuthors !== [];
 
         $best = null;
-        $bestId = 0;
         $bestScore = 0.0;
+        $bestAuthorMatch = false;
         $bestMatched = '';
-        $ambiguous = false;
+        /** @var array<int,array<string,mixed>> $bestCandidates */
+        $bestCandidates = [];
 
         foreach ($candidates as $candidate) {
             if (!is_array($candidate)) {
@@ -854,6 +1862,17 @@ final class Mal
             $mediaType = strtolower(trim((string)($candidate['media_type'] ?? '')));
             if ($mediaType !== '' && in_array($mediaType, ['novel', 'light_novel', 'oel', 'one_shot'], true)) {
                 continue;
+            }
+            if ($sourceType !== '' && $mediaType !== '' && !self::mediaTypesCompatible($sourceType, $mediaType)) {
+                continue;
+            }
+            $candidateAuthors = self::candidateAuthors($candidate);
+            $authorMatch = false;
+            if ($hasSourceAuthors && $candidateAuthors !== []) {
+                if (!self::authorsCompatible($sourceAuthors, $candidateAuthors)) {
+                    continue;
+                }
+                $authorMatch = true;
             }
             $candidateTitleRaw = trim((string)($candidate['title'] ?? ''));
             $candidateTitle = self::normalizeTitle($candidateTitleRaw);
@@ -915,29 +1934,63 @@ final class Mal
                 continue;
             }
 
+            $normalizedCandidate = [
+                'id' => $id,
+                'title' => $candidateTitleRaw,
+                'media_type' => $mediaType,
+                'num_chapters' => max(0, (int)($candidate['num_chapters'] ?? 0)),
+                'authors' => $candidateAuthors,
+                'score' => $score,
+                'author_match' => $authorMatch,
+            ];
             if ($score > $bestScore + 0.0001) {
-                $best = $candidate;
-                $bestId = $id;
+                $best = $normalizedCandidate;
                 $bestScore = $score;
+                $bestAuthorMatch = $authorMatch;
                 $bestMatched = $matchedTitle;
-                $ambiguous = false;
-            } elseif (abs($score - $bestScore) < 0.0001 && $id !== $bestId) {
-                $ambiguous = true;
+                $bestCandidates = [$normalizedCandidate];
+            } elseif (abs($score - $bestScore) < 0.0001) {
+                $bestCandidates[] = $normalizedCandidate;
             }
         }
 
         if ($best === null) {
             return null;
         }
-        if ($ambiguous) {
-            return ['ambiguous' => true];
+        // Bila ada kandidat dengan author yang cocok, kandidat itulah yang
+        // diutamakan; bila tidak ada yang cocok, semua kandidat berskor sama
+        // dianggap ambigu dan pengguna memilih manual.
+        $authorMatches = array_values(array_filter(
+            $bestCandidates,
+            static fn(array $candidate): bool => !empty($candidate['author_match'])
+        ));
+        if ($authorMatches !== []) {
+            $bestCandidates = $authorMatches;
+        }
+        $unique = [];
+        foreach ($bestCandidates as $candidate) {
+            $unique[(int)$candidate['id']] = $candidate;
+        }
+        if (count($unique) > 1) {
+            $list = array_values($unique);
+            foreach ($list as &$candidate) {
+                unset($candidate['author_match'], $candidate['score']);
+            }
+            unset($candidate);
+            return ['ambiguous' => true, 'candidates' => $list];
+        }
+        $winner = reset($unique);
+        if (!is_array($winner)) {
+            return null;
         }
         return [
-            'id' => $bestId,
-            'title' => (string)($best['title'] ?? ''),
-            'num_chapters' => (int)($best['num_chapters'] ?? 0),
+            'id' => (int)$winner['id'],
+            'title' => (string)$winner['title'],
+            'num_chapters' => (int)$winner['num_chapters'],
             'score' => $bestScore,
             'matched_title' => $bestMatched,
+            'media_type' => (string)$winner['media_type'],
+            'authors' => $winner['authors'],
         ];
     }
 

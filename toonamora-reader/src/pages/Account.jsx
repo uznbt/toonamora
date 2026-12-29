@@ -6,6 +6,7 @@ import {
   ChevronRight,
   CircleAlert,
   Cloud,
+  Download,
   KeyRound,
   Link2,
   Loader2,
@@ -18,8 +19,11 @@ import { useSync } from '../lib/syncContext';
 import {
   clearMalSyncMap,
   disconnectMal,
+  importMalList,
   malUsesSystemBrowser,
+  refreshMalItems,
   refreshMalStatus,
+  saveMalMapping,
   startMalConnect,
   syncMalNow,
   useMalState,
@@ -56,9 +60,27 @@ function formatMalResult(result) {
   if (result.empty) return 'Tidak ada progres baru';
   const parts = [];
   if (result.synced) parts.push(`${result.synced} diperbarui`);
+  if (result.imported) parts.push(`${result.imported} diimpor dari MAL`);
   if (result.skipped) parts.push(`${result.skipped} dilewati`);
   if (result.failed) parts.push(`${result.failed} gagal`);
   return parts.length ? parts.join(', ') : 'Tidak ada perubahan';
+}
+
+function malItemStatus(item) {
+  if (item.mapping_status === 'unmatched' || item.reason === 'unmatched') {
+    return { text: 'Tidak tersedia di MAL', tone: 'warn' };
+  }
+  if (item.mapping_status === 'ambiguous' || item.reason === 'ambiguous') {
+    return { text: 'Ambigu — pilih judul', tone: 'warn' };
+  }
+  if (item.result === 'failed') return { text: 'Gagal disinkronkan', tone: 'error' };
+  if (item.result === 'imported') return { text: 'Diimpor dari MAL', tone: 'ok' };
+  if (item.result === 'synced') return { text: 'Tersinkron', tone: 'ok' };
+  if (item.reason === 'completed') return { text: 'Selesai di MAL', tone: 'muted' };
+  if (item.reason === 'status_preserved') return { text: 'Status MAL dipertahankan', tone: 'muted' };
+  if (item.reason === 'up_to_date') return { text: 'Sudah sama', tone: 'muted' };
+  if (item.reason === 'unknown_title') return { text: 'Judul katalog tidak ditemukan', tone: 'warn' };
+  return { text: 'Dilewati', tone: 'muted' };
 }
 
 function formatRelative(timestamp) {
@@ -119,6 +141,11 @@ export default function Account({ embedded = false }) {
     const timer = setInterval(() => setTick((value) => value + 1), 30_000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!user?.id || !mal.loaded || !mal.connected) return;
+    refreshMalItems(user.id);
+  }, [user?.id, mal.loaded, mal.connected]);
 
   useEffect(() => {
     if (redirectToSettings || loading || !searchParams.has('mal') || !user?.id) return;
@@ -285,6 +312,54 @@ export default function Account({ embedded = false }) {
       await syncMalNow(user.id, { forceAll: true });
     } catch {
       // Status error sudah ditampilkan di bagian MyAnimeList.
+    } finally {
+      setMalBusy('');
+    }
+  }
+
+  async function handleMalImport() {
+    setError('');
+    setNotice('');
+    setMalBusy('import');
+    try {
+      const result = await importMalList(user.id);
+      const parts = [];
+      if (result.imported) parts.push(`${result.imported} judul diimpor`);
+      if (result.ambiguous) parts.push(`${result.ambiguous} ambigu`);
+      if (result.unmatched) parts.push(`${result.unmatched} tidak ditemukan di katalog`);
+      setNotice(parts.length ? `Impor MyAnimeList selesai: ${parts.join(', ')}.` : 'Daftar MyAnimeList selesai diperiksa.');
+    } catch {
+      // Pesan kesalahan ditampilkan di bagian MyAnimeList.
+    } finally {
+      setMalBusy('');
+    }
+  }
+
+  async function handleMalMapping(slug, malId) {
+    setError('');
+    setNotice('');
+    setMalBusy(`mapping:${slug}:${malId}`);
+    try {
+      await saveMalMapping(user.id, slug, malId);
+      await syncMalNow(user.id, { forceAll: true });
+      setNotice('Pilihan judul MyAnimeList disimpan dan progres disinkronkan.');
+    } catch (mappingError) {
+      if (mappingError?.message) setError(mappingError.message);
+    } finally {
+      setMalBusy('');
+    }
+  }
+
+  async function handleImportMapping(candidateSlug, malId) {
+    setError('');
+    setNotice('');
+    setMalBusy(`mapping:${candidateSlug}:${malId}`);
+    try {
+      await saveMalMapping(user.id, candidateSlug, malId);
+      const result = await importMalList(user.id);
+      setNotice(`Pilihan judul disimpan. ${result.imported} judul diimpor dari MyAnimeList.`);
+    } catch (mappingError) {
+      if (mappingError?.message) setError(mappingError.message);
     } finally {
       setMalBusy('');
     }
@@ -486,6 +561,19 @@ export default function Account({ embedded = false }) {
                       </button>
                       <button
                         type="button"
+                        className="btn-secondary"
+                        onClick={handleMalImport}
+                        disabled={malBusy !== '' || malSyncing}
+                      >
+                        {malBusy === 'import' ? (
+                          <Loader2 className="auth-spin" aria-hidden="true" />
+                        ) : (
+                          <Download aria-hidden="true" />
+                        )}
+                        {malBusy === 'import' ? 'Mengimpor…' : 'Impor daftar MAL'}
+                      </button>
+                      <button
+                        type="button"
                         className="account-link-danger"
                         onClick={handleMalDisconnect}
                         disabled={malBusy !== '' || malSyncing}
@@ -498,6 +586,126 @@ export default function Account({ embedded = false }) {
                         {malBusy === 'disconnect' ? 'Memutuskan…' : 'Putuskan koneksi'}
                       </button>
                     </div>
+
+                    {mal.lastImportResult ? (
+                      <p className="account-result">
+                        Impor terakhir: {mal.lastImportResult.imported} diimpor
+                        {mal.lastImportResult.ambiguous ? `, ${mal.lastImportResult.ambiguous} ambigu` : ''}
+                        {mal.lastImportResult.unmatched ? `, ${mal.lastImportResult.unmatched} tak ada di katalog` : ''}
+                      </p>
+                    ) : null}
+
+                    {mal.lastImportResult?.ambiguousItems?.length ? (
+                      <div className="account-mal-issues">
+                        <p className="account-mal-issues-title">Judul MAL yang ambigu saat impor</p>
+                        <ul className="account-mal-issues-list">
+                          {mal.lastImportResult.ambiguousItems.slice(0, 10).map((issue) => (
+                            <li key={`import-${issue.mal_id}`}>
+                              <span className="account-mal-issue-title">
+                                {issue.title || `MAL #${issue.mal_id}`}
+                              </span>
+                              <div className="account-mal-candidates">
+                                {(Array.isArray(issue.candidates) ? issue.candidates : []).map((candidate) => (
+                                  <button
+                                    key={candidate.slug || candidate.title}
+                                    type="button"
+                                    className="account-mal-candidate"
+                                    onClick={() => handleImportMapping(candidate.slug, issue.mal_id)}
+                                    disabled={malBusy !== '' || malSyncing}
+                                  >
+                                    {candidate.title || candidate.slug}
+                                  </button>
+                                ))}
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+
+                    {mal.lastImportResult?.unmatchedItems?.length ? (
+                      <div className="account-mal-issues">
+                        <p className="account-mal-issues-title">Judul MAL yang tidak ada di katalog ToonAmora</p>
+                        <ul className="account-mal-issues-list">
+                          {mal.lastImportResult.unmatchedItems.slice(0, 10).map((issue) => (
+                            <li key={`unmatched-${issue.mal_id}`}>
+                              <span className="account-mal-issue-title">
+                                {issue.title || `MAL #${issue.mal_id}`}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+
+                    {Array.isArray(mal.items) && mal.items.length > 0 ? (
+                      <details
+                        className="account-disclosure account-mal-items"
+                        open={mal.items.some((item) => (
+                          item.mapping_status === 'ambiguous'
+                          || item.mapping_status === 'unmatched'
+                          || item.reason === 'ambiguous'
+                          || item.reason === 'unmatched'
+                        ))}
+                      >
+                        <summary>
+                          <span>Judul &amp; pemetaan MAL ({mal.items.length})</span>
+                          <ChevronDown className="account-disclosure-chevron" aria-hidden="true" />
+                        </summary>
+                        <ul className="account-mal-list">
+                          {mal.items.slice(0, 50).map((item) => {
+                            const status = malItemStatus(item);
+                            const candidates = Array.isArray(item.candidates) ? item.candidates : [];
+                            const canMap = candidates.length > 0
+                              && (item.mapping_status === 'ambiguous' || item.reason === 'ambiguous');
+                            return (
+                              <li key={item.slug} className="account-mal-item">
+                                <div className="account-mal-item-head">
+                                  <span className="account-mal-item-title">{item.title || item.slug}</span>
+                                  <span className={`account-mal-badge is-${status.tone}`}>
+                                    {status.text}
+                                  </span>
+                                </div>
+                                {item.mal_title ? (
+                                  <p className="account-mal-item-meta">MAL: {item.mal_title}</p>
+                                ) : null}
+                                {item.progress > 0 || item.bookmarked ? (
+                                  <p className="account-mal-item-meta">
+                                    {item.progress > 0 ? `Progres ${item.progress}` : 'Bookmark'}
+                                    {item.list_status ? ` · ${item.list_status}` : ''}
+                                    {item.imported_progress > 0 ? ` · impor ${item.imported_progress}` : ''}
+                                  </p>
+                                ) : null}
+                                {canMap ? (
+                                  <div className="account-mal-candidates">
+                                    {candidates.map((candidate) => {
+                                      const candidateId = Number(candidate.id);
+                                      if (!Number.isFinite(candidateId) || candidateId <= 0) return null;
+                                      const authors = Array.isArray(candidate.authors) && candidate.authors.length > 0
+                                        ? ` — ${candidate.authors.join(', ')}`
+                                        : '';
+                                      return (
+                                        <button
+                                          key={`${item.slug}-${candidateId}`}
+                                          type="button"
+                                          className="account-mal-candidate"
+                                          onClick={() => handleMalMapping(item.slug, candidateId)}
+                                          disabled={malBusy !== '' || malSyncing}
+                                        >
+                                          {candidate.title || `MAL #${candidateId}`}
+                                          {candidate.media_type ? ` (${candidate.media_type})` : ''}
+                                          {authors}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                ) : null}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </details>
+                    ) : null}
                   </>
                 ) : (
                   <>
@@ -555,9 +763,11 @@ export default function Account({ embedded = false }) {
                       <ChevronDown className="account-disclosure-chevron" aria-hidden="true" />
                     </summary>
                     <p className="account-mal-note">
-                      Hanya judul yang sedang dibaca atau selesai yang dikirim. Judul
-                      yang belum cocok dilewati, dan progres di MyAnimeList tidak
-                      pernah diturunkan.
+                      Progres baca dan bookmark dikirim dua arah dengan MyAnimeList.
+                      Progres MAL yang lebih tinggi diimpor ke perangkat, status
+                      selesai/on hold/dropped di MAL dipertahankan, dan judul yang
+                      ambigu dapat dipilih manual. Judul yang tidak tersedia di MAL
+                      ditandai di daftar judul.
                       {mal.connected
                         ? ' Memutuskan koneksi tidak menghapus progres di MyAnimeList.'
                         : ''}
