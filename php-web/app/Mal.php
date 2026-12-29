@@ -29,6 +29,7 @@ final class Mal
     private const TOKEN_URL = 'https://myanimelist.net/v1/oauth2/token';
     private const API_BASE = 'https://api.myanimelist.net/v2';
     private const MAX_SYNC_ITEMS = 10;
+    private const MAX_SEARCH_QUERY_BYTES = 64;
     private const NEGATIVE_MAPPING_TTL = 1209600;
     private const API_MIN_INTERVAL_US = 350000;
 
@@ -653,6 +654,10 @@ final class Mal
                 'nsfw' => 'true',
             ], '', '&', PHP_QUERY_RFC3986);
             $res = self::apiRequest($userId, $account, 'GET', $path);
+            if ($res['status'] === 400) {
+                error_log('[TOONAMORA] MAL search ditolak (HTTP 400): ' . $query);
+                continue;
+            }
             if ($res['status'] !== 200 || !is_array($res['data'])) {
                 throw new MalApiException('Pencarian MyAnimeList gagal (HTTP ' . $res['status'] . ').', $res['status']);
             }
@@ -678,11 +683,11 @@ final class Mal
      */
     private static function searchQueries(array $titles): array
     {
-        $queries = [];
+        $raw = [];
         $main = trim((string)($titles[0] ?? ''));
         $mainNorm = self::normalizeTitle($main);
         if ($main !== '') {
-            $queries[] = $main;
+            $raw[] = $main;
         }
         foreach (array_slice($titles, 1) as $alt) {
             $alt = trim((string)$alt);
@@ -693,10 +698,35 @@ final class Mal
             if ($norm === '' || $norm === $mainNorm) {
                 continue;
             }
-            $queries[] = $alt;
+            $raw[] = $alt;
             break;
         }
+        $queries = [];
+        $seen = [];
+        foreach ($raw as $candidate) {
+            $limited = self::limitSearchQuery($candidate);
+            $norm = self::normalizeTitle($limited);
+            if ($limited === '' || $norm === '' || isset($seen[$norm])) {
+                continue;
+            }
+            $seen[$norm] = true;
+            $queries[] = $limited;
+        }
         return $queries;
+    }
+
+    private static function limitSearchQuery(string $query): string
+    {
+        $query = trim((string)(preg_replace('/\s+/u', ' ', $query) ?? $query));
+        if ($query === '' || strlen($query) <= self::MAX_SEARCH_QUERY_BYTES) {
+            return $query;
+        }
+        $cut = mb_strcut($query, 0, self::MAX_SEARCH_QUERY_BYTES, 'UTF-8');
+        $space = strrpos($cut, ' ');
+        if ($space !== false && $space >= 16) {
+            $cut = substr($cut, 0, $space);
+        }
+        return trim($cut);
     }
 
     /**
