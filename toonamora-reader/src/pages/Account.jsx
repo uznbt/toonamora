@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
+  ChevronDown,
   CircleAlert,
   Cloud,
   Info,
@@ -9,9 +10,7 @@ import {
   Link2,
   Loader2,
   LogOut,
-  MonitorSmartphone,
   RefreshCw,
-  ShieldCheck,
   Unlink,
 } from 'lucide-react';
 import { useAuth } from '../lib/authContext';
@@ -355,35 +354,388 @@ export default function Account() {
         </div>
       ) : null}
 
-      <div className="account-stack">
-        <section className="account-card account-profile-card" aria-labelledby="account-profile-name">
+      <div className="account-layout">
+        <aside className="account-aside" aria-labelledby="account-profile-name">
           <div className="account-profile">
-            <DiamondAvatar className="account-avatar">{initial}</DiamondAvatar>
+            <DiamondAvatar className="account-avatar" tone="solid">
+              {initial}
+            </DiamondAvatar>
             <div className="account-identity">
-              <h2 id="account-profile-name">{displayName}</h2>
-              <p className="account-email">@{username}</p>
+              <h2 id="account-profile-name">
+                {username ? `@${username}` : displayName}
+              </h2>
             </div>
-            <span className="account-status is-synced account-active">
-              <span className="account-status-mark" aria-hidden="true" />
-              Akun aktif
-            </span>
           </div>
+          <p className="account-since">
+            Anggota sejak <strong>{memberSince}</strong>
+          </p>
 
-          <dl className="account-facts">
+          <dl className="account-stats" aria-label="Ringkasan data tersinkron">
             <div>
-              <dt>Anggota sejak</dt>
-              <dd>{memberSince}</dd>
+              <dt>Bookmark</dt>
+              <dd>{sync.summary.bookmarks}</dd>
             </div>
             <div>
-              <dt>Perangkat ini</dt>
-              <dd>{sync.deviceId ? sync.deviceId.slice(0, 8) : '—'}</dd>
+              <dt>Riwayat</dt>
+              <dd>{sync.summary.history}</dd>
+            </div>
+            <div>
+              <dt>Chapter dibaca</dt>
+              <dd>{sync.summary.chapters}</dd>
             </div>
           </dl>
+        </aside>
 
-          <div className="account-profile-foot">
+        <div className="account-main">
+          <section className="account-section" aria-labelledby="account-sync-title">
+            <div className="account-section-head">
+              <h2 id="account-sync-title">Sinkronisasi</h2>
+            </div>
+
+            {mal.supported ? (
+              <article
+                className="account-service"
+                aria-labelledby="account-mal"
+                aria-busy={malSyncing || malBusy !== '' ? 'true' : undefined}
+              >
+                <header className="account-service-head">
+                  <div className="account-service-name">
+                    <h3 id="account-mal">MyAnimeList</h3>
+                    <p>Progres baca</p>
+                  </div>
+                  <span
+                    className={`account-status is-${malStatusClass}`}
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <span className="account-status-mark" aria-hidden="true" />
+                    {malStatusLabel}
+                  </span>
+                </header>
+
+                {!mal.loaded ? (
+                  <p className="account-muted account-inline-loading">
+                    <Loader2 className="auth-spin" aria-hidden="true" />
+                    <span>Memeriksa koneksi MyAnimeList…</span>
+                  </p>
+                ) : !mal.configured ? (
+                  <p className="account-muted account-service-copy">
+                    Integrasi MyAnimeList belum tersedia di server ini.
+                  </p>
+                ) : mal.connected ? (
+                  <>
+                    <div className="account-linked">
+                      <DiamondAvatar className="account-linked-avatar">
+                        {malInitial}
+                      </DiamondAvatar>
+                      <div className="account-linked-copy">
+                        <span>Akun MyAnimeList</span>
+                        <strong>{mal.malUsername || 'Terhubung'}</strong>
+                      </div>
+                    </div>
+
+                    <dl className="account-meta-list">
+                      <div>
+                        <dt>Terhubung</dt>
+                        <dd>{formatRelative(mal.connectedAt)}</dd>
+                      </div>
+                      <div>
+                        <dt>Terakhir sinkron</dt>
+                        <dd>{formatRelative(mal.lastSyncAt)}</dd>
+                      </div>
+                      <div>
+                        <dt>Hasil sinkron terakhir</dt>
+                        <dd>{formatMalResult(mal.lastResult)}</dd>
+                      </div>
+                    </dl>
+
+                    {mal.lastSyncError || mal.error ? (
+                      <div className="account-inline-errors">
+                        {mal.lastSyncError ? (
+                          <p className="account-inline-error">
+                            <CircleAlert aria-hidden="true" />
+                            <span>{mal.lastSyncError}</span>
+                          </p>
+                        ) : null}
+                        {mal.error ? (
+                          <p className="account-inline-error" role="alert">
+                            <CircleAlert aria-hidden="true" />
+                            <span>{mal.error}</span>
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
+
+                    <div className="account-service-actions">
+                      <button
+                        type="button"
+                        className="btn-primary account-primary"
+                        onClick={handleMalSync}
+                        disabled={malBusy !== '' || malSyncing}
+                      >
+                        <RefreshCw
+                          className={malSyncing ? 'auth-spin' : undefined}
+                          aria-hidden="true"
+                        />
+                        {malSyncing ? 'Menyinkronkan…' : 'Sinkronkan ke MyAnimeList'}
+                      </button>
+                      <button
+                        type="button"
+                        className="account-link-danger"
+                        onClick={handleMalDisconnect}
+                        disabled={malBusy !== '' || malSyncing}
+                      >
+                        {malBusy === 'disconnect' ? (
+                          <Loader2 className="auth-spin" aria-hidden="true" />
+                        ) : (
+                          <Unlink aria-hidden="true" />
+                        )}
+                        {malBusy === 'disconnect' ? 'Memutuskan…' : 'Putuskan koneksi'}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="account-muted account-service-copy">
+                      {mal.needsReauth
+                        ? 'Koneksi MyAnimeList sudah tidak berlaku. Hubungkan ulang untuk melanjutkan sinkronisasi.'
+                        : 'Hubungkan akun MyAnimeList untuk mengirim progres chapter dari judul yang sudah kamu baca. Sinkronisasi berjalan otomatis setelah chapter ditandai terbaca.'}
+                    </p>
+                    {mal.error ? (
+                      <p className="account-inline-error" role="alert">
+                        <CircleAlert aria-hidden="true" />
+                        <span>{mal.error}</span>
+                      </p>
+                    ) : null}
+                    <div className="account-service-actions">
+                      <button
+                        type="button"
+                        className="btn-primary account-primary"
+                        onClick={handleMalConnect}
+                        disabled={malBusy !== ''}
+                      >
+                        {malBusy === 'connect' ? (
+                          <Loader2 className="auth-spin" aria-hidden="true" />
+                        ) : (
+                          <Link2 aria-hidden="true" />
+                        )}
+                        {malBusy === 'connect'
+                          ? 'Mengarahkan…'
+                          : mal.needsReauth
+                            ? 'Hubungkan ulang'
+                            : 'Hubungkan MyAnimeList'}
+                      </button>
+                      {mal.error ? (
+                        <button
+                          type="button"
+                          className="btn-secondary account-secondary"
+                          onClick={handleMalRefresh}
+                          disabled={malBusy !== ''}
+                        >
+                          <RefreshCw
+                            className={malBusy === 'refresh' ? 'auth-spin' : undefined}
+                            aria-hidden="true"
+                          />
+                          Periksa lagi
+                        </button>
+                      ) : null}
+                    </div>
+                  </>
+                )}
+
+                {mal.loaded && mal.configured ? (
+                  <details className="account-disclosure">
+                    <summary>
+                      <Info aria-hidden="true" />
+                      <span>Cara kerja &amp; batas sinkronisasi</span>
+                      <ChevronDown className="account-disclosure-chevron" aria-hidden="true" />
+                    </summary>
+                    <p className="account-mal-note">
+                      Hanya judul dengan progres baca yang dikirim ke MyAnimeList dengan
+                      status reading atau completed. Judul yang belum cocok atau sudah
+                      selesai di MyAnimeList dilewati, dan progres di MyAnimeList tidak
+                      pernah diturunkan.
+                      {mal.connected
+                        ? ' Memutuskan koneksi tidak menghapus progres di MyAnimeList.'
+                        : ''}
+                    </p>
+                  </details>
+                ) : null}
+              </article>
+            ) : null}
+
+            <div className="account-sync">
+              <div className="account-sync-copy">
+                <div className="account-sync-title">
+                  <h3>Akun ToonAmora</h3>
+                  <span
+                    className={`account-status is-${sync.phase}`}
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <span className="account-status-mark" aria-hidden="true" />
+                    {PHASE_LABEL[sync.phase] || 'Siap'}
+                  </span>
+                </div>
+                <p className="account-sync-desc">Bookmark, riwayat, dan pengaturan</p>
+                <div className="account-sync-meta">
+                  <p className="account-sync-line">
+                    <Cloud aria-hidden="true" />
+                    <span>
+                      Terakhir sync: <strong>{formatRelative(sync.lastSyncAt)}</strong>
+                    </span>
+                  </p>
+                  {sync.pending > 0 ? (
+                    <p className="account-sync-line is-pending">
+                      {sync.pending} perubahan menunggu dikirim
+                    </p>
+                  ) : (
+                    <p className="account-sync-line">Semua perubahan lokal sudah terkirim.</p>
+                  )}
+                  {sync.error ? (
+                    <p className="account-inline-error" role="alert">
+                      <CircleAlert aria-hidden="true" />
+                      <span>{sync.error}</span>
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary account-sync-btn"
+                onClick={handleSync}
+                disabled={syncing}
+              >
+                <RefreshCw className={syncing ? 'auth-spin' : undefined} aria-hidden="true" />
+                {syncing ? 'Menyinkronkan…' : 'Sinkronkan data akun'}
+              </button>
+            </div>
+          </section>
+
+          <section className="account-section" aria-labelledby="account-security">
+            <div className="account-section-head">
+              <h2 id="account-security">Keamanan &amp; perangkat</h2>
+            </div>
+
+            <div className="account-settings">
+              <div className="account-setting">
+                <div className="account-setting-head">
+                  <div className="account-setting-copy">
+                    <h3>Kata sandi</h3>
+                    <p>
+                      Ganti kata sandi kapan saja. Akun ini tidak memakai email,
+                      jadi tidak ada pemulihan otomatis kalau kata sandi lupa.
+                    </p>
+                  </div>
+                  {!passwordOpen ? (
+                    <button
+                      type="button"
+                      className="btn-secondary account-setting-action"
+                      onClick={() => {
+                        setPasswordOpen(true);
+                        setPasswordError('');
+                        setPasswordNotice('');
+                      }}
+                    >
+                      <KeyRound aria-hidden="true" />
+                      Ubah kata sandi
+                    </button>
+                  ) : null}
+                </div>
+
+                {passwordNotice ? (
+                  <p className="account-inline-success" role="status">
+                    <CheckCircle2 aria-hidden="true" />
+                    <span>{passwordNotice}</span>
+                  </p>
+                ) : null}
+
+                {passwordOpen ? (
+                  <form className="account-form" onSubmit={handlePassword} noValidate>
+                    <div className="account-form-fields">
+                      <label className="account-label" htmlFor="account-password">
+                        Kata sandi baru
+                        <input
+                          id="account-password"
+                          type="password"
+                          className="account-input"
+                          value={password}
+                          onChange={(event) => {
+                            setPassword(event.target.value);
+                            if (passwordError) setPasswordError('');
+                          }}
+                          autoComplete="new-password"
+                          placeholder="Minimal 6 karakter"
+                          aria-invalid={passwordError ? 'true' : undefined}
+                          disabled={busy === 'password'}
+                        />
+                      </label>
+                      <label className="account-label" htmlFor="account-confirm">
+                        Ulangi kata sandi baru
+                        <input
+                          id="account-confirm"
+                          type="password"
+                          className="account-input"
+                          value={confirm}
+                          onChange={(event) => {
+                            setConfirm(event.target.value);
+                            if (passwordError) setPasswordError('');
+                          }}
+                          autoComplete="new-password"
+                          placeholder="Ketik ulang"
+                          aria-invalid={passwordError ? 'true' : undefined}
+                          disabled={busy === 'password'}
+                        />
+                      </label>
+                    </div>
+                    {passwordError ? (
+                      <p className="account-inline-error" role="alert">
+                        <CircleAlert aria-hidden="true" />
+                        <span>{passwordError}</span>
+                      </p>
+                    ) : null}
+                    <div className="account-form-actions">
+                      <button type="submit" className="btn-primary" disabled={busy === 'password'}>
+                        <KeyRound aria-hidden="true" />
+                        {busy === 'password' ? 'Menyimpan…' : 'Simpan kata sandi'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => {
+                          setPasswordOpen(false);
+                          setPassword('');
+                          setConfirm('');
+                          setPasswordError('');
+                        }}
+                        disabled={busy === 'password'}
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  </form>
+                ) : null}
+              </div>
+
+              <div className="account-setting">
+                <h3>Perangkat ini</h3>
+                <p>
+                  Bookmark dan riwayat tetap bisa dibaca tanpa internet. Perubahan
+                  disimpan lokal dulu, lalu dikirim ke akun saat online. File
+                  chapter offline tidak ikut disinkronkan.
+                </p>
+                <p className="account-fine">
+                  {sync.summary.settings} pengaturan ikut disinkronkan. Cache gambar
+                  dan unduhan chapter tetap di perangkat ini.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section className="account-signout" aria-label="Keluar dari perangkat">
             <button
               type="button"
-              className="account-logout"
+              className="account-signout-btn"
               onClick={handleLogout}
               disabled={busy === 'logout'}
             >
@@ -394,371 +746,8 @@ export default function Account() {
               Hanya perangkat ini yang keluar. Sesi di HP lain tetap aktif dan data
               lokal tidak dihapus.
             </p>
-          </div>
-        </section>
-
-        <section className="account-card" aria-labelledby="account-sync">
-          <div className="account-card-head">
-            <span className="account-card-icon" aria-hidden="true">
-              <Cloud />
-            </span>
-            <div className="account-card-title">
-              <h2 id="account-sync">Sinkronisasi akun</h2>
-              <p>Bookmark, riwayat, dan pengaturan</p>
-            </div>
-            <span
-              className={`account-status is-${sync.phase}`}
-              role="status"
-              aria-live="polite"
-            >
-              <span className="account-status-mark" aria-hidden="true" />
-              {PHASE_LABEL[sync.phase] || 'Siap'}
-            </span>
-          </div>
-
-          <div className="account-stats" role="group" aria-label="Ringkasan data tersinkron">
-            <div>
-              <strong>{sync.summary.bookmarks}</strong>
-              <span>Bookmark</span>
-            </div>
-            <div>
-              <strong>{sync.summary.history}</strong>
-              <span>Riwayat</span>
-            </div>
-            <div>
-              <strong>{sync.summary.chapters}</strong>
-              <span>Chapter terbaca</span>
-            </div>
-          </div>
-
-          <div className="account-sync-meta">
-            <p>
-              <Cloud aria-hidden="true" />
-              <span>
-                Terakhir sync: <strong>{formatRelative(sync.lastSyncAt)}</strong>
-              </span>
-            </p>
-            {sync.pending > 0 ? (
-              <p className="is-pending">{sync.pending} perubahan menunggu dikirim</p>
-            ) : (
-              <p>Semua perubahan lokal sudah terkirim.</p>
-            )}
-            {sync.error ? (
-              <p className="is-error" role="alert">
-                <CircleAlert aria-hidden="true" />
-                <span>{sync.error}</span>
-              </p>
-            ) : null}
-          </div>
-
-          <div className="account-actions">
-            <button
-              type="button"
-              className="btn-secondary account-btn"
-              onClick={handleSync}
-              disabled={syncing}
-            >
-              <RefreshCw className={syncing ? 'auth-spin' : undefined} aria-hidden="true" />
-              {syncing ? 'Menyinkronkan…' : 'Sinkronkan data akun'}
-            </button>
-          </div>
-        </section>
-
-
-        {mal.supported ? (
-          <section
-            className="account-card"
-            aria-labelledby="account-mal"
-            aria-busy={malSyncing || malBusy !== '' ? 'true' : undefined}
-          >
-            <div className="account-card-head">
-              <span className="account-card-icon" aria-hidden="true">
-                <Link2 />
-              </span>
-              <div className="account-card-title">
-                <h2 id="account-mal">MyAnimeList</h2>
-                <p>Progres baca</p>
-              </div>
-              <span
-                className={`account-status is-${malStatusClass}`}
-                role="status"
-                aria-live="polite"
-              >
-                <span className="account-status-mark" aria-hidden="true" />
-                {malStatusLabel}
-              </span>
-            </div>
-
-            {!mal.loaded ? (
-              <p className="account-muted account-inline-loading">
-                <Loader2 className="auth-spin" aria-hidden="true" />
-                <span>Memeriksa koneksi MyAnimeList…</span>
-              </p>
-            ) : !mal.configured ? (
-              <p className="account-muted">
-                Integrasi MyAnimeList belum tersedia di server ini.
-              </p>
-            ) : mal.connected ? (
-              <>
-                <div className="account-connected">
-                  <DiamondAvatar className="account-connected-avatar">
-                    {malInitial}
-                  </DiamondAvatar>
-                  <div className="account-connected-copy">
-                    <span>Akun MyAnimeList</span>
-                    <strong>{mal.malUsername || 'Terhubung'}</strong>
-                  </div>
-                </div>
-
-                <dl className="account-meta-list">
-                  <div>
-                    <dt>Terhubung</dt>
-                    <dd>{formatRelative(mal.connectedAt)}</dd>
-                  </div>
-                  <div>
-                    <dt>Terakhir sinkron</dt>
-                    <dd>{formatRelative(mal.lastSyncAt)}</dd>
-                  </div>
-                  <div>
-                    <dt>Hasil sinkron terakhir</dt>
-                    <dd>{formatMalResult(mal.lastResult)}</dd>
-                  </div>
-                </dl>
-
-                {mal.lastSyncError || mal.error ? (
-                  <div className="account-inline-errors">
-                    {mal.lastSyncError ? (
-                      <p className="account-inline-error">
-                        <CircleAlert aria-hidden="true" />
-                        <span>{mal.lastSyncError}</span>
-                      </p>
-                    ) : null}
-                    {mal.error ? (
-                      <p className="account-inline-error" role="alert">
-                        <CircleAlert aria-hidden="true" />
-                        <span>{mal.error}</span>
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                <div className="account-actions">
-                  <button
-                    type="button"
-                    className="btn-primary account-btn"
-                    onClick={handleMalSync}
-                    disabled={malBusy !== '' || malSyncing}
-                  >
-                    <RefreshCw
-                      className={malSyncing ? 'auth-spin' : undefined}
-                      aria-hidden="true"
-                    />
-                    {malSyncing ? 'Menyinkronkan…' : 'Sinkronkan ke MyAnimeList'}
-                  </button>
-                  <button
-                    type="button"
-                    className="account-danger-btn"
-                    onClick={handleMalDisconnect}
-                    disabled={malBusy !== '' || malSyncing}
-                  >
-                    {malBusy === 'disconnect' ? (
-                      <Loader2 className="auth-spin" aria-hidden="true" />
-                    ) : (
-                      <Unlink aria-hidden="true" />
-                    )}
-                    {malBusy === 'disconnect' ? 'Memutuskan…' : 'Putuskan koneksi'}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <p className="account-muted">
-                  {mal.needsReauth
-                    ? 'Koneksi MyAnimeList sudah tidak berlaku. Hubungkan ulang untuk melanjutkan sinkronisasi.'
-                    : 'Hubungkan akun MyAnimeList untuk mengirim progres chapter dari judul yang sudah kamu baca. Sinkronisasi berjalan otomatis setelah chapter ditandai terbaca.'}
-                </p>
-                {mal.error ? (
-                  <p className="account-inline-error" role="alert">
-                    <CircleAlert aria-hidden="true" />
-                    <span>{mal.error}</span>
-                  </p>
-                ) : null}
-                <div className="account-actions">
-                  <button
-                    type="button"
-                    className="btn-primary account-btn"
-                    onClick={handleMalConnect}
-                    disabled={malBusy !== ''}
-                  >
-                    {malBusy === 'connect' ? (
-                      <Loader2 className="auth-spin" aria-hidden="true" />
-                    ) : (
-                      <Link2 aria-hidden="true" />
-                    )}
-                    {malBusy === 'connect'
-                      ? 'Mengarahkan…'
-                      : mal.needsReauth
-                        ? 'Hubungkan ulang'
-                        : 'Hubungkan MyAnimeList'}
-                  </button>
-                  {mal.error ? (
-                    <button
-                      type="button"
-                      className="btn-secondary account-btn"
-                      onClick={handleMalRefresh}
-                      disabled={malBusy !== ''}
-                    >
-                      <RefreshCw
-                        className={malBusy === 'refresh' ? 'auth-spin' : undefined}
-                        aria-hidden="true"
-                      />
-                      Periksa lagi
-                    </button>
-                  ) : null}
-                </div>
-              </>
-            )}
-
-            {mal.loaded && mal.configured ? (
-              <p className="account-fine account-mal-note">
-                <Info aria-hidden="true" />
-                <span>
-                  Hanya judul dengan progres baca yang dikirim ke MyAnimeList dengan
-                  status reading atau completed. Judul yang belum cocok atau sudah
-                  selesai di MyAnimeList dilewati, dan progres di MyAnimeList tidak
-                  pernah diturunkan.
-                  {mal.connected
-                    ? ' Memutuskan koneksi tidak menghapus progres di MyAnimeList.'
-                    : ''}
-                </span>
-              </p>
-            ) : null}
           </section>
-        ) : null}
-
-        <section className="account-card" aria-labelledby="account-security">
-          <div className="account-card-head">
-            <span className="account-card-icon" aria-hidden="true">
-              <ShieldCheck />
-            </span>
-            <div className="account-card-title">
-              <h2 id="account-security">Keamanan</h2>
-              <p>Kata sandi</p>
-            </div>
-          </div>
-
-          {passwordOpen ? (
-            <form className="account-form" onSubmit={handlePassword} noValidate>
-              <label className="account-label" htmlFor="account-password">
-                Kata sandi baru
-                <input
-                  id="account-password"
-                  type="password"
-                  className="account-input"
-                  value={password}
-                  onChange={(event) => {
-                    setPassword(event.target.value);
-                    if (passwordError) setPasswordError('');
-                  }}
-                  autoComplete="new-password"
-                  placeholder="Minimal 6 karakter"
-                  aria-invalid={passwordError ? 'true' : undefined}
-                  disabled={busy === 'password'}
-                />
-              </label>
-              <label className="account-label" htmlFor="account-confirm">
-                Ulangi kata sandi baru
-                <input
-                  id="account-confirm"
-                  type="password"
-                  className="account-input"
-                  value={confirm}
-                  onChange={(event) => {
-                    setConfirm(event.target.value);
-                    if (passwordError) setPasswordError('');
-                  }}
-                  autoComplete="new-password"
-                  placeholder="Ketik ulang"
-                  aria-invalid={passwordError ? 'true' : undefined}
-                  disabled={busy === 'password'}
-                />
-              </label>
-              {passwordError ? (
-                <p className="account-inline-error" role="alert">
-                  <CircleAlert aria-hidden="true" />
-                  <span>{passwordError}</span>
-                </p>
-              ) : null}
-              <div className="account-form-actions">
-                <button type="submit" className="btn-primary" disabled={busy === 'password'}>
-                  <KeyRound aria-hidden="true" />
-                  {busy === 'password' ? 'Menyimpan…' : 'Simpan kata sandi'}
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => {
-                    setPasswordOpen(false);
-                    setPassword('');
-                    setConfirm('');
-                    setPasswordError('');
-                  }}
-                  disabled={busy === 'password'}
-                >
-                  Batal
-                </button>
-              </div>
-            </form>
-          ) : (
-            <>
-              <p className="account-muted">
-                Ganti kata sandi kapan saja. Akun ini tidak memakai email,
-                jadi tidak ada pemulihan otomatis kalau kata sandi lupa.
-              </p>
-              {passwordNotice ? (
-                <p className="account-inline-success" role="status">
-                  <CheckCircle2 aria-hidden="true" />
-                  <span>{passwordNotice}</span>
-                </p>
-              ) : null}
-              <div className="account-actions">
-                <button
-                  type="button"
-                  className="btn-secondary account-btn"
-                  onClick={() => {
-                    setPasswordOpen(true);
-                    setPasswordError('');
-                    setPasswordNotice('');
-                  }}
-                >
-                  <KeyRound aria-hidden="true" />
-                  Ubah kata sandi
-                </button>
-              </div>
-            </>
-          )}
-        </section>
-
-        <section className="account-card" aria-labelledby="account-device">
-          <div className="account-card-head">
-            <span className="account-card-icon" aria-hidden="true">
-              <MonitorSmartphone />
-            </span>
-            <div className="account-card-title">
-              <h2 id="account-device">Perangkat</h2>
-              <p>Data lokal</p>
-            </div>
-          </div>
-          <p className="account-muted">
-            Bookmark dan riwayat tetap bisa dibaca tanpa internet. Perubahan
-            disimpan lokal dulu, lalu dikirim ke akun saat online. File
-            chapter offline tidak ikut disinkronkan.
-          </p>
-          <p className="account-fine">
-            {sync.summary.settings} pengaturan ikut disinkronkan. Cache gambar
-            dan unduhan chapter tetap di perangkat ini.
-          </p>
-        </section>
+        </div>
       </div>
     </main>
   );
