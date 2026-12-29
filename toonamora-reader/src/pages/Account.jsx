@@ -3,9 +3,9 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   CircleAlert,
   Cloud,
-  Info,
   KeyRound,
   Link2,
   Loader2,
@@ -28,6 +28,7 @@ import {
 import { openExternallyUrl } from '../lib/externalLink';
 import { SetupNotice } from '../components/auth/AuthFields';
 import DiamondAvatar from '../components/DiamondAvatar';
+import RailDiamond from '../components/RailDiamond';
 import BackIcon from '../components/BackIcon';
 import '../Auth.css';
 
@@ -200,7 +201,7 @@ export default function Account() {
     malStatusLabel = 'Memeriksa…';
   } else if (mal.needsReauth) {
     malStatusClass = 'error';
-    malStatusLabel = 'Perlu dihubungkan ulang';
+    malStatusLabel = 'Hubungkan ulang';
   } else if (mal.error || mal.lastSyncError) {
     malStatusClass = 'error';
     malStatusLabel = 'Perlu perhatian';
@@ -334,13 +335,7 @@ export default function Account() {
 
   return (
     <main className="account-page">
-      <header className="account-head">
-        <p className="kicker">Akun</p>
-        <h1 className="page-title">Profil &amp; sinkronisasi</h1>
-        <p className="page-lede">
-          Atur akun dan pantau data yang ikut pindah perangkat.
-        </p>
-      </header>
+      <h1 className="account-sr-only">Akun</h1>
 
       {notice ? (
         <div className="account-alert is-success" role="status">
@@ -357,18 +352,14 @@ export default function Account() {
 
       <div className="account-layout">
         <aside className="account-aside" aria-labelledby="account-profile-name">
-          <div className="account-profile">
-            <DiamondAvatar className="account-avatar" tone="solid">
-              {initial}
-            </DiamondAvatar>
-            <div className="account-identity">
-              <h2 id="account-profile-name">
-                {username ? `@${username}` : displayName}
-              </h2>
-            </div>
-          </div>
+          <DiamondAvatar className="account-avatar" tone="solid">
+            {initial}
+          </DiamondAvatar>
+          <h2 id="account-profile-name" className="account-name">
+            {username ? `@${username}` : displayName}
+          </h2>
           <p className="account-since">
-            Anggota sejak <strong>{memberSince}</strong>
+            Sejak <strong>{memberSince}</strong>
           </p>
 
           <dl className="account-stats" aria-label="Ringkasan data tersinkron">
@@ -381,7 +372,7 @@ export default function Account() {
               <dd>{sync.summary.history}</dd>
             </div>
             <div>
-              <dt>Chapter dibaca</dt>
+              <dt>Chapter</dt>
               <dd>{sync.summary.chapters}</dd>
             </div>
           </dl>
@@ -389,9 +380,9 @@ export default function Account() {
 
         <div className="account-main">
           <section className="account-section" aria-labelledby="account-sync-title">
-            <div className="account-section-head">
-              <h2 id="account-sync-title">Sinkronisasi</h2>
-            </div>
+            <h2 id="account-sync-title" className="account-section-title">
+              Sinkronisasi
+            </h2>
 
             {mal.supported ? (
               <article
@@ -400,13 +391,11 @@ export default function Account() {
                 aria-busy={malSyncing || malBusy !== '' ? 'true' : undefined}
               >
                 <header className="account-service-head">
-                  <span className="account-service-icon" aria-hidden="true">
+                  <span className="account-diamond is-solid" aria-hidden="true">
+                    <RailDiamond />
                     <Link2 />
                   </span>
-                  <div className="account-service-name">
-                    <h3 id="account-mal">MyAnimeList</h3>
-                    <p>Sinkronisasi progres baca</p>
-                  </div>
+                  <h3 id="account-mal">MyAnimeList</h3>
                   <span
                     className={`account-status is-${malStatusClass}`}
                     role="status"
@@ -418,40 +407,37 @@ export default function Account() {
                 </header>
 
                 {!mal.loaded ? (
-                  <p className="account-muted account-inline-loading">
+                  <p className="account-note account-loading">
                     <Loader2 className="auth-spin" aria-hidden="true" />
-                    <span>Memeriksa koneksi MyAnimeList…</span>
+                    <span>Memeriksa koneksi…</span>
                   </p>
                 ) : !mal.configured ? (
-                  <p className="account-muted account-service-copy">
-                    Integrasi MyAnimeList belum tersedia di server ini.
-                  </p>
+                  <p className="account-note">Belum tersedia di server ini.</p>
                 ) : mal.connected ? (
                   <>
                     <div className="account-linked">
                       <DiamondAvatar className="account-linked-avatar">
                         {malInitial}
                       </DiamondAvatar>
-                      <div className="account-linked-copy">
-                        <span>Akun MyAnimeList</span>
-                        <strong>{mal.malUsername || 'Terhubung'}</strong>
-                      </div>
+                      <strong>{mal.malUsername || 'Terhubung'}</strong>
                     </div>
 
-                    <dl className="account-meta-grid">
+                    <dl className="account-meta">
                       <div>
                         <dt>Terhubung</dt>
                         <dd>{formatRelative(mal.connectedAt)}</dd>
                       </div>
                       <div>
-                        <dt>Terakhir sinkron</dt>
+                        <dt>Sinkron terakhir</dt>
                         <dd>{formatRelative(mal.lastSyncAt)}</dd>
                       </div>
-                      <div className="account-meta-wide">
-                        <dt>Hasil sinkron terakhir</dt>
-                        <dd>{formatMalResult(mal.lastResult)}</dd>
-                      </div>
                     </dl>
+
+                    {mal.lastResult ? (
+                      <p className="account-result">
+                        Hasil terakhir: {formatMalResult(mal.lastResult)}
+                      </p>
+                    ) : null}
 
                     {mal.lastSyncError || mal.error ? (
                       <div className="account-inline-errors">
@@ -473,7 +459,7 @@ export default function Account() {
                     <div className="account-service-actions">
                       <button
                         type="button"
-                        className="btn-primary account-primary"
+                        className="btn-primary"
                         onClick={handleMalSync}
                         disabled={malBusy !== '' || malSyncing}
                       >
@@ -481,7 +467,7 @@ export default function Account() {
                           className={malSyncing ? 'auth-spin' : undefined}
                           aria-hidden="true"
                         />
-                        {malSyncing ? 'Menyinkronkan…' : 'Sinkronkan ke MyAnimeList'}
+                        {malSyncing ? 'Menyinkronkan…' : 'Sinkronkan'}
                       </button>
                       <button
                         type="button"
@@ -500,10 +486,10 @@ export default function Account() {
                   </>
                 ) : (
                   <>
-                    <p className="account-muted account-service-copy">
+                    <p className="account-note">
                       {mal.needsReauth
-                        ? 'Koneksi MyAnimeList sudah tidak berlaku. Hubungkan ulang untuk melanjutkan sinkronisasi.'
-                        : 'Hubungkan akun MyAnimeList untuk mengirim progres chapter dari judul yang sudah kamu baca. Sinkronisasi berjalan otomatis setelah chapter ditandai terbaca.'}
+                        ? 'Koneksi berakhir. Hubungkan ulang.'
+                        : 'Hubungkan untuk mengirim progres baca.'}
                     </p>
                     {mal.error ? (
                       <p className="account-inline-error" role="alert">
@@ -514,7 +500,7 @@ export default function Account() {
                     <div className="account-service-actions">
                       <button
                         type="button"
-                        className="btn-primary account-primary"
+                        className="btn-primary"
                         onClick={handleMalConnect}
                         disabled={malBusy !== ''}
                       >
@@ -532,7 +518,7 @@ export default function Account() {
                       {mal.error ? (
                         <button
                           type="button"
-                          className="btn-secondary account-secondary"
+                          className="btn-secondary"
                           onClick={handleMalRefresh}
                           disabled={malBusy !== ''}
                         >
@@ -550,14 +536,12 @@ export default function Account() {
                 {mal.loaded && mal.configured ? (
                   <details className="account-disclosure">
                     <summary>
-                      <Info aria-hidden="true" />
-                      <span>Cara kerja &amp; batas sinkronisasi</span>
+                      <span>Cara kerja</span>
                       <ChevronDown className="account-disclosure-chevron" aria-hidden="true" />
                     </summary>
                     <p className="account-mal-note">
-                      Hanya judul dengan progres baca yang dikirim ke MyAnimeList dengan
-                      status reading atau completed. Judul yang belum cocok atau sudah
-                      selesai di MyAnimeList dilewati, dan progres di MyAnimeList tidak
+                      Hanya judul yang sedang dibaca atau selesai yang dikirim. Judul
+                      yang belum cocok dilewati, dan progres di MyAnimeList tidak
                       pernah diturunkan.
                       {mal.connected
                         ? ' Memutuskan koneksi tidak menghapus progres di MyAnimeList.'
@@ -569,7 +553,8 @@ export default function Account() {
             ) : null}
 
             <div className="account-sync">
-              <span className="account-row-icon account-sync-icon" aria-hidden="true">
+              <span className="account-diamond account-sync-icon" aria-hidden="true">
+                <RailDiamond />
                 <Cloud />
               </span>
               <div className="account-sync-copy">
@@ -584,27 +569,21 @@ export default function Account() {
                     {PHASE_LABEL[sync.phase] || 'Siap'}
                   </span>
                 </div>
-                <p className="account-sync-desc">Bookmark, riwayat, dan pengaturan</p>
-                <div className="account-sync-meta">
-                  <p className="account-sync-line">
-                    <span>
-                      Terakhir sync: <strong>{formatRelative(sync.lastSyncAt)}</strong>
-                    </span>
-                  </p>
+                <p className="account-sync-line">
+                  Terakhir sync <strong>{formatRelative(sync.lastSyncAt)}</strong>
                   {sync.pending > 0 ? (
-                    <p className="account-sync-line is-pending">
-                      {sync.pending} perubahan menunggu dikirim
-                    </p>
-                  ) : (
-                    <p className="account-sync-line">Semua perubahan lokal sudah terkirim.</p>
-                  )}
-                  {sync.error ? (
-                    <p className="account-inline-error" role="alert">
-                      <CircleAlert aria-hidden="true" />
-                      <span>{sync.error}</span>
-                    </p>
+                    <span className="account-sync-pending">
+                      {' '}
+                      · {sync.pending} menunggu
+                    </span>
                   ) : null}
-                </div>
+                </p>
+                {sync.error ? (
+                  <p className="account-inline-error" role="alert">
+                    <CircleAlert aria-hidden="true" />
+                    <span>{sync.error}</span>
+                  </p>
+                ) : null}
               </div>
               <button
                 type="button"
@@ -613,40 +592,40 @@ export default function Account() {
                 disabled={syncing}
               >
                 <RefreshCw className={syncing ? 'auth-spin' : undefined} aria-hidden="true" />
-                {syncing ? 'Menyinkronkan…' : 'Sinkronkan data akun'}
+                {syncing ? 'Menyinkronkan…' : 'Sinkronkan'}
               </button>
             </div>
           </section>
 
           <section className="account-section" aria-labelledby="account-security">
-            <div className="account-section-head">
-              <h2 id="account-security">Keamanan &amp; perangkat</h2>
-            </div>
+            <h2 id="account-security" className="account-section-title">
+              Keamanan &amp; perangkat
+            </h2>
 
             <div className="account-settings">
               <div className="account-setting">
                 <div className="account-setting-head">
-                  <span className="account-row-icon" aria-hidden="true">
+                  <span className="account-diamond" aria-hidden="true">
+                    <RailDiamond />
                     <KeyRound />
                   </span>
                   <div className="account-setting-copy">
                     <h3>Kata sandi</h3>
-                    <p>
-                      Tanpa email pemulihan. Kalau lupa, kata sandi tidak bisa
-                      dipulihkan otomatis.
-                    </p>
+                    <p>Tanpa email pemulihan.</p>
                   </div>
                   {!passwordOpen ? (
                     <button
                       type="button"
-                      className="btn-secondary account-setting-action"
+                      className="account-row-btn"
                       onClick={() => {
                         setPasswordOpen(true);
                         setPasswordError('');
                         setPasswordNotice('');
                       }}
+                      aria-label="Ubah kata sandi"
                     >
-                      Ubah kata sandi
+                      Ubah
+                      <ChevronRight aria-hidden="true" />
                     </button>
                   ) : null}
                 </div>
@@ -679,7 +658,7 @@ export default function Account() {
                         />
                       </label>
                       <label className="account-label" htmlFor="account-confirm">
-                        Ulangi kata sandi baru
+                        Ulangi kata sandi
                         <input
                           id="account-confirm"
                           type="password"
@@ -704,8 +683,7 @@ export default function Account() {
                     ) : null}
                     <div className="account-form-actions">
                       <button type="submit" className="btn-primary" disabled={busy === 'password'}>
-                        <KeyRound aria-hidden="true" />
-                        {busy === 'password' ? 'Menyimpan…' : 'Simpan kata sandi'}
+                        {busy === 'password' ? 'Menyimpan…' : 'Simpan'}
                       </button>
                       <button
                         type="button"
@@ -727,23 +705,20 @@ export default function Account() {
 
               <details className="account-setting account-setting--device">
                 <summary>
-                  <span className="account-row-icon" aria-hidden="true">
+                  <span className="account-diamond" aria-hidden="true">
+                    <RailDiamond />
                     <MonitorSmartphone />
                   </span>
                   <span className="account-setting-copy">
                     <span className="account-setting-title">Perangkat ini</span>
-                    <span className="account-setting-sub">Mode offline &amp; data lokal</span>
+                    <span className="account-setting-sub">Offline &amp; data lokal</span>
                   </span>
                   <ChevronDown className="account-disclosure-chevron" aria-hidden="true" />
                 </summary>
                 <div className="account-setting-body">
                   <p>
-                    Bookmark dan riwayat tetap bisa dibaca tanpa internet. Perubahan
-                    disimpan lokal dulu, lalu dikirim ke akun saat online.
-                  </p>
-                  <p className="account-fine">
-                    {sync.summary.settings} pengaturan ikut tersinkron. File chapter
-                    offline dan cache gambar tetap di perangkat ini.
+                    Bookmark dan riwayat tetap dapat dibaca tanpa internet. File
+                    unduhan tetap di perangkat ini.
                   </p>
                 </div>
               </details>
@@ -760,10 +735,6 @@ export default function Account() {
               <LogOut aria-hidden="true" />
               <span>{busy === 'logout' ? 'Menyimpan…' : 'Keluar dari perangkat ini'}</span>
             </button>
-            <p className="account-fine">
-              Hanya perangkat ini yang keluar. Sesi di HP lain tetap aktif dan data
-              lokal tidak dihapus.
-            </p>
           </section>
         </div>
       </div>
