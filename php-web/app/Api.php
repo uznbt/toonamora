@@ -45,7 +45,7 @@ final class Api
             '/api/catalog/download',
             '/api/ui/status',
             '/api/releases',
-        ], true) || str_starts_with($path, '/api/push/');
+        ], true) || str_starts_with($path, '/api/push/') || str_starts_with($path, '/api/mal/');
 
         if (!$gateAllowed && $method !== 'OPTIONS' && !self::catalogReady()) {
             Http::json(503, [
@@ -134,6 +134,22 @@ final class Api
             case '/api/push/prune':
                 self::requireMethod($method, 'POST');
                 self::apiPushPrune();
+                return;
+            case '/api/mal/status':
+                self::requireGet($method);
+                self::apiMalStatus();
+                return;
+            case '/api/mal/connect':
+                self::requireMethod($method, 'POST');
+                self::apiMalConnect();
+                return;
+            case '/api/mal/sync':
+                self::requireMethod($method, 'POST');
+                self::apiMalSync();
+                return;
+            case '/api/mal/disconnect':
+                self::requireMethod($method, 'POST');
+                self::apiMalDisconnect();
                 return;
             case '/api/storage':
             case '/api/image_cache':
@@ -1857,5 +1873,154 @@ final class Api
             return;
         }
         Http::ok(['ok' => true, 'removed' => $removed]);
+    }
+
+    // ------------------------------------------------------------ MyAnimeList
+
+    private static function malNotConfigured(): void
+    {
+        Http::json(503, [
+            'error' => 'Integrasi MyAnimeList belum dikonfigurasi di server.',
+            'code' => 'not_configured',
+        ]);
+    }
+
+    /**
+     * @param callable():array<string,mixed> $handler
+     */
+    private static function runMalEndpoint(callable $handler): void
+    {
+        try {
+            $payload = $handler();
+            Http::ok($payload);
+        } catch (MalAuthException) {
+            Http::json(401, [
+                'error' => 'Sesi akun tidak valid atau sudah berakhir. Silakan masuk lagi.',
+                'code' => 'unauthorized',
+            ]);
+        } catch (MalNotConnectedException) {
+            Http::json(409, [
+                'error' => 'Akun MyAnimeList belum terhubung.',
+                'code' => 'not_connected',
+            ]);
+        } catch (MalReauthException) {
+            Http::json(409, [
+                'error' => 'Koneksi MyAnimeList perlu dihubungkan ulang.',
+                'code' => 'reauth_required',
+            ]);
+        } catch (MalBusyException) {
+            Http::json(409, [
+                'error' => 'Sinkronisasi MyAnimeList lain sedang berjalan. Coba lagi sebentar lagi.',
+                'code' => 'busy',
+            ], ['Retry-After' => '5']);
+        } catch (MalValidationException $e) {
+            Http::json(400, [
+                'error' => $e->getMessage(),
+                'code' => 'invalid_request',
+            ]);
+        } catch (MalCatalogRequiredException) {
+            Http::json(503, [
+                'error' => 'Katalog belum siap diunduh.',
+                'code' => 'catalog_required',
+            ]);
+        } catch (MalConfigException $e) {
+            error_log('[TOONAMORA] MAL config: ' . $e->getMessage());
+            Http::json(503, [
+                'error' => 'Integrasi MyAnimeList belum dikonfigurasi di server.',
+                'code' => 'not_configured',
+            ]);
+        } catch (MalUnavailableException $e) {
+            error_log('[TOONAMORA] MAL unavailable: ' . $e->getMessage());
+            Http::json(503, [
+                'error' => 'Layanan akun sedang tidak tersedia. Coba lagi nanti.',
+                'code' => 'service_unavailable',
+            ]);
+        } catch (MalApiException $e) {
+            error_log('[TOONAMORA] MAL API: ' . $e->getMessage());
+            Http::json(502, [
+                'error' => 'MyAnimeList tidak dapat dihubungi. Coba lagi nanti.',
+                'code' => 'mal_unavailable',
+            ]);
+        } catch (Throwable $e) {
+            self::fail(500, 'Terjadi kesalahan saat memproses MyAnimeList.', $e);
+        }
+    }
+
+    private static function apiMalStatus(): void
+    {
+        if (!Mal::configured()) {
+            Http::ok([
+                'configured' => false,
+                'connected' => false,
+                'needs_reauth' => false,
+                'mal_username' => '',
+                'mal_user_id' => null,
+                'connected_at' => null,
+                'last_sync_at' => null,
+                'last_sync_error' => null,
+            ]);
+            return;
+        }
+        self::runMalEndpoint(static function (): array {
+            $userId = Mal::authenticateRequest();
+            return Mal::status($userId);
+        });
+    }
+
+    private static function apiMalConnect(): void
+    {
+        if (!Mal::configured()) {
+            self::malNotConfigured();
+            return;
+        }
+        if (!RateLimit::allow('mal_connect', Http::clientIp(), 30, 600)) {
+            Http::json(429, [
+                'error' => 'Terlalu banyak permintaan koneksi. Coba lagi beberapa menit lagi.',
+                'code' => 'rate_limited',
+            ], ['Retry-After' => '600']);
+            return;
+        }
+        self::runMalEndpoint(static function (): array {
+            $userId = Mal::authenticateRequest();
+            $connect = Mal::createConnect($userId);
+            Mal::setStateCookie($connect['state']);
+            return ['authorize_url' => $connect['authorize_url']];
+        });
+    }
+
+    private static function apiMalSync(): void
+    {
+        if (!Mal::configured()) {
+            self::malNotConfigured();
+            return;
+        }
+        self::runMalEndpoint(static function (): array {
+            $userId = Mal::authenticateRequest();
+            if (!RateLimit::allow('mal_sync', $userId, 90, 60)) {
+                Http::json(429, [
+                    'error' => 'Terlalu banyak sinkronisasi. Coba lagi sebentar lagi.',
+                    'code' => 'rate_limited',
+                ], ['Retry-After' => '60']);
+            }
+            [$ok, $body] = self::jsonPayload();
+            if (!$ok) {
+                throw new MalValidationException('JSON tidak valid.');
+            }
+            $items = is_array($body) ? ($body['items'] ?? null) : null;
+            return Mal::sync($userId, $items);
+        });
+    }
+
+    private static function apiMalDisconnect(): void
+    {
+        if (!Mal::configured()) {
+            self::malNotConfigured();
+            return;
+        }
+        self::runMalEndpoint(static function (): array {
+            $userId = Mal::authenticateRequest();
+            Mal::disconnect($userId);
+            return ['ok' => true];
+        });
     }
 }

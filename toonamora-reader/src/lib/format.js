@@ -215,10 +215,13 @@ const decodeChapterSegment = (segment) => {
 export const chapterNumberFromUrl = (value) => {
   const segment = decodeChapterSegment(chapterSegmentFromUrl(value));
   if (!segment) return null;
-  const numeric = segment.match(/^([0-9]+(?:\.[0-9]+)?)$/);
-  const suffix = numeric || segment.match(/(?:^|[-_])(?:chapter|ch)[-_]?([0-9]+(?:\.[0-9]+)?)$/i);
+  // Komiku dapat menulis chapter desimal dengan titik atau tanda hubung
+  // (`...-chapter-104-5` berarti 104.5), sedangkan sumber lain memakai
+  // segmen angka murni (`/chapter/62`).
+  const numeric = segment.match(/^([0-9]+(?:[.-][0-9]+)?)$/);
+  const suffix = numeric || segment.match(/(?:^|[-_])(?:chapter|ch)[-_]?([0-9]+(?:[.-][0-9]+)?)$/i);
   if (!suffix) return null;
-  const number = Number(suffix[1]);
+  const number = Number(suffix[1].replace('-', '.'));
   return Number.isFinite(number) ? number : null;
 };
 

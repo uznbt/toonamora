@@ -8,6 +8,7 @@ import {
   subscribeSync,
   syncNow,
 } from './sync';
+import { startMalAutoSync, stopMalAutoSync } from './mal';
 
 // Modul ini diunduh setelah paint pertama. Ia membaca sesi dari AuthContext,
 // menjalankan sinkronisasi, lalu mendorong nilainya ke shell SyncContext.
@@ -40,6 +41,14 @@ export default function SyncBridge({ onChange }) {
     window.addEventListener('toonamora:sync-applied', refresh);
     return () => window.removeEventListener('toonamora:sync-applied', refresh);
   }, []);
+
+  useEffect(() => {
+    if (!configured || loading || !user?.id) {
+      stopMalAutoSync();
+      return undefined;
+    }
+    return startMalAutoSync(user.id);
+  }, [configured, loading, user?.id]);
 
   const value = useMemo(() => ({
     ...status,

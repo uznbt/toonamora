@@ -41,6 +41,20 @@ final class Config
         if ($site !== false && trim($site) !== '') {
             $data['site_url'] = rtrim(trim($site), '/');
         }
+        $extraEnv = [
+            'mal_client_id' => 'TOONAMORA_MAL_CLIENT_ID',
+            'mal_client_secret' => 'TOONAMORA_MAL_CLIENT_SECRET',
+            'mal_redirect_uri' => 'TOONAMORA_MAL_REDIRECT_URI',
+            'mal_token_key' => 'TOONAMORA_MAL_TOKEN_KEY',
+            'supabase_url' => 'TOONAMORA_SUPABASE_URL',
+            'supabase_publishable_key' => 'TOONAMORA_SUPABASE_PUBLISHABLE_KEY',
+        ];
+        foreach ($extraEnv as $key => $name) {
+            $value = getenv($name);
+            if ($value !== false && trim($value) !== '') {
+                $data[$key] = trim($value);
+            }
+        }
         self::$data = $data;
         $storage = trim((string)($data['storage_dir'] ?? ''));
         self::$storageDir = $storage !== '' ? rtrim($storage, '/') : TOONAMORA_ROOT . '/storage';

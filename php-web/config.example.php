@@ -47,4 +47,19 @@ return [
     // Opsional: rahasia acak minimal 32 karakter untuk tools lewat web
     // (tidak diaktifkan bila kosong atau kurang dari 32 karakter).
     'tool_token' => '',
+
+    // Integrasi MyAnimeList (OAuth2 + PKCE). Daftarkan aplikasi di
+    // https://myanimelist.net/apiconfig. Client Secret, token key, dan
+    // kredensial Supabase hanya disimpan di server (storage/config.php).
+    'mal_client_id' => '',
+    'mal_client_secret' => '',
+    // Harus sama persis dengan Redirect URL yang didaftarkan di MAL.
+    'mal_redirect_uri' => 'https://toonamora.my.id/oauth/mal/callback',
+    // Base64 dari 32 byte acak (mis. hasil random_bytes(32)).
+    'mal_token_key' => '',
+
+    // Supabase project URL dan publishable/anon key untuk verifikasi bearer
+    // token pengguna di endpoint /auth/v1/user. Jangan isi service role key.
+    'supabase_url' => 'https://PROJECT_REF.supabase.co',
+    'supabase_publishable_key' => '',
 ];

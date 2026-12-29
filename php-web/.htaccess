@@ -23,6 +23,10 @@ AddDefaultCharset UTF-8
     RewriteEngine On
     RewriteBase /
 
+    # Pertahankan header Authorization untuk FastCGI/CGI (endpoint /api/mal/*).
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
     # Berkas internal, rahasia, dan skrip perawatan tidak boleh diakses publik.
     RewriteRule ^(?:app|storage|tools|cron)(?:/|$) - [F,L]
     RewriteRule ^(?:schema\.sql|config\.example\.php)$ - [F,L]
@@ -34,6 +38,9 @@ AddDefaultCharset UTF-8
 
     # API PHP.
     RewriteRule ^api(?:/.*)?$ api.php [QSA,L]
+
+    # Callback OAuth MyAnimeList.
+    RewriteRule ^oauth/mal/callback/?$ oauth-mal.php [QSA,L]
 
     # Jalur unduh langsung APK Android untuk QR statis.
     RewriteRule ^apk/?$ apk.php [QSA,L]

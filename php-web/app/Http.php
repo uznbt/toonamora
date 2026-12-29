@@ -25,6 +25,22 @@ final class Http
                 self::$headers['content-length'] = $value;
             }
         }
+        if (!isset(self::$headers['authorization'])) {
+            $auth = $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+            if (is_string($auth) && trim($auth) !== '') {
+                self::$headers['authorization'] = $auth;
+            } elseif (function_exists('getallheaders')) {
+                $all = getallheaders();
+                if (is_array($all)) {
+                    foreach ($all as $name => $value) {
+                        if (is_string($name) && strtolower($name) === 'authorization' && is_string($value)) {
+                            self::$headers['authorization'] = $value;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
         $origin = self::header('origin');
         $allowed = [
             'https://toonamora.my.id',
@@ -271,7 +287,7 @@ final class Http
             header('Vary: Origin');
         }
         header('Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS');
-        header('Access-Control-Allow-Headers: content-type, x-user-age, x-blocked-genres, x-download-retention-days');
+        header('Access-Control-Allow-Headers: content-type, authorization, x-user-age, x-blocked-genres, x-download-retention-days');
         header('Access-Control-Expose-Headers: Content-Length, Content-Type');
     }
 

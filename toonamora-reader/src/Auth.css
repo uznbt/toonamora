@@ -533,6 +533,18 @@ html.light .account-alert.is-success {
   line-height: 1.55;
 }
 
+.account-mal-facts {
+  border-top: 0;
+}
+
+.account-mal-actions {
+  margin-top: 0.9rem;
+}
+
+.account-mal-note {
+  margin-top: 0.9rem;
+}
+
 .account-status {
   display: inline-flex;
   align-items: center;

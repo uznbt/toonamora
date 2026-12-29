@@ -96,6 +96,55 @@ CREATE TABLE IF NOT EXISTS offline_downloads (
   PRIMARY KEY (chapter_url)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
 
+CREATE TABLE IF NOT EXISTS web_mal_accounts (
+  user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  mal_user_id BIGINT NOT NULL,
+  mal_username VARCHAR(191) NOT NULL DEFAULT '',
+  access_token_enc TEXT NOT NULL,
+  refresh_token_enc TEXT NOT NULL,
+  expires_at BIGINT NOT NULL DEFAULT 0,
+  needs_reauth TINYINT NOT NULL DEFAULT 0,
+  connected_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  last_sync_at BIGINT NULL DEFAULT NULL,
+  last_sync_error VARCHAR(255) NULL DEFAULT NULL,
+  PRIMARY KEY (user_id),
+  KEY idx_web_mal_accounts_mal (mal_user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
+
+CREATE TABLE IF NOT EXISTS web_mal_oauth_states (
+  state_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  code_verifier VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  created_at BIGINT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  PRIMARY KEY (state_hash),
+  KEY idx_web_mal_states_expires (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
+
+CREATE TABLE IF NOT EXISTS web_mal_mappings (
+  slug VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  mal_manga_id INT NOT NULL DEFAULT 0,
+  mal_title VARCHAR(512) NULL DEFAULT NULL,
+  matched_title VARCHAR(512) NULL DEFAULT NULL,
+  score DECIMAL(5,4) NOT NULL DEFAULT 0,
+  num_chapters INT NOT NULL DEFAULT 0,
+  updated_at BIGINT NOT NULL,
+  PRIMARY KEY (slug),
+  KEY idx_web_mal_mappings_id (mal_manga_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
+
+CREATE TABLE IF NOT EXISTS web_mal_sync_state (
+  user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  slug VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  mal_manga_id INT NOT NULL,
+  last_progress INT NOT NULL DEFAULT 0,
+  last_status VARCHAR(24) NOT NULL DEFAULT '',
+  updated_at BIGINT NOT NULL,
+  PRIMARY KEY (user_id, slug),
+  KEY idx_web_mal_sync_mal (user_id, mal_manga_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
+
 CREATE TABLE IF NOT EXISTS web_push_subscriptions (
   fid VARCHAR(512) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   topics LONGTEXT NOT NULL,

@@ -4,11 +4,21 @@ import {
   CheckCircle2,
   Cloud,
   KeyRound,
+  Link2,
   LogOut,
   RefreshCw,
+  Unlink,
 } from 'lucide-react';
 import { useAuth } from '../lib/authContext';
 import { useSync } from '../lib/syncContext';
+import {
+  clearMalSyncMap,
+  disconnectMal,
+  refreshMalStatus,
+  startMalConnect,
+  syncMalNow,
+  useMalState,
+} from '../lib/mal';
 import { SetupNotice } from '../components/auth/AuthFields';
 import DiamondAvatar from '../components/DiamondAvatar';
 import BackIcon from '../components/BackIcon';
@@ -21,6 +31,27 @@ const PHASE_LABEL = {
   offline: 'Menunggu koneksi',
   error: 'Perlu perhatian',
 };
+
+const MAL_REASON_TEXT = {
+  denied: 'Akses ke MyAnimeList dibatalkan.',
+  oauth: 'MyAnimeList menolak permintaan otorisasi.',
+  state: 'Sesi koneksi MyAnimeList sudah kedaluwarsa. Coba hubungkan ulang.',
+  token: 'Gagal menyelesaikan token MyAnimeList. Coba lagi.',
+  profile: 'Profil MyAnimeList tidak dapat dibaca. Coba lagi.',
+  config: 'Integrasi MyAnimeList belum dikonfigurasi di server.',
+  rate: 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.',
+  server: 'Terjadi kesalahan saat menghubungkan MyAnimeList.',
+};
+
+function formatMalResult(result) {
+  if (!result) return 'Belum ada';
+  if (result.empty) return 'Tidak ada progres baru';
+  const parts = [];
+  if (result.synced) parts.push(`${result.synced} diperbarui`);
+  if (result.skipped) parts.push(`${result.skipped} dilewati`);
+  if (result.failed) parts.push(`${result.failed} gagal`);
+  return parts.length ? parts.join(', ') : 'Tidak ada perubahan';
+}
 
 function formatRelative(timestamp) {
   if (!timestamp) return 'Belum pernah';
@@ -51,12 +82,21 @@ export default function Account() {
     updatePassword,
   } = useAuth();
   const sync = useSync();
+  const mal = useMalState();
 
   const [busy, setBusy] = useState('');
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState(
-    searchParams.get('welcome') === '1' ? 'Akun dibuat. Data lokalmu mulai disinkronkan.' : '',
-  );
+  const [malBusy, setMalBusy] = useState('');
+  const [error, setError] = useState(() => {
+    if (searchParams.get('mal') !== 'error') return '';
+    const reason = searchParams.get('reason') || '';
+    return MAL_REASON_TEXT[reason] || 'Gagal menghubungkan MyAnimeList. Coba lagi.';
+  });
+  const [notice, setNotice] = useState(() => {
+    if (searchParams.get('mal') === 'connected') {
+      return 'MyAnimeList berhasil dihubungkan. Progres baca akan disinkronkan otomatis.';
+    }
+    return searchParams.get('welcome') === '1' ? 'Akun dibuat. Data lokalmu mulai disinkronkan.' : '';
+  });
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -66,6 +106,18 @@ export default function Account() {
     const timer = setInterval(() => setTick((value) => value + 1), 30_000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (loading || !searchParams.has('mal')) return;
+    if (searchParams.get('mal') === 'connected' && user?.id) {
+      clearMalSyncMap(user.id);
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete('mal');
+    next.delete('reason');
+    const query = next.toString();
+    navigate(`/akun${query ? `?${query}` : ''}`, { replace: true });
+  }, [loading, navigate, searchParams, user?.id]);
 
   const memberSince = useMemo(() => {
     if (!user?.created_at) return '—';
@@ -109,6 +161,28 @@ export default function Account() {
 
   const syncing = sync.phase === 'syncing';
 
+  let malStatusClass = 'idle';
+  let malStatusLabel = 'Belum terhubung';
+  if (!mal.loaded) {
+    malStatusLabel = 'Memeriksa…';
+  } else if (!mal.configured) {
+    malStatusLabel = 'Tidak tersedia';
+  } else if (mal.phase === 'syncing') {
+    malStatusClass = 'syncing';
+    malStatusLabel = 'Menyinkronkan…';
+  } else if (mal.phase === 'checking') {
+    malStatusLabel = 'Memeriksa…';
+  } else if (mal.needsReauth) {
+    malStatusClass = 'error';
+    malStatusLabel = 'Perlu dihubungkan ulang';
+  } else if (mal.error) {
+    malStatusClass = 'error';
+    malStatusLabel = 'Perlu perhatian';
+  } else if (mal.connected) {
+    malStatusClass = 'synced';
+    malStatusLabel = 'Terhubung';
+  }
+
   async function handleSync() {
     setError('');
     setNotice('');
@@ -138,6 +212,61 @@ export default function Account() {
       setError(logoutError.message);
     } finally {
       setBusy('');
+    }
+  }
+
+  async function handleMalConnect() {
+    setError('');
+    setNotice('');
+    setMalBusy('connect');
+    try {
+      const url = await startMalConnect(user.id);
+      window.location.assign(url);
+    } catch {
+      // Pesan kesalahan ditampilkan di bagian MyAnimeList.
+    } finally {
+      setMalBusy('');
+    }
+  }
+
+  async function handleMalSync() {
+    setError('');
+    setNotice('');
+    setMalBusy('sync');
+    try {
+      await syncMalNow(user.id, { forceAll: true });
+    } catch {
+      // Status error sudah ditampilkan di bagian MyAnimeList.
+    } finally {
+      setMalBusy('');
+    }
+  }
+
+  async function handleMalDisconnect() {
+    const ok = window.confirm(
+      'Putuskan koneksi MyAnimeList? Progres yang sudah ada di MyAnimeList tidak dihapus.',
+    );
+    if (!ok) return;
+    setError('');
+    setNotice('');
+    setMalBusy('disconnect');
+    try {
+      await disconnectMal(user.id);
+      setNotice('Koneksi MyAnimeList diputuskan.');
+    } catch {
+      // Pesan kesalahan ditampilkan di bagian MyAnimeList.
+    } finally {
+      setMalBusy('');
+    }
+  }
+
+  async function handleMalRefresh() {
+    setError('');
+    setMalBusy('refresh');
+    try {
+      await refreshMalStatus(user.id);
+    } finally {
+      setMalBusy('');
     }
   }
 
@@ -281,6 +410,127 @@ export default function Account() {
           </button>
         </div>
       </section>
+
+
+      {mal.supported ? (
+        <section className="account-group" aria-labelledby="account-mal">
+          <div className="account-group-head">
+            <h2 id="account-mal" className="settings-label">MyAnimeList</h2>
+            <span className={`account-status is-${malStatusClass}`}>
+              <span className="account-dot" aria-hidden="true" />
+              {malStatusLabel}
+            </span>
+          </div>
+          <div className="account-group-body">
+            {!mal.loaded ? (
+              <p className="account-muted">Memeriksa koneksi MyAnimeList…</p>
+            ) : !mal.configured ? (
+              <p className="account-muted">
+                Integrasi MyAnimeList belum tersedia di server ini.
+              </p>
+            ) : mal.connected ? (
+              <>
+                <dl className="account-facts account-mal-facts">
+                  <div>
+                    <dt>Akun MyAnimeList</dt>
+                    <dd>{mal.malUsername || 'Terhubung'}</dd>
+                  </div>
+                  <div>
+                    <dt>Terhubung</dt>
+                    <dd>{formatRelative(mal.connectedAt)}</dd>
+                  </div>
+                  <div>
+                    <dt>Terakhir sinkron</dt>
+                    <dd>{formatRelative(mal.lastSyncAt)}</dd>
+                  </div>
+                  <div>
+                    <dt>Hasil sinkron terakhir</dt>
+                    <dd>{formatMalResult(mal.lastResult)}</dd>
+                  </div>
+                </dl>
+                {mal.lastSyncError || mal.error ? (
+                  <div className="account-sync-meta">
+                    {mal.lastSyncError ? <p className="is-error">{mal.lastSyncError}</p> : null}
+                    {mal.error ? <p className="is-error" role="alert">{mal.error}</p> : null}
+                  </div>
+                ) : null}
+                <div className="account-form-actions account-mal-actions">
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={handleMalSync}
+                    disabled={malBusy !== '' || mal.phase === 'syncing'}
+                  >
+                    <RefreshCw
+                      className={mal.phase === 'syncing' ? 'auth-spin' : undefined}
+                      aria-hidden="true"
+                    />
+                    {mal.phase === 'syncing' ? 'Menyinkronkan…' : 'Sinkronkan sekarang'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={handleMalDisconnect}
+                    disabled={malBusy !== '' || mal.phase === 'syncing'}
+                  >
+                    <Unlink aria-hidden="true" />
+                    {malBusy === 'disconnect' ? 'Memutuskan…' : 'Putuskan koneksi'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="account-muted">
+                  {mal.needsReauth
+                    ? 'Koneksi MyAnimeList sudah tidak berlaku. Hubungkan ulang untuk melanjutkan sinkronisasi.'
+                    : 'Hubungkan akun MyAnimeList untuk mengirim progres chapter dari judul yang sudah kamu baca. Sinkronisasi berjalan otomatis setelah chapter ditandai terbaca.'}
+                </p>
+                {mal.error ? (
+                  <div className="account-sync-meta">
+                    <p className="is-error" role="alert">{mal.error}</p>
+                  </div>
+                ) : null}
+                <div className="account-form-actions account-mal-actions">
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={handleMalConnect}
+                    disabled={malBusy !== ''}
+                  >
+                    <Link2 aria-hidden="true" />
+                    {malBusy === 'connect'
+                      ? 'Mengarahkan…'
+                      : mal.needsReauth
+                        ? 'Hubungkan ulang'
+                        : 'Hubungkan MyAnimeList'}
+                  </button>
+                  {mal.error ? (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={handleMalRefresh}
+                      disabled={malBusy !== ''}
+                    >
+                      <RefreshCw
+                        className={malBusy === 'refresh' ? 'auth-spin' : undefined}
+                        aria-hidden="true"
+                      />
+                      Periksa lagi
+                    </button>
+                  ) : null}
+                </div>
+              </>
+            )}
+            {mal.loaded && mal.configured ? (
+              <p className="account-fine account-mal-note">
+                Hanya judul dengan progres baca yang dikirim ke MyAnimeList dengan status
+                reading atau completed. Judul yang belum cocok atau sudah selesai di
+                MyAnimeList dilewati, dan progres di MyAnimeList tidak pernah diturunkan.
+              </p>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
 
       <section className="account-group" aria-labelledby="account-security">
         <h2 id="account-security" className="settings-label">Keamanan</h2>
