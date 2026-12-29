@@ -68,8 +68,17 @@
   height: 2rem;
 }
 
-.settings-desktop-account:hover {
+.settings-desktop-account:hover,
+.settings-desktop-account.is-active {
   background: var(--ui-surface-raised);
+}
+
+.settings-desktop-account.is-active .settings-desktop-account-copy strong {
+  color: var(--ui-accent);
+}
+
+.settings-desktop-account.is-active > svg {
+  color: var(--ui-text);
 }
 
 .settings-desktop-account:focus-visible {

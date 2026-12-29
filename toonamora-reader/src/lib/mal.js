@@ -4,7 +4,7 @@ import { chapterNumberFromUrl } from './format';
 import { isDesktopShell, isNativeShell } from './mobileApp';
 
 const READ_KEY = 'toonamora_read_chapters';
-const SYNCED_PREFIX = 'toonamora_mal_synced_v1:';
+const SYNCED_PREFIX = 'toonamora_mal_synced_v2:';
 const BATCH_SIZE = 5;
 const AUTO_SYNC_DEBOUNCE_MS = 2500;
 const AUTO_RETRY_COOLDOWN_MS = 15000;
@@ -528,7 +528,9 @@ export function startMalAutoSync(userId) {
   // Baru kembali dari callback OAuth: paksa snapshot penuh pada sync pertama.
   try {
     const params = new URLSearchParams(window.location.search);
-    if (window.location.pathname === '/akun' && params.get('mal') === 'connected') {
+    const accountTab = window.location.pathname === '/akun'
+      || (window.location.pathname === '/pengaturan' && params.get('section') === 'akun');
+    if (accountTab && params.get('mal') === 'connected') {
       clearMalSyncMap(userId);
     }
   } catch {

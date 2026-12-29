@@ -29,8 +29,10 @@ final class Mal
     private const TOKEN_URL = 'https://myanimelist.net/v1/oauth2/token';
     private const API_BASE = 'https://api.myanimelist.net/v2';
     private const MAX_SYNC_ITEMS = 10;
+    private const MAX_SEARCH_QUERIES = 4;
     private const MAX_SEARCH_QUERY_BYTES = 64;
     private const NEGATIVE_MAPPING_TTL = 1209600;
+    private const NEGATIVE_MAPPING_MARKER = 'unmatched:v2';
     private const API_MIN_INTERVAL_US = 350000;
 
     private static float $lastApiRequestAt = 0.0;
@@ -533,7 +535,10 @@ final class Mal
             $cachedId = (int)($mapping['mal_manga_id'] ?? 0);
             if ($cachedId > 0) {
                 $malId = $cachedId;
-            } elseif (time() - (int)($mapping['updated_at'] ?? 0) < self::NEGATIVE_MAPPING_TTL) {
+            } elseif (
+                (string)($mapping['mal_title'] ?? '') === self::NEGATIVE_MAPPING_MARKER
+                && time() - (int)($mapping['updated_at'] ?? 0) < self::NEGATIVE_MAPPING_TTL
+            ) {
                 return ['status' => 'skipped', 'reason' => 'unmatched'];
             }
         }
@@ -541,11 +546,25 @@ final class Mal
         if ($malId <= 0) {
             $match = self::findMangaMapping($userId, $account, $titles);
             if ($match === null) {
-                MalStore::saveMapping($mapSlug, 0, '', '', 0.0, 0);
+                MalStore::saveMapping(
+                    $mapSlug,
+                    0,
+                    self::NEGATIVE_MAPPING_MARKER,
+                    '',
+                    0.0,
+                    0
+                );
                 return ['status' => 'skipped', 'reason' => 'unmatched'];
             }
             if (!empty($match['ambiguous'])) {
-                MalStore::saveMapping($mapSlug, 0, '', '', 0.0, 0);
+                MalStore::saveMapping(
+                    $mapSlug,
+                    0,
+                    self::NEGATIVE_MAPPING_MARKER,
+                    '',
+                    0.0,
+                    0
+                );
                 return ['status' => 'skipped', 'reason' => 'ambiguous'];
             }
             $malId = (int)$match['id'];
@@ -683,27 +702,13 @@ final class Mal
      */
     private static function searchQueries(array $titles): array
     {
-        $raw = [];
-        $main = trim((string)($titles[0] ?? ''));
-        $mainNorm = self::normalizeTitle($main);
-        if ($main !== '') {
-            $raw[] = $main;
-        }
-        foreach (array_slice($titles, 1) as $alt) {
-            $alt = trim((string)$alt);
-            if ($alt === '') {
-                continue;
-            }
-            $norm = self::normalizeTitle($alt);
-            if ($norm === '' || $norm === $mainNorm) {
-                continue;
-            }
-            $raw[] = $alt;
-            break;
-        }
         $queries = [];
         $seen = [];
-        foreach ($raw as $candidate) {
+        foreach ($titles as $title) {
+            $candidate = trim((string)$title);
+            if ($candidate === '') {
+                continue;
+            }
             $limited = self::limitSearchQuery($candidate);
             $norm = self::normalizeTitle($limited);
             if ($limited === '' || $norm === '' || isset($seen[$norm])) {
@@ -711,6 +716,9 @@ final class Mal
             }
             $seen[$norm] = true;
             $queries[] = $limited;
+            if (count($queries) >= self::MAX_SEARCH_QUERIES) {
+                break;
+            }
         }
         return $queries;
     }
@@ -736,10 +744,14 @@ final class Mal
     public static function sourceTitlesFromDetail(array $detail): array
     {
         $titles = [];
-        $title = trim((string)($detail['title'] ?? ''));
-        if ($title !== '') {
-            $titles[] = $title;
-        }
+        $add = static function (string $value) use (&$titles): void {
+            $value = trim($value);
+            if ($value !== '' && !in_array($value, $titles, true)) {
+                $titles[] = $value;
+            }
+        };
+
+        $add((string)($detail['title'] ?? ''));
         $metadata = is_array($detail['metadata'] ?? null) ? $detail['metadata'] : [];
         $alt = '';
         foreach (['Judul Alternatif:', 'Judul Alternatif', 'Alternative Title:', 'Alternative Title', 'Alt Title:'] as $key) {
@@ -750,22 +762,28 @@ final class Mal
             }
         }
         if ($alt !== '') {
-            $parts = [$alt];
-            $split = preg_split('/[\r\n|;,]+/u', $alt);
-            if (is_array($split)) {
-                foreach ($split as $part) {
-                    if (trim($part) !== '') {
-                        $parts[] = trim($part);
+            $chunks = preg_split('/[\r\n|;,]+/u', $alt);
+            if (!is_array($chunks) || $chunks === []) {
+                $chunks = [$alt];
+            }
+            foreach ($chunks as $chunk) {
+                $chunk = trim((string)$chunk, " \t\n\r\0\x0B/");
+                if ($chunk === '') {
+                    continue;
+                }
+                $parts = preg_split('/\s+\/\s+/u', $chunk);
+                if (!is_array($parts) || $parts === []) {
+                    $parts = [$chunk];
+                }
+                foreach ($parts as $part) {
+                    $part = trim((string)$part, " \t\n\r\0\x0B/");
+                    if ($part !== '') {
+                        $add($part);
                     }
                 }
             }
-            foreach ($parts as $part) {
-                foreach (preg_split('/\s+\/\s+/u', $part) ?: [] as $sub) {
-                    $sub = trim($sub);
-                    if ($sub !== '' && !in_array($sub, $titles, true)) {
-                        $titles[] = $sub;
-                    }
-                }
+            if (count($titles) === 1) {
+                $add($alt);
             }
         }
         return array_values(array_unique($titles));

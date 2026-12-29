@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   ChevronDown,
@@ -10,7 +10,6 @@ import {
   Link2,
   Loader2,
   LogOut,
-  MonitorSmartphone,
   RefreshCw,
   Unlink,
 } from 'lucide-react';
@@ -30,6 +29,7 @@ import { SetupNotice } from '../components/auth/AuthFields';
 import DiamondAvatar from '../components/DiamondAvatar';
 import RailDiamond from '../components/RailDiamond';
 import BackIcon from '../components/BackIcon';
+import useMediaQuery from '../lib/useMediaQuery';
 import '../Auth.css';
 
 const PHASE_LABEL = {
@@ -76,9 +76,12 @@ function formatRelative(timestamp) {
   });
 }
 
-export default function Account() {
+export default function Account({ embedded = false }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
+  const isPhone = useMediaQuery('(max-width: 767px)');
+  const redirectToSettings = !embedded && !isPhone;
   const {
     user,
     loading,
@@ -118,7 +121,7 @@ export default function Account() {
   }, []);
 
   useEffect(() => {
-    if (loading || !searchParams.has('mal') || !user?.id) return;
+    if (redirectToSettings || loading || !searchParams.has('mal') || !user?.id) return;
     const malParam = searchParams.get('mal');
     if (malParam === 'connected') {
       setError('');
@@ -138,9 +141,11 @@ export default function Account() {
     const next = new URLSearchParams(searchParams);
     next.delete('mal');
     next.delete('reason');
+    if (embedded) next.set('section', 'akun');
     const query = next.toString();
-    navigate(`/akun${query ? `?${query}` : ''}`, { replace: true });
-  }, [loading, navigate, searchParams, user?.id]);
+    const basePath = embedded ? '/pengaturan' : '/akun';
+    navigate(`${basePath}${query ? `?${query}` : ''}`, { replace: true });
+  }, [embedded, loading, navigate, redirectToSettings, searchParams, user?.id]);
 
   const memberSince = useMemo(() => {
     if (!user?.created_at) return '—';
@@ -151,9 +156,18 @@ export default function Account() {
     });
   }, [user?.created_at]);
 
+  if (redirectToSettings) {
+    const params = new URLSearchParams(location.search);
+    params.set('section', 'akun');
+    return <Navigate to={`/pengaturan?${params.toString()}`} replace />;
+  }
+
+  const Root = embedded ? 'div' : 'main';
+  const rootClass = `account-page${embedded ? ' is-embedded' : ''}`;
+
   if (!configured) {
     return (
-      <main className="account-page">
+      <Root className={rootClass}>
         <div className="account-card account-setup-card">
           <p className="kicker">Akun</p>
           <h1 className="page-title">Login belum dikonfigurasi</h1>
@@ -164,22 +178,23 @@ export default function Account() {
           </p>
           <Link to="/" className="btn-primary"><BackIcon /> Kembali ke beranda</Link>
         </div>
-      </main>
+      </Root>
     );
   }
 
   if (loading) {
     return (
-      <main className="account-page" aria-busy="true">
+      <Root className={rootClass} aria-busy="true">
         <div className="account-card account-setup-card">
           <p className="account-muted">Memeriksa sesi…</p>
         </div>
-      </main>
+      </Root>
     );
   }
 
   if (!user) {
-    return <Navigate to="/masuk?next=/akun" replace />;
+    const nextPath = embedded ? '/pengaturan?section=akun' : '/akun';
+    return <Navigate to={`/masuk?next=${encodeURIComponent(nextPath)}`} replace />;
   }
 
   const syncing = sync.phase === 'syncing';
@@ -334,8 +349,8 @@ export default function Account() {
   }
 
   return (
-    <main className="account-page">
-      <h1 className="account-sr-only">Akun</h1>
+    <Root className={rootClass}>
+      {!embedded ? <h1 className="account-sr-only">Akun</h1> : null}
 
       {notice ? (
         <div className="account-alert is-success" role="status">
@@ -600,7 +615,7 @@ export default function Account() {
 
           <section className="account-section" aria-labelledby="account-security">
             <h2 id="account-security" className="account-section-title">
-              Keamanan &amp; perangkat
+              Keamanan
             </h2>
 
             <div className="account-settings">
@@ -708,25 +723,6 @@ export default function Account() {
                 ) : null}
               </div>
 
-              <details className="account-setting account-setting--device">
-                <summary>
-                  <span className="account-diamond" aria-hidden="true">
-                    <RailDiamond />
-                    <MonitorSmartphone />
-                  </span>
-                  <span className="account-setting-copy">
-                    <span className="account-setting-title">Perangkat ini</span>
-                    <span className="account-setting-sub">Offline &amp; data lokal</span>
-                  </span>
-                  <ChevronDown className="account-disclosure-chevron" aria-hidden="true" />
-                </summary>
-                <div className="account-setting-body">
-                  <p>
-                    Bookmark dan riwayat tetap dapat dibaca tanpa internet. File
-                    unduhan tetap di perangkat ini.
-                  </p>
-                </div>
-              </details>
             </div>
           </section>
 
@@ -743,6 +739,6 @@ export default function Account() {
           </section>
         </div>
       </div>
-    </main>
+    </Root>
   );
 }

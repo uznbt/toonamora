@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { Suspense, useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -27,6 +27,7 @@ import { useSync } from '../lib/syncContext';
 import DiamondAvatar from './DiamondAvatar';
 import RailDiamond from './RailDiamond';
 import BackIcon from './BackIcon';
+import { lazyWithRetry } from '../lib/lazyWithRetry';
 import { isDesktopShell, isNativeShell, isLocalServer, supportsOfflineDownloads } from '../lib/mobileApp';
 import { readNotifyPrefs, writeNotifyPrefs } from '../lib/notifyPrefs';
 import { notifyTest } from '../lib/systemNotify';
@@ -59,6 +60,8 @@ import {
   oemName,
 } from '../lib/background';
 
+const Account = lazyWithRetry(() => import('../pages/Account'), 'Account');
+
 const UPDATE_BUSY_STATES = new Set(['preparing', 'downloading', 'paused', 'verifying']);
 
 const SETTINGS_SECTION_META = {
@@ -71,6 +74,7 @@ const SETTINGS_SECTION_META = {
   'mirror-node': { title: 'Mirror node' },
   tautan: { title: 'Buka tautan' },
   kopi: { title: 'Traktir kopi' },
+  akun: { title: 'Akun', description: 'Profil, sinkronisasi, dan keamanan akun.' },
 };
 
 function formatReleaseDate(value) {
@@ -1023,9 +1027,10 @@ export default function Settings({ layout = 'mobile' }) {
   ].filter((group) => group.items.length > 0);
 
   const requestedSection = new URLSearchParams(location.search).get('section') || '';
-  const currentSection = menuGroups.some((group) => (
-    group.items.some((item) => item.key === requestedSection)
-  )) ? requestedSection : '';
+  const currentSection = ((desktop && requestedSection === 'akun')
+    || menuGroups.some((group) => (
+      group.items.some((item) => item.key === requestedSection)
+    ))) ? requestedSection : '';
   const desktopSection = desktop
     ? (currentSection || menuGroups[0]?.items[0]?.key || '')
     : currentSection;
@@ -1804,7 +1809,11 @@ export default function Settings({ layout = 'mobile' }) {
           <aside className="settings-desktop-side" aria-label="Navigasi pengaturan">
             <section className="settings-desktop-group" aria-labelledby="settings-desktop-akun">
               <h2 id="settings-desktop-akun" className="settings-label">Akun</h2>
-              <Link to="/akun" className="settings-desktop-account">
+              <Link
+                to="/pengaturan?section=akun"
+                className={`settings-desktop-account${desktopSection === 'akun' ? ' is-active' : ''}`}
+                aria-current={desktopSection === 'akun' ? 'page' : undefined}
+              >
                 <DiamondAvatar className="settings-account-avatar">
                   {user ? initial : <UserRound />}
                 </DiamondAvatar>
@@ -1856,14 +1865,20 @@ export default function Settings({ layout = 'mobile' }) {
           >
             <header className="settings-desktop-panel-head">
               <p className="settings-desktop-panel-kicker">
-                {group?.label || 'Pengaturan'}
+                {desktopSection === 'akun' ? 'Akun' : (group?.label || 'Pengaturan')}
               </p>
               <h2 id="settings-desktop-title">{sectionMeta?.title || 'Pengaturan'}</h2>
-              {item?.description && (
-                <p className="settings-desktop-panel-desc">{item.description}</p>
+              {(desktopSection === 'akun' ? sectionMeta?.description : item?.description) && (
+                <p className="settings-desktop-panel-desc">
+                  {desktopSection === 'akun' ? sectionMeta.description : item.description}
+                </p>
               )}
             </header>
-            {renderSectionBody(desktopSection)}
+            {desktopSection === 'akun' ? (
+              <Suspense fallback={<p className="settings-desktop-panel-desc" role="status">Memuat akun…</p>}>
+                <Account embedded />
+              </Suspense>
+            ) : renderSectionBody(desktopSection)}
           </section>
         </div>
 

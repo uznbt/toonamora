@@ -44,4 +44,38 @@ check(
     'alias yang sama setelah normalisasi tidak diduplikasi'
 );
 
+$sourceTitles = new ReflectionMethod(Mal::class, 'sourceTitlesFromDetail');
+$sourceTitles->setAccessible(true);
+$titles = $sourceTitles->invoke(null, [
+    'title' => 'Job Change Log',
+    'metadata' => [
+        'Judul Alternatif:' => 'Catatan Perubahan Karier / Ctrl+Alt+Resign / Job Log / Job Change Record / Job Switch Log; / 이직로그 / Jurnal Pindah Kerja / Career Shift Log / 이직로그 | Iji Log | Nhật Kí Đổi Việc | Ctrl+Alt+Resign | Job Switch Log / | Job-Change Log',
+    ],
+]);
+check(in_array('Ctrl+Alt+Resign', $titles, true), 'judul alternatif dipecah per segmen');
+check(!in_array('Job Change Log', array_slice($titles, 1), true), 'judul utama tidak diduplikasi di alternatif');
+
+$queries = $searchQueries->invoke(null, $titles);
+check(in_array('Ctrl+Alt+Resign', $queries, true), 'kueri mencari alternatif setelah judul utama');
+check(count($queries) <= 4, 'jumlah kueri pencarian dibatasi');
+foreach ($queries as $query) {
+    check(strlen($query) <= 64, 'setiap kueri maksimal 64 byte');
+}
+
+$chooseBestMatch = new ReflectionMethod(Mal::class, 'chooseBestMatch');
+$chooseBestMatch->setAccessible(true);
+$match = $chooseBestMatch->invoke(null, $titles, [[
+    'id' => 180263,
+    'title' => 'Ctrl+Alt+Resign',
+    'media_type' => 'manhwa',
+    'num_chapters' => 0,
+    'alternative_titles' => [
+        'synonyms' => ['Job Log', 'Job Switch Log', 'Ctrl Alt Resign'],
+        'en' => 'Ctrl+Alt+Resign',
+        'ja' => '이직로그',
+    ],
+]]);
+check(is_array($match) && ($match['id'] ?? 0) === 180263, 'kandidat MAL Ctrl+Alt+Resign cocok');
+check(!empty($match['matched_title']) && $match['score'] >= 0.9, 'skor pencocokan judul tinggi');
+
 echo "OK: tes kueri pencarian MyAnimeList lulus\n";
