@@ -48,7 +48,7 @@ Buka **Authentication → Sign In / Providers → Email**, lalu:
    akun baru tidak langsung aktif dan email konfirmasi dikirim ke alamat
    internal yang tidak bisa dibuka.
 4. Template email dan URL redirect tidak diperlukan untuk login.
-5. Atur **Minimum password length** menjadi **6** agar sama dengan validasi aplikasi.
+5. Biarkan **Minimum password length** di default **6** agar sama dengan validasi aplikasi. Kalau pernah dinaikkan, turunkan lagi ke 6.
 
 Aturan username di aplikasi:
 
