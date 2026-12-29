@@ -134,7 +134,7 @@ export default function GenreIndexSection({ items = [], id }) {
             onClick={() => setGenreModalOpen(true)}
             aria-haspopup="dialog"
             aria-expanded={genreModalOpen}
-            aria-controls="genre-modal"
+            aria-controls={genreModalOpen ? 'genre-modal' : undefined}
             className="section-link"
           >
             Semua genre
@@ -148,7 +148,6 @@ export default function GenreIndexSection({ items = [], id }) {
             key={`genre-${idx}`}
             to={`/pustaka?genre=${encodeURIComponent(genItem.slug)}`}
             title={genItem.count ? `${genItem.count.toLocaleString('id-ID')} komik di Komiku` : undefined}
-            ariaLabel={`Baca genre ${genItem.name}${genItem.count ? `, ${genItem.count.toLocaleString('id-ID')} komik di Komiku` : ''}`}
             name={genItem.name}
             cover={genreCoverFor(genItem)}
             index={idx + 1}

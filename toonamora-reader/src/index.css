@@ -259,6 +259,38 @@ img { max-width: 100%; }
   background: var(--ui-bg);
 }
 
+.app-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app-main:focus {
+  outline: none;
+}
+
+.skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 2500;
+  padding: 0.65rem 0.9rem;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-accent);
+  color: var(--ui-accent-ink);
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-decoration: none;
+  transform: translateY(-150%);
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+  outline: 2px solid var(--ui-text);
+  outline-offset: 2px;
+}
+
 .tab-pager {
   position: relative;
   width: 100%;
@@ -552,6 +584,7 @@ img { max-width: 100%; }
 .search-shell:focus-within {
   border-color: var(--ui-accent);
   background: var(--ui-bg);
+  box-shadow: 0 0 0 2px var(--ui-accent);
 }
 
 .search-shell input {
@@ -710,7 +743,7 @@ html.light .footer-wordmark .footer-light { display: none; }
   gap: 12px;
 }
 
-.footer-col h4 {
+.footer-col h2 {
   margin: 0 0 3px;
   color: var(--footer-text);
   font-family: "Bricolage Grotesque", "Manrope", sans-serif;

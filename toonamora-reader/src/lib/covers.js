@@ -23,6 +23,48 @@ export function coverUrl(src = '') {
   }
 }
 
+const PROXY_IMAGE_PATH = '/api/proxy_image';
+const PROXY_VARIANT_WIDTHS = new Set([
+  80, 120, 160, 200, 240, 280, 320, 360, 400, 480,
+  560, 640, 720, 800, 960, 1080, 1200, 1400, 1600, 1920,
+]);
+
+const withProxyWidth = (normalized, width) => {
+  if (!normalized || !PROXY_VARIANT_WIDTHS.has(width)) return '';
+  try {
+    const url = new URL(normalized, window.location.origin);
+    if (!url.pathname.endsWith(PROXY_IMAGE_PATH) || !url.searchParams.get('url')) {
+      return '';
+    }
+    url.searchParams.set('w', String(width));
+    return `${url.pathname}${url.search}`;
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * URL varian WebP dari proxy image. Untuk URL non-proxy (aset statis, offline
+ * blob, dll.) mengembalikan URL aslinya tanpa perubahan.
+ */
+export function proxyImageVariant(src = '', width = 0) {
+  const normalized = coverUrl(src);
+  if (!normalized) return '';
+  return withProxyWidth(normalized, width) || normalized;
+}
+
+/** srcset dengan deskriptor lebar untuk gambar yang dilayani proxy. */
+export function proxyImageSrcSet(src = '', widths = []) {
+  const normalized = coverUrl(src);
+  if (!normalized) return undefined;
+  const candidates = [];
+  for (const width of widths) {
+    const variant = withProxyWidth(normalized, width);
+    if (variant) candidates.push(`${variant} ${width}w`);
+  }
+  return candidates.length > 0 ? candidates.join(', ') : undefined;
+}
+
 const isKomikuCdn = (hostname) => String(hostname || '').toLowerCase().includes('komiku');
 
 // `thumbnail.komiku.*` only serves its whitelisted resize presets; arbitrary

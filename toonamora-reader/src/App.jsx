@@ -284,42 +284,45 @@ export default function App() {
       <CatalogGate>
       <MangaCacheContext.Provider value={mangaCacheValue}>
         <div className={`app ${isBarePage ? 'p-0' : 'desktop-shell pt-[51px] sm:pt-[61px] md:pt-[65px] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0'}`}>
+          <a href="#main-content" className="skip-link">Lewati ke konten utama</a>
           <RouteSeo />
           <ScrollToTop />
           <DeepLinkBridge />
           <GlobalShortcuts />
           {!isBarePage && <RailChrome />}
-          <RouteErrorBoundary resetKey={`${location.pathname}${location.search}`}>
-          <MobileTabPager
-            pages={PAGER_PAGES}
-            fallback={pageFallback}
-          >
-            <Suspense fallback={pageFallback}>
-              <Routes>
-                <Route path="/" element={<Home />} />
-                <Route path="/pustaka" element={<Pustaka />} />
-                <Route path="/bookmark" element={<Bookmark />} />
-                <Route path="/notifikasi" element={<Notifications />} />
-                <Route path="/masuk" element={<Login />} />
-                <Route path="/daftar" element={<Signup />} />
-                <Route path="/akun" element={<Account />} />
-                <Route path="/pengaturan" element={<SettingsPage />} />
-                <Route path="/cari" element={<SearchMobile />} />
-                <Route path="/unduhan" element={<Downloads />} />
-                <Route path="/download" element={<DownloadApp />} />
-                <Route path="/privasi" element={<PrivacyPage />} />
-                <Route path="/ketentuan" element={<TermsPage />} />
-                <Route path="/tentang" element={<AboutPage />} />
-                <Route path="/kontak" element={<ContactPage />} />
-                <Route path="/manga/:slug" element={<MangaDetail />} />
-                <Route path="/manhwa/:slug" element={<MangaDetail />} />
-                <Route path="/manhua/:slug" element={<MangaDetail />} />
-                <Route path="/read/:slug/:chapterUrl" element={<ReaderRoute />} />
-                <Route path="*" element={<NotFound />} />
-              </Routes>
-            </Suspense>
-          </MobileTabPager>
-          </RouteErrorBoundary>
+          <div id="main-content" className="app-main" tabIndex={-1}>
+            <RouteErrorBoundary resetKey={`${location.pathname}${location.search}`}>
+            <MobileTabPager
+              pages={PAGER_PAGES}
+              fallback={pageFallback}
+            >
+              <Suspense fallback={pageFallback}>
+                <Routes>
+                  <Route path="/" element={<Home />} />
+                  <Route path="/pustaka" element={<Pustaka />} />
+                  <Route path="/bookmark" element={<Bookmark />} />
+                  <Route path="/notifikasi" element={<Notifications />} />
+                  <Route path="/masuk" element={<Login />} />
+                  <Route path="/daftar" element={<Signup />} />
+                  <Route path="/akun" element={<Account />} />
+                  <Route path="/pengaturan" element={<SettingsPage />} />
+                  <Route path="/cari" element={<SearchMobile />} />
+                  <Route path="/unduhan" element={<Downloads />} />
+                  <Route path="/download" element={<DownloadApp />} />
+                  <Route path="/privasi" element={<PrivacyPage />} />
+                  <Route path="/ketentuan" element={<TermsPage />} />
+                  <Route path="/tentang" element={<AboutPage />} />
+                  <Route path="/kontak" element={<ContactPage />} />
+                  <Route path="/manga/:slug" element={<MangaDetail />} />
+                  <Route path="/manhwa/:slug" element={<MangaDetail />} />
+                  <Route path="/manhua/:slug" element={<MangaDetail />} />
+                  <Route path="/read/:slug/:chapterUrl" element={<ReaderRoute />} />
+                  <Route path="*" element={<NotFound />} />
+                </Routes>
+              </Suspense>
+            </MobileTabPager>
+            </RouteErrorBoundary>
+          </div>
           {!isReaderPage && !isAuthPage && <MemoSiteFooter />}
           {!isBarePage && <MobileNav />}
           <MemoNotificationCenter />

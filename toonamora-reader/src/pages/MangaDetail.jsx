@@ -32,7 +32,7 @@ import {
 import { useSmartBack } from '../lib/navigation';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { mangaShareUrl, shareLink } from '../lib/shareLink';
-import { coverUrl } from '../lib/covers';
+import { coverUrl, proxyImageSrcSet, proxyImageVariant } from '../lib/covers';
 import { blockedContextFromError, blockedGenresFromError, createGenreMatcher, normalizeGenreKey, revealGenres } from '../lib/genreFilters';
 import {
   SITE_URL,
@@ -52,6 +52,10 @@ import {
 import './MangaDetail.css';
 
 const MAX_DESCRIPTION_LENGTH = 160;
+const DETAIL_COVER_WIDTHS = [240, 320, 400, 480, 560, 640, 800];
+const DETAIL_COVER_SIZES = '(min-width: 1120px) 270px, (min-width: 768px) 235px, 100vw';
+const DETAIL_PREVIEW_WIDTHS = [400, 480, 640, 800, 960, 1200];
+const DETAIL_PREVIEW_SIZES = '(min-width: 720px) 720px, 100vw';
 
 function rawUrlDecode(value) {
   const encoder = new TextEncoder();
@@ -1177,6 +1181,7 @@ export default function MangaDetail() {
   if (blockedGenres?.length) {
     const blockedTitle = String(blockedInfo?.title || manga?.title || '').trim();
     const blockedCover = coverUrl(blockedInfo?.cover || manga?.cover || '');
+    const blockedCoverSrcSet = proxyImageSrcSet(blockedCover, DETAIL_COVER_WIDTHS);
     const blockedTypeRaw = String(blockedInfo?.type || manga?.canonical_type || manga?.type || '').trim();
     const blockedMetaSource = blockedInfo?.metadata && Object.keys(blockedInfo.metadata).length > 0
       ? blockedInfo.metadata
@@ -1268,7 +1273,9 @@ export default function MangaDetail() {
             <div className={`detail-cover blocked-cover${blockedCover ? '' : ' is-empty'}`}>
               {blockedCover ? (
                 <img
-                  src={blockedCover}
+                  src={proxyImageVariant(blockedCover, 560)}
+                  srcSet={blockedCoverSrcSet}
+                  sizes={blockedCoverSrcSet ? DETAIL_COVER_SIZES : undefined}
                   alt=""
                   width="400"
                   height="500"
@@ -1333,7 +1340,7 @@ export default function MangaDetail() {
             {blockedTitle && <p className="detail-title blocked-work-title">{blockedTitle}</p>}
 
             {displayedGenres.length > 0 && (
-              <div className="detail-genres" aria-label="Genre">
+              <div className="detail-genres" role="group" aria-label="Genre">
                 {displayedGenres.map((genre) => {
                   if (hiddenGenreKeys.has(normalizeGenreKey(genre))) {
                     return (
@@ -1558,6 +1565,7 @@ export default function MangaDetail() {
   };
 
   const cover = coverUrl(manga.cover);
+  const coverSrcSet = proxyImageSrcSet(cover, DETAIL_COVER_WIDTHS);
 
   return (
     <main className="detail-main">
@@ -1586,7 +1594,9 @@ export default function MangaDetail() {
           <div className="detail-cover">
             {cover ? (
               <img
-                src={cover}
+                src={proxyImageVariant(cover, 560)}
+                srcSet={coverSrcSet}
+                sizes={coverSrcSet ? DETAIL_COVER_SIZES : undefined}
                 alt={manga.title}
                 width="400"
                 height="500"
@@ -1668,7 +1678,7 @@ export default function MangaDetail() {
           <h1 className="detail-title">{manga.title}</h1>
 
           {manga.genres?.length > 0 && (
-            <div className="detail-genres" aria-label="Genre">
+            <div className="detail-genres" role="group" aria-label="Genre">
               {manga.genres.map(genre => {
                 const genreSlug = normalizeGenreKey(genre);
                 if (!genreSlug) {
@@ -1725,7 +1735,7 @@ export default function MangaDetail() {
       </section>
 
       {!isDesktop && (
-        <div className="detail-tabs" role="tablist" aria-label="Bagian detail komik">
+        <div className="detail-tabs" role="group" aria-label="Bagian detail komik">
           {[
             ['preview', 'Preview'],
             ['chapter', 'Chapter'],
@@ -1734,8 +1744,6 @@ export default function MangaDetail() {
             <button
               key={key}
               type="button"
-              role="tab"
-              aria-selected={activeTab === key}
               aria-pressed={activeTab === key}
               onClick={() => setActiveTab(key)}
             >
@@ -1787,14 +1795,18 @@ export default function MangaDetail() {
                 const meta = previewData.page_meta?.[i];
                 const width = Number(meta?.width) > 0 ? Number(meta.width) : 720;
                 const height = Number(meta?.height) > 0 ? Number(meta.height) : 1080;
+                const previewSrcSet = proxyImageSrcSet(imageUrl, DETAIL_PREVIEW_WIDTHS);
                 return (
                   <img
                     key={i}
-                    src={imageUrl}
+                    src={proxyImageVariant(imageUrl, 720)}
+                    srcSet={previewSrcSet}
+                    sizes={previewSrcSet ? DETAIL_PREVIEW_SIZES : undefined}
                     alt={`Halaman preview ${i + 1}`}
                     width={width}
                     height={height}
                     loading="lazy"
+                    decoding="async"
                   />
                 );
               })}
@@ -1873,7 +1885,7 @@ export default function MangaDetail() {
               type="button"
               onClick={() => setSortOrder(prev => (prev === 'desc' ? 'asc' : 'desc'))}
               className="chapter-sort"
-              aria-label={sortOrder === 'desc' ? 'Urutkan chapter dari terlama' : 'Urutkan chapter dari terbaru'}
+              aria-label={sortOrder === 'desc' ? 'Urutkan chapter, saat ini Terbaru' : 'Urutkan chapter, saat ini Terlama'}
             >
               <ArrowDownUp aria-hidden="true" />
               {sortOrder === 'desc' ? 'Terbaru' : 'Terlama'}

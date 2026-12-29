@@ -1,10 +1,13 @@
 import { Link } from 'react-router-dom';
 import { Bookmark } from 'lucide-react';
 import { cleanChapterLabel, cleanDescToGenreAndView, mangaDetailPathFor } from '../lib/format';
-import { coverHeroPhoneSize } from '../lib/covers';
+import { coverHeroPhoneSize, proxyImageSrcSet } from '../lib/covers';
+
+const PHONE_HERO_WIDTHS = [480, 640, 960, 1200];
+const PHONE_HERO_SIZES = '(min-width: 768px) 480px, 100vw';
 
 // Phone hero kept at the v0.1.38 layout: daily pick with read and save actions.
-export default function HomeMobileHero({ manga, saved, onToggleSave }) {
+export default function HomeMobileHero({ manga, cover = '', saved, onToggleSave }) {
   if (!manga) {
     return (
       <section className="mobile-hero" aria-label="Rekomendasi utama">
@@ -19,18 +22,36 @@ export default function HomeMobileHero({ manga, saved, onToggleSave }) {
 
   const desc = cleanDescToGenreAndView(manga.desc);
   const to = mangaDetailPathFor(manga);
+  const imageSource = cover || manga.cover || '';
+  const imageSrc = coverHeroPhoneSize(imageSource);
+  const imageSrcSet = proxyImageSrcSet(imageSrc, PHONE_HERO_WIDTHS);
+  const fallbackSrc = coverHeroPhoneSize(manga.cover || '');
+
+  const handleImageError = (event) => {
+    const img = event.currentTarget;
+    img.removeAttribute('srcset');
+    img.removeAttribute('sizes');
+    if (cover && cover !== manga.cover && fallbackSrc
+      && img.getAttribute('src') !== fallbackSrc) {
+      img.src = fallbackSrc;
+      return;
+    }
+    img.style.display = 'none';
+  };
 
   return (
     <section className="mobile-hero" aria-labelledby="home-hero-title">
       <Link to={to} className="mobile-hero-media" aria-label={`Buka ${manga.title}`}>
         <img
-          src={coverHeroPhoneSize(manga.cover)}
+          src={imageSrc}
+          srcSet={imageSrcSet}
+          sizes={imageSrcSet ? PHONE_HERO_SIZES : undefined}
           alt=""
           width="1200"
           height="900"
           fetchPriority="high"
           decoding="async"
-          onError={(event) => { event.currentTarget.style.display = 'none'; }}
+          onError={handleImageError}
         />
         <span className="mobile-hero-scrim" aria-hidden="true" />
       </Link>

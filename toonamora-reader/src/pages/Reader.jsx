@@ -57,6 +57,7 @@ import {
   writeReaderOrientation,
 } from '../lib/readerControls';
 import { useReaderBack } from '../lib/navigation';
+import { proxyImageSrcSet, proxyImageVariant } from '../lib/covers';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { chapterShareUrl, shareLink } from '../lib/shareLink';
 import ReaderLoadingSkeleton from '../components/ReaderLoadingSkeleton';
@@ -81,6 +82,9 @@ const ORIENTATION_LABELS = {
 const GATE_PULL_MAX = 180;
 const GATE_PULL_THRESHOLD = 120;
 const GATE_PULL_HOLD_MS = 220;
+const READER_IMAGE_WIDTHS = [400, 480, 640, 800, 960, 1200, 1600];
+const READER_IMAGE_SIZES = '(min-width: 820px) 820px, 100vw';
+const READER_PAGE_DEFAULT_ASPECT = '1184 / 2122';
 
 const historyUrl = (url) => {
   let short = String(url || '');
@@ -129,7 +133,7 @@ const getPreloadObserver = () => {
         callback?.();
       });
     },
-    { rootMargin: '1400px 0px 1400px 0px' },
+    { rootMargin: '200px 0px 200px 0px' },
   );
   return preloadObserver;
 };
@@ -179,6 +183,7 @@ function ReaderTile({ src, alt, width, height, eager = false, onError }) {
   const tileRef = useRef(null);
   const [loaded, setLoaded] = useState(false);
   const near = usePreloadWhenNear(tileRef, eager);
+  const srcSet = proxyImageSrcSet(src, READER_IMAGE_WIDTHS);
 
   return (
     <span
@@ -193,13 +198,15 @@ function ReaderTile({ src, alt, width, height, eager = false, onError }) {
       )}
       {near && (
         <img
-          src={src}
+          src={proxyImageVariant(src, 800)}
+          srcSet={srcSet}
+          sizes={srcSet ? READER_IMAGE_SIZES : undefined}
           alt={alt}
           width={width || undefined}
           height={height || undefined}
           draggable={false}
           loading="eager"
-          decoding="sync"
+          decoding="async"
           referrerPolicy="no-referrer"
           onLoad={() => setLoaded(true)}
           onError={onError}
@@ -229,6 +236,7 @@ function ReaderPageBase({ src, index, size, tiles, eager = false, onSize }) {
   const loadStartedAt = useRef(0);
   const tileList = Array.isArray(tiles) && tiles.length > 0 ? tiles : null;
   const retrySrc = withRetryParam(src, attempt);
+  const retrySrcSet = proxyImageSrcSet(retrySrc, READER_IMAGE_WIDTHS);
   const alt = `Halaman ${index + 1}`;
 
   useLayoutEffect(() => {
@@ -278,7 +286,7 @@ function ReaderPageBase({ src, index, size, tiles, eager = false, onSize }) {
     <div
       ref={pageRef}
       className={`reader-page${failed ? ' is-failed' : ''}`}
-      style={size ? { aspectRatio: `${size[0]} / ${size[1]}` } : undefined}
+      style={{ aspectRatio: size ? `${size[0]} / ${size[1]}` : READER_PAGE_DEFAULT_ASPECT }}
     >
       {waiting && (
         <span className="reader-page-loader" aria-hidden="true">
@@ -308,13 +316,15 @@ function ReaderPageBase({ src, index, size, tiles, eager = false, onSize }) {
           )}
           <img
             key={attempt}
-            src={retrySrc}
+            src={proxyImageVariant(retrySrc, 800)}
+            srcSet={retrySrcSet}
+            sizes={retrySrcSet ? READER_IMAGE_SIZES : undefined}
             alt={alt}
             width={size?.[0] || undefined}
             height={size?.[1] || undefined}
             draggable={false}
             loading="eager"
-            decoding="sync"
+            decoding="async"
             referrerPolicy="no-referrer"
             onLoad={(event) => {
               const img = event.currentTarget;

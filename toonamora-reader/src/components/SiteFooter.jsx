@@ -70,7 +70,7 @@ export default function SiteFooter() {
         <div className="footer-desktop-inner">
           <div className="footer-desktop-main">
             <div className="footer-desktop-brand">
-              <Link to="/" className="footer-brand-link" aria-label="ToonAmora, ke beranda">
+              <Link to="/" className="footer-brand-link">
                 <span className="brand-name footer-brand-name">
                   <Wordmark />
                 </span>
@@ -115,7 +115,7 @@ export default function SiteFooter() {
 
             <nav className="footer-cols" aria-label="Tautan footer">
               <div className="footer-col">
-                <h4>Jelajahi</h4>
+                <h2>Jelajahi</h2>
                 {exploreLinks.map((link) => (
                   <Link key={link.label} to={link.to}>
                     {link.label}
@@ -123,7 +123,7 @@ export default function SiteFooter() {
                 ))}
               </div>
               <div className="footer-col">
-                <h4>Lainnya</h4>
+                <h2>Lainnya</h2>
                 {OTHER_LINKS.map((link) => (
                   <Link key={link.label} to={link.to}>
                     {link.label}

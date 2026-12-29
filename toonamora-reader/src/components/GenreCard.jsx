@@ -1,5 +1,8 @@
 import { Link } from 'react-router-dom';
-import { coverUrl } from '../lib/covers';
+import { coverUrl, proxyImageSrcSet, proxyImageVariant } from '../lib/covers';
+
+const GENRE_ART_WIDTHS = [160, 240, 320, 480];
+const GENRE_ART_SIZES = '(min-width: 768px) 240px, 50vw';
 
 export default function GenreCard({
   to,
@@ -10,18 +13,21 @@ export default function GenreCard({
   onClick,
   pressed,
   title,
-  ariaLabel,
   loading = 'lazy',
   variant = 'art',
 }) {
   const number = index != null ? String(index).padStart(2, '0') : '';
   const cardClass = variant === 'tile' ? 'genre-card genre-card--tile' : 'genre-card';
+  const artSrc = coverUrl(cover);
+  const artSrcSet = proxyImageSrcSet(artSrc, GENRE_ART_WIDTHS);
   const content = (
     <>
       {cover && (
         <img
           className="genre-card-art"
-          src={coverUrl(cover)}
+          src={proxyImageVariant(artSrc, 320)}
+          srcSet={artSrcSet}
+          sizes={artSrcSet ? GENRE_ART_SIZES : undefined}
           alt=""
           width="360"
           height="200"
@@ -47,7 +53,6 @@ export default function GenreCard({
         to={to}
         className={cardClass}
         title={title}
-        aria-label={ariaLabel}
         onClick={onClick}
       >
         {content}
@@ -62,7 +67,6 @@ export default function GenreCard({
       aria-pressed={Boolean(pressed)}
       onClick={onClick}
       title={title}
-      aria-label={ariaLabel}
     >
       {content}
     </button>

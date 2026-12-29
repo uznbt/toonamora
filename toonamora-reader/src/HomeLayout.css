@@ -248,7 +248,7 @@
   margin-top: 1.2rem;
   border-radius: 2px;
   background: var(--ui-accent);
-  color: #fff;
+  color: var(--ui-accent-ink);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
   font-size: 0.8rem;
   font-weight: 800;
@@ -327,29 +327,42 @@
 
 .home-hero-dots {
   position: absolute;
-  right: 1.6rem;
-  bottom: 1.15rem;
+  right: 0.85rem;
+  bottom: 0.4rem;
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0;
 }
 
 .home-hero-dot {
+  position: relative;
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.home-hero-dot::before {
+  content: "";
+  display: block;
   width: 0.5rem;
   height: 0.5rem;
-  padding: 0;
-  border: 0;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.42);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
-  cursor: pointer;
   transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
-.home-hero-dot:hover { background: rgba(255, 255, 255, 0.72); }
-.home-hero-dot.is-active { background: var(--ui-accent); transform: scale(1.2); }
-.home-hero-dot:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.home-hero-dot:hover::before { background: rgba(255, 255, 255, 0.72); }
+.home-hero-dot.is-active::before { background: var(--ui-accent); transform: scale(1.2); }
+.home-hero-dot:focus-visible { outline: none; }
+.home-hero-dot:focus-visible::before { outline: 2px solid #fff; outline-offset: 2px; }
 
 .home-hero-skeleton {
   display: flex;

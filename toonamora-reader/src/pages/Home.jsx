@@ -24,7 +24,7 @@ import {
   sourceLabelFor,
 } from '../lib/format';
 import { buildProfileSignature, readRecommendationCache, writeRecommendationCache } from '../lib/recommendations';
-import { coverFullSize, coverHeroSize } from '../lib/covers';
+import { coverFullSize, coverHeroSize, proxyImageSrcSet } from '../lib/covers';
 import {
   createCatalogFilter,
   normalizeGenreKey,
@@ -104,6 +104,9 @@ const formatCompactCount = (value) => {
   if (count >= 1000) return `${(count / 1000).toFixed(1).replace('.0', '').replace('.', ',')}rb`;
   return count.toLocaleString('id-ID');
 };
+
+const HERO_DESKTOP_WIDTHS = [640, 960, 1200, 1400];
+const HERO_DESKTOP_SIZES = '(min-width: 900px) 1200px, 100vw';
 
 export default function Home() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -830,9 +833,34 @@ export default function Home() {
     : activeHero?.db_genres || []).slice(0, 3);
   const heroSynopsis = activeHeroDetail?.desc
     || (activeHero?.desc && activeHero.desc.length > 80 ? activeHero.desc : '');
-  // Keep the feed cover as the single hero source so the image never swaps
-  // when the detail request hydrates.
-  const heroImage = activeHero?.cover || '';
+  // Prefer the full-size catalog cover once detail hydrates; feed covers from
+  // older sources are often only 320px wide and blurry on wide hero plates.
+  const heroFeedCover = activeHero?.cover || '';
+  const heroImage = activeHeroDetail?.cover || heroFeedCover;
+  const heroSrc = coverHeroSize(heroImage);
+  const heroSrcSet = proxyImageSrcSet(heroSrc, HERO_DESKTOP_WIDTHS);
+  const mobileHeroCover = activeHeroSlug && activeHeroSlug === dailyHeroManga?.slug
+    ? (activeHeroDetail?.cover || '')
+    : '';
+  const handleHeroImageError = (event) => {
+    const img = event.currentTarget;
+    img.removeAttribute('srcset');
+    img.removeAttribute('sizes');
+    const full = coverFullSize(heroImage);
+    if (img.dataset.fallback !== 'full' && full && img.getAttribute('src') !== full) {
+      img.dataset.fallback = 'full';
+      img.src = full;
+      return;
+    }
+    const feed = coverFullSize(heroFeedCover);
+    if (img.dataset.fallback !== 'feed' && feed && heroFeedCover !== heroImage
+      && img.getAttribute('src') !== feed) {
+      img.dataset.fallback = 'feed';
+      img.src = feed;
+      return;
+    }
+    img.style.display = 'none';
+  };
 
   const feedModel = useMemo(() => {
     if (!isHomeView && !needsBookmarkSuggestions) {
@@ -946,6 +974,7 @@ export default function Home() {
         isPhone ? (
           <HomeMobileHero
             manga={dailyHeroManga}
+            cover={mobileHeroCover}
             saved={heroSaved}
             onToggleSave={toggleBookmark}
           />
@@ -965,23 +994,15 @@ export default function Home() {
               >
                 <img
                   key={activeHero.slug}
-                  src={coverHeroSize(heroImage)}
+                  src={heroSrc}
+                  srcSet={heroSrcSet}
+                  sizes={heroSrcSet ? HERO_DESKTOP_SIZES : undefined}
                   alt=""
                   width="1200"
                   height="900"
                   fetchPriority="high"
                   decoding="async"
-                  onError={(event) => {
-                    const img = event.currentTarget;
-                    if (img.dataset.fallback === 'full') {
-                      img.style.display = 'none';
-                      return;
-                    }
-                    img.dataset.fallback = 'full';
-                    const full = coverFullSize(heroImage);
-                    if (full && full !== img.src) img.src = full;
-                    else img.style.display = 'none';
-                  }}
+                  onError={handleHeroImageError}
                 />
                 <span className="home-hero-scrim" aria-hidden="true" />
               </Link>
@@ -1565,9 +1586,10 @@ export default function Home() {
                       <span
                         className="shrink-0 text-xs font-normal text-slate-400 sm:text-sm"
                         title="Total komik di Komiku"
-                        aria-label={`${section.total_db.toLocaleString('id-ID')} komik`}
                       >
+                        <span className="sr-only">Total </span>
                         {section.total_db.toLocaleString('id-ID')}
+                        <span className="sr-only"> komik</span>
                       </span>
                     )}
                   </h2>

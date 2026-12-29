@@ -169,7 +169,7 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
         data-tauri-drag-region
       >
         <div className="nav-brand-group flex min-w-0 items-center gap-2 md:gap-2.5">
-          <Link to="/" className="brand flex-shrink-0" aria-label="ToonAmora, ke beranda">
+          <Link to="/" className="brand flex-shrink-0">
             <span className="brand-name">
               <Wordmark />
             </span>
@@ -315,17 +315,24 @@ export default function Navbar({ railCollapsed = false, onToggleRail }) {
               className={`icon-btn ${showRules ? 'is-active' : ''}`}
               title="Filter genre"
               aria-label="Filter genre"
+              aria-haspopup="dialog"
+              aria-controls={showRules ? 'genre-filter-popover' : undefined}
               aria-expanded={showRules}
             >
               <Settings className="h-4 w-4" />
             </button>
 
             {showRules && (
-              <div className="nav-pop absolute right-0 top-full z-50 mt-3 w-[340px]">
+              <div
+                id="genre-filter-popover"
+                className="nav-pop absolute right-0 top-full z-50 mt-3 w-[340px]"
+                role="dialog"
+                aria-labelledby="genre-filter-title"
+              >
                 <div className="nav-pop-head">
                   <div>
                     <p className="kicker">Preferensi</p>
-                    <h3>Filter genre</h3>
+                    <h3 id="genre-filter-title">Filter genre</h3>
                   </div>
                   <button type="button" onClick={() => setShowRules(false)} className="nav-pop-close" aria-label="Tutup pengaturan">
                     <X aria-hidden="true" />

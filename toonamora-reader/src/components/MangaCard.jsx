@@ -6,9 +6,14 @@ import {
   isColored,
   mangaDetailPathFor,
 } from '../lib/format';
-import { coverUrl } from '../lib/covers';
+import { coverUrl, proxyImageSrcSet, proxyImageVariant } from '../lib/covers';
 import OriginFlag from './OriginFlag';
 import MangaActionSheet from './MangaActionSheet';
+
+const CARD_COVER_WIDTHS = [160, 240, 320, 400, 480];
+const CARD_COVER_SIZES = '(min-width: 1024px) 180px, (min-width: 768px) 19vw, (min-width: 640px) 23vw, (min-width: 480px) 30vw, 46vw';
+const RANKING_COVER_WIDTHS = [120, 160, 240, 320, 400];
+const RANKING_COVER_SIZES = '(min-width: 900px) 180px, (min-width: 640px) 168px, 23vw';
 
 export function CoverBadges({ manga }) {
   const type = (manga?.type || '').toLowerCase();
@@ -45,6 +50,10 @@ function MangaCard({
   rankMeter = 0,
 }) {
   const cover = coverUrl(manga?.cover);
+  const cardCoverSrcSet = proxyImageSrcSet(cover, CARD_COVER_WIDTHS);
+  const cardCoverSrc = proxyImageVariant(cover, 320);
+  const rankingCoverSrcSet = proxyImageSrcSet(cover, RANKING_COVER_WIDTHS);
+  const rankingCoverSrc = proxyImageVariant(cover, 240);
   const [sheetOpen, setSheetOpen] = useState(false);
   const pressTimerRef = useRef(null);
   const pressOriginRef = useRef(null);
@@ -121,7 +130,9 @@ function MangaCard({
       <div className="ranking-cover flex-shrink-0 relative overflow-hidden bg-slate-900">
         {cover && (
           <img
-            src={cover}
+            src={rankingCoverSrc}
+            srcSet={rankingCoverSrcSet}
+            sizes={rankingCoverSrcSet ? RANKING_COVER_SIZES : undefined}
             alt={manga.title}
             width="120"
             height="160"
@@ -176,7 +187,9 @@ function MangaCard({
       <span className="manga-tile-cover">
         {cover && (
           <img
-            src={cover}
+            src={cardCoverSrc}
+            srcSet={cardCoverSrcSet}
+            sizes={cardCoverSrcSet ? CARD_COVER_SIZES : undefined}
             alt={manga.title || ''}
             width="240"
             height="320"
@@ -232,7 +245,6 @@ function MangaCard({
         onTouchEnd={cancelLongPress}
         onTouchCancel={cancelLongPress}
         aria-haspopup="dialog"
-        aria-label={manga.title ? `Buka ${manga.title}` : undefined}
       >
         {content}
       </Link>
