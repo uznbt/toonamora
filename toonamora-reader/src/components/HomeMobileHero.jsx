@@ -7,7 +7,7 @@ const PHONE_HERO_WIDTHS = [480, 640, 960, 1200];
 const PHONE_HERO_SIZES = '(min-width: 768px) 480px, 100vw';
 
 // Phone hero kept at the v0.1.38 layout: daily pick with read and save actions.
-export default function HomeMobileHero({ manga, cover = '', saved, onToggleSave }) {
+export default function HomeMobileHero({ manga, saved, onToggleSave }) {
   if (!manga) {
     return (
       <section className="mobile-hero" aria-label="Rekomendasi utama">
@@ -22,20 +22,13 @@ export default function HomeMobileHero({ manga, cover = '', saved, onToggleSave 
 
   const desc = cleanDescToGenreAndView(manga.desc);
   const to = mangaDetailPathFor(manga);
-  const imageSource = cover || manga.cover || '';
-  const imageSrc = coverHeroPhoneSize(imageSource);
+  const imageSrc = coverHeroPhoneSize(manga.cover);
   const imageSrcSet = proxyImageSrcSet(imageSrc, PHONE_HERO_WIDTHS);
-  const fallbackSrc = coverHeroPhoneSize(manga.cover || '');
 
   const handleImageError = (event) => {
     const img = event.currentTarget;
     img.removeAttribute('srcset');
     img.removeAttribute('sizes');
-    if (cover && cover !== manga.cover && fallbackSrc
-      && img.getAttribute('src') !== fallbackSrc) {
-      img.src = fallbackSrc;
-      return;
-    }
     img.style.display = 'none';
   };
 

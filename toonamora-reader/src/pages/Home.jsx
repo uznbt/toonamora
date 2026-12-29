@@ -833,15 +833,11 @@ export default function Home() {
     : activeHero?.db_genres || []).slice(0, 3);
   const heroSynopsis = activeHeroDetail?.desc
     || (activeHero?.desc && activeHero.desc.length > 80 ? activeHero.desc : '');
-  // Prefer the full-size catalog cover once detail hydrates; feed covers from
-  // older sources are often only 320px wide and blurry on wide hero plates.
-  const heroFeedCover = activeHero?.cover || '';
-  const heroImage = activeHeroDetail?.cover || heroFeedCover;
+  // Keep the feed cover as the single hero source so the image never swaps
+  // when the detail request hydrates.
+  const heroImage = activeHero?.cover || '';
   const heroSrc = coverHeroSize(heroImage);
   const heroSrcSet = proxyImageSrcSet(heroSrc, HERO_DESKTOP_WIDTHS);
-  const mobileHeroCover = activeHeroSlug && activeHeroSlug === dailyHeroManga?.slug
-    ? (activeHeroDetail?.cover || '')
-    : '';
   const handleHeroImageError = (event) => {
     const img = event.currentTarget;
     img.removeAttribute('srcset');
@@ -850,13 +846,6 @@ export default function Home() {
     if (img.dataset.fallback !== 'full' && full && img.getAttribute('src') !== full) {
       img.dataset.fallback = 'full';
       img.src = full;
-      return;
-    }
-    const feed = coverFullSize(heroFeedCover);
-    if (img.dataset.fallback !== 'feed' && feed && heroFeedCover !== heroImage
-      && img.getAttribute('src') !== feed) {
-      img.dataset.fallback = 'feed';
-      img.src = feed;
       return;
     }
     img.style.display = 'none';
@@ -974,7 +963,6 @@ export default function Home() {
         isPhone ? (
           <HomeMobileHero
             manga={dailyHeroManga}
-            cover={mobileHeroCover}
             saved={heroSaved}
             onToggleSave={toggleBookmark}
           />

@@ -84,7 +84,6 @@ const GATE_PULL_THRESHOLD = 120;
 const GATE_PULL_HOLD_MS = 220;
 const READER_IMAGE_WIDTHS = [400, 480, 640, 800, 960, 1200, 1600];
 const READER_IMAGE_SIZES = '(min-width: 820px) 820px, 100vw';
-const READER_PAGE_DEFAULT_ASPECT = '1184 / 2122';
 
 const historyUrl = (url) => {
   let short = String(url || '');
@@ -286,7 +285,7 @@ function ReaderPageBase({ src, index, size, tiles, eager = false, onSize }) {
     <div
       ref={pageRef}
       className={`reader-page${failed ? ' is-failed' : ''}`}
-      style={{ aspectRatio: size ? `${size[0]} / ${size[1]}` : READER_PAGE_DEFAULT_ASPECT }}
+      style={size ? { aspectRatio: `${size[0]} / ${size[1]}` } : undefined}
     >
       {waiting && (
         <span className="reader-page-loader" aria-hidden="true">
