@@ -37,6 +37,8 @@ const withProxyWidth = (normalized, width) => {
       return '';
     }
     url.searchParams.set('w', String(width));
+    // Versi varian membedakan cache CDN lama yang belum mendukung resize.
+    url.searchParams.set('v', '2');
     return `${url.pathname}${url.search}`;
   } catch {
     return '';
