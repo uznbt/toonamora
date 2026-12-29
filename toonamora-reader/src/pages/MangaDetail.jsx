@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useContext } from 'react';
 import { useParams, Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowDownUp, Bookmark, BookOpen, Check, CheckCircle2, ChevronRight, Download, ExternalLink, Eye, EyeOff, ListChecks, ListPlus, Loader2, Share2 } from 'lucide-react';
+import { ArrowDownUp, Bookmark, BookOpen, Check, CheckCircle2, ChevronRight, Download, ExternalLink, Eye, EyeOff, ListChecks, ListPlus, Loader2, Share2, Star } from 'lucide-react';
 import { MangaCacheContext } from '../App';
 import MangaCard from '../components/MangaCard';
 import BackIcon from '../components/BackIcon';
@@ -30,6 +30,8 @@ import {
   useReadingQueue,
 } from '../lib/readingQueue';
 import { useSmartBack } from '../lib/navigation';
+import { useAuth } from '../lib/authContext';
+import { fetchMalRating, setMalRating, useMalState } from '../lib/mal';
 import { supportsOfflineDownloads } from '../lib/mobileApp';
 import { mangaShareUrl, shareLink } from '../lib/shareLink';
 import { coverUrl, proxyImageSrcSet, proxyImageVariant } from '../lib/covers';
@@ -243,6 +245,12 @@ export default function MangaDetail() {
   const [selectedChapters, setSelectedChapters] = useState(() => new Set());
   const [queueNote, setQueueNote] = useState('');
   const [shareNote, setShareNote] = useState('');
+  const { user } = useAuth();
+  const mal = useMalState();
+  const [malRating, setMalRating] = useState(0);
+  const [malRatingHover, setMalRatingHover] = useState(0);
+  const [malRatingBusy, setMalRatingBusy] = useState(false);
+  const [malRatingNote, setMalRatingNote] = useState({ text: '', isError: false });
   const pickerRequested = searchParams.get('pilih') === 'antrean';
   const lastPickerKeyRef = useRef('');
   const selectModeRef = useRef(selectMode);
@@ -924,6 +932,21 @@ export default function MangaDetail() {
     setReadChapters(readChapterSet(canonicalSlug));
   }, [canonicalSlug]);
 
+  useEffect(() => {
+    setMalRating(0);
+    setMalRatingHover(0);
+    setMalRatingNote({ text: '', isError: false });
+    if (!user?.id || !mal.loaded || !mal.connected || !canonicalSlug) return undefined;
+    let cancelled = false;
+    fetchMalRating(user.id, canonicalSlug)
+      .then((data) => {
+        if (cancelled || !data) return;
+        setMalRating(Number(data.score) || 0);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [user?.id, mal.loaded, mal.connected, mal.lastSyncAt, canonicalSlug]);
+
   // Sinkronisasi bisa mengubah bookmark/riwayat/chapter terbaca saat halaman
   // detail sedang terbuka. Segarkan penanda tanpa perlu reload.
   useEffect(() => {
@@ -989,6 +1012,32 @@ export default function MangaDetail() {
     }
     localStorage.setItem('toonamora_bookmarks', JSON.stringify(savedBookmarks));
     window.dispatchEvent(new Event('toonamora:bookmarks'));
+  };
+
+  const handleMalRating = async (value) => {
+    if (!user?.id || malRatingBusy || !mal.connected) return;
+    const nextScore = value === malRating && value > 0 ? 0 : value;
+    setMalRatingBusy(true);
+    setMalRatingNote({ text: '', isError: false });
+    try {
+      const result = await setMalRating(user.id, canonicalSlug, nextScore);
+      const savedScore = Number.isFinite(Number(result?.score)) ? Number(result.score) : nextScore;
+      setMalRating(savedScore);
+      setMalRatingHover(0);
+      setMalRatingNote({
+        text: savedScore > 0
+          ? `Rating ${savedScore}/10 disimpan ke MyAnimeList.`
+          : 'Rating dihapus dari MyAnimeList.',
+        isError: false,
+      });
+    } catch (err) {
+      setMalRatingNote({
+        text: err?.message || 'Rating gagal disimpan ke MyAnimeList.',
+        isError: true,
+      });
+    } finally {
+      setMalRatingBusy(false);
+    }
   };
 
   const handleShare = async () => {
@@ -1698,6 +1747,82 @@ export default function MangaDetail() {
               <span className="detail-action-label">{isBookmarked ? 'Tersimpan' : 'Simpan'}</span>
             </button>
           </div>
+
+          {user?.id && mal.loaded && mal.supported ? (
+            <div className="detail-rating" aria-label="Rating MyAnimeList">
+              <div className="detail-rating-head">
+                <span className="detail-rating-label">Rating MAL</span>
+                {mal.connected ? (
+                  <span className="detail-rating-value">
+                    {malRatingBusy ? 'Menyimpan…' : malRating > 0 ? `${malRating}/10` : 'Belum dirating'}
+                  </span>
+                ) : null}
+              </div>
+              {mal.connected ? (
+                <>
+                  <div
+                    className="detail-rating-stars"
+                    role="group"
+                    aria-label="Pilih rating 1 sampai 10"
+                    aria-busy={malRatingBusy}
+                  >
+                    {Array.from({ length: 10 }, (_, index) => {
+                      const value = index + 1;
+                      const active = value <= (malRatingHover || malRating);
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          className={`detail-rating-star${active ? ' is-active' : ''}`}
+                          aria-label={`Beri rating ${value} dari 10`}
+                          aria-pressed={malRating === value}
+                          title={`${value}/10`}
+                          disabled={malRatingBusy}
+                          onMouseEnter={() => setMalRatingHover(value)}
+                          onMouseLeave={() => setMalRatingHover(0)}
+                          onFocus={() => setMalRatingHover(value)}
+                          onBlur={() => setMalRatingHover(0)}
+                          onClick={() => handleMalRating(value)}
+                        >
+                          <Star aria-hidden="true" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="detail-rating-foot">
+                    {malRating > 0 ? (
+                      <button
+                        type="button"
+                        className="detail-rating-clear"
+                        onClick={() => handleMalRating(0)}
+                        disabled={malRatingBusy}
+                      >
+                        Hapus rating
+                      </button>
+                    ) : (
+                      <span className="detail-rating-hint-inline">
+                        Klik bintang untuk memberi nilai 1–10.
+                      </span>
+                    )}
+                  </div>
+                  {malRatingNote.text ? (
+                    <p
+                      className={`detail-rating-note${malRatingNote.isError ? ' is-error' : ''}`}
+                      role="status"
+                    >
+                      {malRatingNote.text}
+                    </p>
+                  ) : null}
+                </>
+              ) : (
+                <p className="detail-rating-hint">
+                  {mal.needsReauth ? 'Hubungkan ulang ' : 'Hubungkan '}
+                  <Link to="/akun">MyAnimeList di halaman Akun</Link>
+                  {' '}untuk memberi rating.
+                </p>
+              )}
+            </div>
+          ) : null}
         </aside>
 
         <div className="detail-content">

@@ -364,6 +364,201 @@ final class Mal
     }
 
     /**
+     * Skor rating MyAnimeList 0..10 (0 berarti belum diberi rating). Null bila
+     * nilai tidak valid.
+     */
+    public static function normalizeScore(mixed $raw): ?int
+    {
+        if (is_int($raw)) {
+            $score = $raw;
+        } elseif (is_string($raw) && preg_match('/^\d{1,2}$/', trim($raw)) === 1) {
+            $score = (int)trim($raw);
+        } elseif (is_float($raw) && floor($raw) === $raw) {
+            $score = (int)$raw;
+        } else {
+            return null;
+        }
+        return $score >= 0 && $score <= 10 ? $score : null;
+    }
+
+    /**
+     * Ambil rating MyAnimeList untuk judul yang sudah dipetakan, tanpa
+     * melakukan pencarian/mapping baru.
+     *
+     * @return array<string,mixed>
+     */
+    public static function rating(string $userId, string $rawSlug): array
+    {
+        self::requireConfigured();
+        if (!Db::catalogReady()) {
+            throw new MalCatalogRequiredException('Katalog belum siap.');
+        }
+        MalStore::ensureSchema();
+        $slug = trim($rawSlug);
+        if ($slug === '' || strlen($slug) > 255 || preg_match('/[\x00-\x1F\x7F]/', $slug) === 1) {
+            throw new MalValidationException('Slug judul tidak valid.');
+        }
+        $detail = Catalog::readDetail($slug);
+        if ($detail === null) {
+            throw new MalValidationException('Judul tidak ditemukan di katalog.');
+        }
+        $canonical = trim((string)($detail['slug'] ?? $slug));
+        if ($canonical === '') {
+            $canonical = $slug;
+        }
+
+        return MalStore::withUserLock($userId, static function () use ($userId, $canonical): array {
+            $account = MalStore::getAccount($userId);
+            if ($account === null) {
+                throw new MalNotConnectedException('Akun MyAnimeList belum terhubung.');
+            }
+            if ((int)($account['needs_reauth'] ?? 0) === 1) {
+                throw new MalReauthException('Koneksi MyAnimeList perlu dihubungkan ulang.');
+            }
+            $mapping = MalStore::getMapping($canonical);
+            $malId = (int)($mapping['mal_manga_id'] ?? 0);
+            if ($malId <= 0) {
+                return [
+                    'ok' => true,
+                    'mapped' => false,
+                    'slug' => $canonical,
+                    'mal_id' => null,
+                    'score' => 0,
+                    'status' => '',
+                ];
+            }
+            $res = self::apiRequest(
+                $userId,
+                $account,
+                'GET',
+                '/manga/' . $malId . '?fields=' . rawurlencode('my_list_status')
+            );
+            if ($res['status'] === 404) {
+                MalStore::deleteMapping($canonical);
+                return [
+                    'ok' => true,
+                    'mapped' => false,
+                    'slug' => $canonical,
+                    'mal_id' => null,
+                    'score' => 0,
+                    'status' => '',
+                ];
+            }
+            if ($res['status'] !== 200 || !is_array($res['data'])) {
+                throw new MalApiException('Detail manga MyAnimeList gagal (HTTP ' . $res['status'] . ').', $res['status']);
+            }
+            $list = is_array($res['data']['my_list_status'] ?? null) ? $res['data']['my_list_status'] : null;
+            return [
+                'ok' => true,
+                'mapped' => true,
+                'slug' => $canonical,
+                'mal_id' => $malId,
+                'score' => max(0, min(10, (int)($list['score'] ?? 0))),
+                'status' => $list !== null ? strtolower(trim((string)($list['status'] ?? ''))) : '',
+            ];
+        });
+    }
+
+    /**
+     * Simpan rating MyAnimeList (0 menghapus rating). Judul yang belum
+     * dipetakan dicocokkan otomatis lebih dulu; bila ambigu pengguna harus
+     * memilih judul di halaman Akun.
+     *
+     * @return array<string,mixed>
+     */
+    public static function setRating(string $userId, string $rawSlug, int $score): array
+    {
+        self::requireConfigured();
+        if (!Db::catalogReady()) {
+            throw new MalCatalogRequiredException('Katalog belum siap.');
+        }
+        MalStore::ensureSchema();
+        $slug = trim($rawSlug);
+        if ($slug === '' || strlen($slug) > 255 || preg_match('/[\x00-\x1F\x7F]/', $slug) === 1) {
+            throw new MalValidationException('Slug judul tidak valid.');
+        }
+        if ($score < 0 || $score > 10) {
+            throw new MalValidationException('Rating harus berupa angka 0 sampai 10.');
+        }
+        $detail = Catalog::readDetail($slug);
+        if ($detail === null) {
+            throw new MalValidationException('Judul tidak ditemukan di katalog.');
+        }
+        $canonical = trim((string)($detail['slug'] ?? $slug));
+        if ($canonical === '') {
+            $canonical = $slug;
+        }
+        $titles = self::sourceTitlesFromDetail($detail);
+        $localType = self::detailType($detail);
+        $localAuthors = self::authorsFromDetail($detail);
+
+        return MalStore::withUserLock($userId, static function () use ($userId, $canonical, $titles, $localType, $localAuthors, $score): array {
+            $account = MalStore::getAccount($userId);
+            if ($account === null) {
+                throw new MalNotConnectedException('Akun MyAnimeList belum terhubung.');
+            }
+            if ((int)($account['needs_reauth'] ?? 0) === 1) {
+                throw new MalReauthException('Koneksi MyAnimeList perlu dihubungkan ulang.');
+            }
+
+            $mapping = MalStore::getMapping($canonical);
+            $malId = (int)($mapping['mal_manga_id'] ?? 0);
+            if ($malId <= 0) {
+                if (strtolower(trim((string)($mapping['mapping_status'] ?? ''))) === 'ambiguous') {
+                    throw new MalValidationException('Judul ini cocok dengan beberapa entri MyAnimeList. Pilih judul yang benar di halaman Akun terlebih dahulu.');
+                }
+                if ($titles === []) {
+                    throw new MalValidationException('Judul tidak memiliki nama yang dapat dicocokkan.');
+                }
+                $match = self::findMangaMapping($userId, $account, $titles, $localType, $localAuthors);
+                if ($match === null) {
+                    MalStore::saveMapping($canonical, 0, self::NEGATIVE_MAPPING_MARKER, '', 0.0, 0, 'unmatched', null);
+                    throw new MalValidationException('Judul tidak ditemukan di MyAnimeList.');
+                }
+                if (!empty($match['ambiguous'])) {
+                    $candidates = is_array($match['candidates'] ?? null) ? $match['candidates'] : [];
+                    MalStore::saveMapping($canonical, 0, self::NEGATIVE_MAPPING_MARKER, '', 0.0, 0, 'ambiguous', $candidates);
+                    throw new MalValidationException('Judul ini cocok dengan beberapa entri MyAnimeList. Pilih judul yang benar di halaman Akun terlebih dahulu.');
+                }
+                $malId = (int)($match['id'] ?? 0);
+                if ($malId <= 0) {
+                    throw new MalValidationException('Judul tidak ditemukan di MyAnimeList.');
+                }
+                MalStore::saveMapping(
+                    $canonical,
+                    $malId,
+                    (string)($match['title'] ?? ''),
+                    (string)($match['matched_title'] ?? ''),
+                    (float)($match['score'] ?? 0),
+                    (int)($match['num_chapters'] ?? 0),
+                    'matched',
+                    null
+                );
+            }
+
+            // PATCH parsial: skor dan field lain yang tidak dikirim tetap aman.
+            $update = self::updateListStatus($userId, $account, $malId, ['score' => (string)$score]);
+            if ($update['status'] === 404) {
+                MalStore::deleteMapping($canonical);
+                throw new MalApiException('Manga tidak ditemukan di MyAnimeList (404).', 404);
+            }
+            if ($update['status'] !== 200 || !is_array($update['data'])) {
+                throw new MalApiException('Update rating MyAnimeList gagal (HTTP ' . $update['status'] . ').', $update['status']);
+            }
+            $afterScore = array_key_exists('score', $update['data']) ? (int)$update['data']['score'] : $score;
+            $afterStatus = strtolower(trim((string)($update['data']['status'] ?? '')));
+            return [
+                'ok' => true,
+                'mapped' => true,
+                'slug' => $canonical,
+                'mal_id' => $malId,
+                'score' => max(0, min(10, $afterScore)),
+                'status' => $afterStatus,
+            ];
+        });
+    }
+
+    /**
      * Simpan pilihan manual pengguna untuk judul yang ambigu/tidak cocok.
      *
      * @return array<string,mixed>

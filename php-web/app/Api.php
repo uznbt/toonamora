@@ -151,6 +151,14 @@ final class Api
                 self::requireGet($method);
                 self::apiMalItems();
                 return;
+            case '/api/mal/rating':
+                if ($method === 'POST') {
+                    self::apiMalRating();
+                } else {
+                    self::requireGet($method);
+                    self::apiMalRatingGet();
+                }
+                return;
             case '/api/mal/mapping':
                 self::requireMethod($method, 'POST');
                 self::apiMalMapping();
@@ -2036,6 +2044,45 @@ final class Api
         self::runMalEndpoint(static function (): array {
             $userId = Mal::authenticateRequest();
             return Mal::items($userId);
+        });
+    }
+
+    private static function apiMalRatingGet(): void
+    {
+        if (!Mal::configured()) {
+            self::malNotConfigured();
+            return;
+        }
+        self::runMalEndpoint(static function (): array {
+            $userId = Mal::authenticateRequest();
+            return Mal::rating($userId, Http::query('slug'));
+        });
+    }
+
+    private static function apiMalRating(): void
+    {
+        if (!Mal::configured()) {
+            self::malNotConfigured();
+            return;
+        }
+        self::runMalEndpoint(static function (): array {
+            $userId = Mal::authenticateRequest();
+            if (!RateLimit::allow('mal_rating', $userId, 60, 60)) {
+                Http::json(429, [
+                    'error' => 'Terlalu banyak permintaan rating. Coba lagi sebentar lagi.',
+                    'code' => 'rate_limited',
+                ], ['Retry-After' => '60']);
+            }
+            [$ok, $body] = self::jsonPayload();
+            if (!$ok || !is_array($body)) {
+                throw new MalValidationException('JSON tidak valid.');
+            }
+            $slug = is_string($body['slug'] ?? null) ? $body['slug'] : '';
+            $score = Mal::normalizeScore($body['score'] ?? null);
+            if ($score === null) {
+                throw new MalValidationException('Rating harus berupa angka 0 sampai 10.');
+            }
+            return Mal::setRating($userId, $slug, $score);
         });
     }
 

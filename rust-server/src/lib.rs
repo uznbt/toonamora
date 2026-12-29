@@ -4131,14 +4131,20 @@ fn mal_proxy_client() -> &'static reqwest::Client {
 /// browser sistem melalui /oauth/mal/start, jadi proxy tidak menyimpan sesi.
 async fn api_mal_proxy(request: Request) -> Response {
     let path = request.uri().path().to_string();
+    let path_and_query = request
+        .uri()
+        .path_and_query()
+        .map(|value| value.as_str().to_string())
+        .unwrap_or_else(|| path.clone());
     let method = request.method().clone();
-    let expected_method = match path.as_str() {
-        "/api/mal/status" | "/api/mal/items" => Method::GET,
+    let allowed_methods: &[Method] = match path.as_str() {
+        "/api/mal/status" | "/api/mal/items" => &[Method::GET],
         "/api/mal/connect"
         | "/api/mal/sync"
         | "/api/mal/disconnect"
         | "/api/mal/mapping"
-        | "/api/mal/import" => Method::POST,
+        | "/api/mal/import" => &[Method::POST],
+        "/api/mal/rating" => &[Method::GET, Method::POST],
         _ => {
             return mal_proxy_error(
                 StatusCode::NOT_FOUND,
@@ -4147,13 +4153,18 @@ async fn api_mal_proxy(request: Request) -> Response {
             );
         }
     };
-    if method != expected_method {
+    if !allowed_methods.contains(&method) {
         let mut response = mal_proxy_error(
             StatusCode::METHOD_NOT_ALLOWED,
             "Metode tidak didukung.",
             "method_not_allowed",
         );
-        if let Ok(value) = HeaderValue::from_str(expected_method.as_str()) {
+        let allow = allowed_methods
+            .iter()
+            .map(|value| value.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        if let Ok(value) = HeaderValue::from_str(&allow) {
             response.headers_mut().insert(header::ALLOW, value);
         }
         return response;
@@ -4189,7 +4200,7 @@ async fn api_mal_proxy(request: Request) -> Response {
         }
     };
 
-    let target = format!("{}{}", mal_upstream_base(), path);
+    let target = format!("{}{}", mal_upstream_base(), path_and_query);
     let method_for_upstream = reqwest::Method::from_bytes(method.as_str().as_bytes())
         .unwrap_or(reqwest::Method::GET);
     let mut builder = mal_proxy_client()

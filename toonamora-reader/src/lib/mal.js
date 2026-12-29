@@ -509,6 +509,41 @@ export async function saveMalMapping(userId, slug, malId) {
   return data;
 }
 
+export async function fetchMalRating(userId, slug) {
+  if (!userId || !slug || !isMalSupported()) return null;
+  const data = await requestMal(`/api/mal/rating?slug=${encodeURIComponent(slug)}`, {
+    method: 'GET',
+    timeoutMs: 20000,
+  });
+  const score = Number(data?.score);
+  const malId = Number(data?.mal_id);
+  return {
+    mapped: Boolean(data?.mapped),
+    malId: Number.isFinite(malId) && malId > 0 ? malId : 0,
+    score: Number.isFinite(score) ? Math.max(0, Math.min(10, Math.floor(score))) : 0,
+    status: typeof data?.status === 'string' ? data.status : '',
+  };
+}
+
+export async function setMalRating(userId, slug, score) {
+  if (!userId || !isMalSupported()) {
+    throw new MalApiError('Integrasi MyAnimeList belum tersedia di versi aplikasi ini.', 'unsupported');
+  }
+  const data = await requestMal('/api/mal/rating', {
+    method: 'POST',
+    body: { slug, score },
+    timeoutMs: 30000,
+  });
+  const saved = Number(data?.score);
+  const malId = Number(data?.mal_id);
+  return {
+    mapped: data?.mapped !== false,
+    malId: Number.isFinite(malId) && malId > 0 ? malId : 0,
+    score: Number.isFinite(saved) ? Math.max(0, Math.min(10, Math.floor(saved))) : 0,
+    status: typeof data?.status === 'string' ? data.status : '',
+  };
+}
+
 export async function syncMalNow(userId, { forceAll = false } = {}) {
   if (!userId || !isMalSupported()) return null;
   if (activeSync) return activeSync;

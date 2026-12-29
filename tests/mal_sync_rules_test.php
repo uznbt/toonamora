@@ -121,4 +121,12 @@ $target = $importedTarget->invoke(null, 'completed', 0, 0, [
 ]);
 check($target === 3, 'status completed MAL tanpa num_chapters memakai jumlah chapter lokal');
 
+check(Mal::normalizeScore(0) === 0, 'rating 0 valid untuk menghapus rating');
+check(Mal::normalizeScore(10) === 10, 'rating 10 valid');
+check(Mal::normalizeScore('7') === 7, 'rating string angka diterima');
+check(Mal::normalizeScore(11) === null, 'rating di atas 10 ditolak');
+check(Mal::normalizeScore(-1) === null, 'rating negatif ditolak');
+check(Mal::normalizeScore('7.5') === null, 'rating desimal ditolak');
+check(Mal::normalizeScore(true) === null, 'boolean bukan rating valid');
+
 echo "OK: tes aturan sinkronisasi MyAnimeList lulus\n";
