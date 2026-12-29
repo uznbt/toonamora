@@ -37,7 +37,7 @@ import { blockedContextFromError, blockedGenresFromError, createCatalogFilter, c
 import {
   buildCatalogFilterSignature,
   fetchRecommendationCandidates,
-  RECOMMENDATION_CANDIDATES_PER_GENRE,
+  RECOMMENDATION_SIMILAR_CANDIDATES_PER_GENRE,
 } from '../lib/recommendations';
 import {
   SITE_URL,
@@ -1117,7 +1117,7 @@ export default function MangaDetail() {
         // Ambil beberapa genre teratas dengan kandidat lebih dalam dari 24
         // judul terbaru per genre, lalu buang judul yang sudah dibaca/disimpan.
         const groups = await fetchRecommendationCandidates(sourceGenres, {
-          limit: RECOMMENDATION_CANDIDATES_PER_GENRE,
+          limit: RECOMMENDATION_SIMILAR_CANDIDATES_PER_GENRE,
           signal: controller.signal,
         });
         if (cancelled) return;

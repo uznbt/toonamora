@@ -29,6 +29,7 @@ import {
   fetchRecommendationCandidates,
   readRecommendationCache,
   RECOMMENDATION_CANDIDATES_PER_GENRE,
+  RECOMMENDATION_MAX_GENRES,
   writeRecommendationCache,
 } from '../lib/recommendations';
 import { coverFullSize, coverHeroSize, proxyImageSrcSet } from '../lib/covers';
@@ -271,6 +272,11 @@ export default function Home() {
 
   const [recommendations, setRecommendations] = useState(null);
   const [genrePriority, setGenrePriority] = useState([]);
+  const visibleRecommendations = useMemo(() => {
+    if (!recommendations?.list?.length) return null;
+    const list = recommendations.list.filter(isAllowed);
+    return list.length > 0 ? { ...recommendations, list } : null;
+  }, [recommendations, isAllowed]);
 
   useEffect(() => {
     if (!isHomeView && !needsBookmarkSuggestions) return undefined;
@@ -366,6 +372,7 @@ export default function Home() {
 
     if (!hasGenres) {
       setGenrePriority([]);
+      setRecommendations(null);
       return;
     }
 
@@ -373,6 +380,7 @@ export default function Home() {
     const totalScore = Object.values(genreScores).reduce((a, b) => a + b, 0);
     if (!Number.isFinite(totalScore) || totalScore <= 0) {
       setGenrePriority([]);
+      setRecommendations(null);
       return;
     }
     const genreAffinity = {};
@@ -404,7 +412,11 @@ export default function Home() {
       return;
     }
 
-    const safeGenres = allGenres.filter(g => !isGenreHidden(g, g));
+    // Cukup genre teratas: satu request per 8 genre menahan beban server
+    // tetap kecil dibanding mengirim seluruh genre profil.
+    const safeGenres = allGenres
+      .filter(g => !isGenreHidden(g, g))
+      .slice(0, RECOMMENDATION_MAX_GENRES);
     if (safeGenres.length === 0) {
       setRecommendations(null);
       return undefined;
@@ -412,9 +424,8 @@ export default function Home() {
 
     let cancelled = false;
     const controller = new AbortController();
-    setRecommendations(null);
 
-    // === STEP 3: Fetch candidates from ALL safe genres in one request ===
+    // === STEP 3: Fetch candidates from top safe genres in one request ===
     const fetchRekomendasi = async () => {
       try {
         const historySlugs = new Set(history.map(h => h.slug));
@@ -479,7 +490,11 @@ export default function Home() {
           .sort((a, b) => b._score - a._score)
           .slice(0, 10);
 
-        if (cancelled || ranked.length === 0) return;
+        if (cancelled) return;
+        if (ranked.length === 0) {
+          setRecommendations(null);
+          return;
+        }
 
         const topLabel = safeGenres.slice(0, 2).join(' & ');
         const recData = { genre: topLabel, list: ranked };
@@ -497,7 +512,10 @@ export default function Home() {
       cancelled = true;
       controller.abort();
     };
-  }, [history, bookmarks, visits, isHomeView, needsBookmarkSuggestions, filterSignature, isGenreHidden, isAllowed]);
+    // isAllowed/isGenreHidden diturunkan dari filterSettings; perubahan
+    // filter sudah diwakili filterSignature sehingga effect tidak diulang
+    // ketika event settings menyegarkan objek dengan isi yang sama.
+  }, [history, bookmarks, visits, isHomeView, needsBookmarkSuggestions, filterSignature]);
 
   useEffect(() => {
     let retryTimer = null;
@@ -688,9 +706,9 @@ export default function Home() {
     if (cachedHero && cachedHero.seed === todaySeed && cachedHero.manga && isAllowed(cachedHero.manga)) {
       return cachedHero.manga;
     }
-    if (recommendations && recommendations.list && recommendations.list.length > 0) {
-      const allowedRecs = recommendations.list.filter(isAllowed);
-      if (allowedRecs.length > 0) return allowedRecs[todaySeed % allowedRecs.length];
+    if (visibleRecommendations?.list?.length) {
+      const allowedRecs = visibleRecommendations.list;
+      return allowedRecs[todaySeed % allowedRecs.length];
     }
     if (latest && latest.length > 0) {
       const allMangas = [];
@@ -705,7 +723,7 @@ export default function Home() {
       if (allowedAll.length > 0) return allowedAll[todaySeed % allowedAll.length];
     }
     return null;
-  }, [isHomeView, dailyHeroCache, todaySeed, recommendations, latest, catalogFilter]);
+  }, [isHomeView, dailyHeroCache, todaySeed, visibleRecommendations, latest, isAllowed]);
 
   useEffect(() => {
     if (!isHomeView || !dailyHeroManga) return;
@@ -773,7 +791,7 @@ export default function Home() {
       heroSlides.push(manga);
     };
     if (dailyHeroManga) pushHeroSlide(dailyHeroManga);
-    (recommendations?.list || []).forEach(pushHeroSlide);
+    (visibleRecommendations?.list || []).forEach(pushHeroSlide);
     if (heroSlides.length < 4) {
       latest.forEach(section => {
         (section.mangas || []).forEach(pushHeroSlide);
@@ -1176,8 +1194,8 @@ export default function Home() {
 
             if (list.length === 0) {
               if (libraryTab === 'bookmark') {
-                const suggestions = recommendations?.list?.length
-                  ? recommendations.list
+                const suggestions = visibleRecommendations?.list?.length
+                  ? visibleRecommendations.list
                   : combinedFeed;
                 return (
                   <div className="w-full">
@@ -1382,7 +1400,7 @@ export default function Home() {
             </div>
           )}
 
-          {recommendations && recommendations.list.length > 0 && (
+          {visibleRecommendations && (
             <div className="home-rec">
               <div className="section-head">
                 <div>
@@ -1390,11 +1408,11 @@ export default function Home() {
                   <h2>Rekomendasi Untukmu</h2>
                 </div>
                 <span className="section-count max-w-[58%] truncate">
-                  Karena kamu membaca {recommendations.genre}
+                  Karena kamu membaca {visibleRecommendations.genre}
                 </span>
               </div>
               <div className="manga-rail">
-                {recommendations.list.map((manga, idx) => (
+                {visibleRecommendations.list.map((manga, idx) => (
                   <MangaCard key={`rec-${manga.slug}-${idx}`} manga={manga} />
                 ))}
               </div>

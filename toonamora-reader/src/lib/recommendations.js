@@ -3,20 +3,15 @@ import { normalizeGenreKey, readCatalogFilterSettings } from './genreFilters';
 
 export const RECOMMENDATION_STORAGE_KEY = 'toonamora_recommendations';
 export const RECOMMENDATION_GENRE_LIMIT = 8;
-export const RECOMMENDATION_CANDIDATES_PER_GENRE = 48;
+export const RECOMMENDATION_MAX_GENRES = 8;
+export const RECOMMENDATION_CANDIDATES_PER_GENRE = 24;
+export const RECOMMENDATION_SIMILAR_CANDIDATES_PER_GENRE = 48;
 
 export function recommendationSeed(date = Date.now()) {
   return Math.floor(date / 86400000);
 }
 
-function timestampValue(value) {
-  const number = Number(value);
-  if (Number.isFinite(number) && number > 0) return Math.round(number);
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function normalizeSignatureItems(items, includeVisitCount = false) {
+function normalizeSignatureItems(items) {
   if (!Array.isArray(items)) return '';
   return items
     .map((item) => {
@@ -27,16 +22,10 @@ function normalizeSignatureItems(items, includeVisitCount = false) {
             .filter(Boolean),
         )].sort()
         : [];
-      const progress = Number(item?.progress);
-      const visitCount = Number(item?.visitCount);
       return JSON.stringify([
         String(item?.slug || ''),
         String(item?.type || item?.canonical_type || '').trim().toLowerCase(),
-        Number.isFinite(progress) ? Math.min(100, Math.max(0, Math.round(progress))) : 0,
-        String(item?.chapter || '').trim(),
-        timestampValue(item?.timestamp),
         genres,
-        includeVisitCount && Number.isFinite(visitCount) ? Math.max(0, Math.round(visitCount)) : 0,
       ]);
     })
     .sort()
@@ -58,8 +47,10 @@ export function buildCatalogFilterSignature(settings = readCatalogFilterSettings
 }
 
 /**
- * Sidik jari profil pembaca. Dipakai agar cache rekomendasi tidak bertahan
- * padahal histori baca/kunjungan/bookmark, progres, atau filter berubah.
+ * Sidik jari profil pembaca berbasis judul dan genre, bukan timestamp/progres.
+ * Membaca chapter, menggulir, atau mengunjungi ulang judul yang sama tidak
+ * membatalkan cache rekomendasi; perubahan daftar koleksi atau filter tetap
+ * menghasilkannya ulang.
  */
 export function buildProfileSignature(
   history = [],
@@ -69,7 +60,7 @@ export function buildProfileSignature(
 ) {
   const historyPart = normalizeSignatureItems(history);
   const bookmarkPart = normalizeSignatureItems(bookmarks);
-  const visitPart = normalizeSignatureItems(visits, true);
+  const visitPart = normalizeSignatureItems(visits);
   return `${historyPart}#${bookmarkPart}#${visitPart}#${filterSignature}`;
 }
 
@@ -195,17 +186,52 @@ async function fetchLegacyCandidateGroups(genres, depth, signal, primaryError) {
   return genres.map((slug) => groups.get(slug)).filter(Boolean);
 }
 
+function waitWithSignal(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(abortError());
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(abortError());
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
+const inFlightChunks = new Map();
+
 async function fetchCombinedCandidateChunk(chunk, depth, signal) {
-  const res = await fetch(
-    `/api/recommendations?genres=${encodeURIComponent(chunk.join(','))}&limit=${depth}`,
-    { signal },
-  );
-  const data = await readCatalogJson(res);
-  if (!Array.isArray(data?.groups)) {
-    throw new Error('Respons kandidat rekomendasi tidak valid.');
+  if (signal?.aborted) throw abortError();
+  const url = `/api/recommendations?genres=${encodeURIComponent(chunk.join(','))}&limit=${depth}`;
+  let pending = inFlightChunks.get(url);
+  if (!pending) {
+    pending = (async () => {
+      const res = await fetch(url);
+      const data = await readCatalogJson(res);
+      if (!Array.isArray(data?.groups)) {
+        throw new Error('Respons kandidat rekomendasi tidak valid.');
+      }
+      return data.groups;
+    })();
+    inFlightChunks.set(url, pending);
+    const cleanup = () => {
+      if (inFlightChunks.get(url) === pending) inFlightChunks.delete(url);
+    };
+    pending.then(cleanup, cleanup);
   }
+
+  // Pembatalan satu pemanggil hanya menghentikan penantiannya; request
+  // bersama tetap selesai untuk pemanggil lain (mis. effect ganda).
+  const groups = await waitWithSignal(pending, signal);
   const wanted = new Set(chunk);
-  return data.groups
+  return groups
     .map((group) => ({
       genre: normalizeGenreKey(group?.genre || ''),
       results: Array.isArray(group?.results) ? group.results : [],
