@@ -831,7 +831,7 @@
     min-width: 0;
   }
 
-  .home-main .home-ranking #ranking-section > a:nth-child(n + 9) { display: none !important; }
+  .home-main .home-ranking #ranking-section > a:nth-child(n + 10) { display: none !important; }
 
   .home-main .home-ranking #ranking-section > a .ranking-rank {
     top: 0;

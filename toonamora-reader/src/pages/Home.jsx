@@ -135,6 +135,7 @@ export default function Home() {
   const [heroIndex, setHeroIndex] = useState(0);
   const isPhone = useMediaQuery('(max-width: 767px)');
   const isDesktop = useMediaQuery('(min-width: 1024px)');
+  const isWideDesktop = useMediaQuery('(min-width: 1280px)');
   const [heroDetail, setHeroDetail] = useState(readHeroDetailCache);
   const [history, setHistory] = useState(() => {
     try {
@@ -1426,7 +1427,10 @@ export default function Home() {
                 ? activeRankTab
                 : rankTabs[0]?.key;
               const activeList = (effectiveRankTab && section[effectiveRankTab]) || section.mingguan || section.harian || section.mangas || [];
-              const displayedRankList = activeList.slice(0, isDesktop ? 8 : 10);
+              const displayedRankList = activeList.slice(
+                0,
+                isWideDesktop ? 9 : (isDesktop ? 8 : 10)
+              );
               const rankRows = displayedRankList.map(manga => ({
                 manga,
                 meta: parseRankingMeta(manga.desc),
