@@ -2,8 +2,15 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
+const uiVersion = String(
+  process.env.VITE_UI_VERSION || Math.floor(Date.now() / 1000),
+).trim();
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  define: {
+    __TOONAMORA_UI_VERSION__: JSON.stringify(uiVersion),
+  },
   build: {
     // Vite 8 minifies with Oxc. Drop console/debugger calls from production
     // bundles so the shipped code stays small and quiet.

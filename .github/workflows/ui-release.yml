@@ -50,6 +50,22 @@ jobs:
         working-directory: toonamora-reader
         run: npm ci --no-audit --no-fund
 
+      - name: Tentukan versi UI
+        id: ui-version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          VERSION="${INPUT_VERSION:-$(date +%s)}"
+          node -e '
+            const value = Number(process.argv[1]);
+            if (!Number.isSafeInteger(value) || value <= 0) {
+              console.error(`::error::Versi UI tidak valid: ${process.argv[1]}`);
+              process.exit(1);
+            }
+          ' "$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Build frontend
         working-directory: toonamora-reader
         env:
@@ -58,16 +74,17 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
           VITE_FIREBASE_VAPID_KEY: ${{ vars.VITE_FIREBASE_VAPID_KEY }}
+          VITE_UI_VERSION: ${{ steps.ui-version.outputs.version }}
         run: npm run build
 
       - name: Kemas UI dan manifest
         env:
-          INPUT_VERSION: ${{ inputs.version }}
+          UI_VERSION: ${{ steps.ui-version.outputs.version }}
           INPUT_MIN_APP_VERSION: ${{ inputs.min_app_version }}
         run: |
           set -euo pipefail
           test -s toonamora-reader/dist/index.html
-          VERSION="${INPUT_VERSION:-$(date +%s)}"
+          VERSION="${UI_VERSION:?Versi UI belum ditentukan}"
           MIN_APP_VERSION="${INPUT_MIN_APP_VERSION:-$(node -p "require('./toonamora-reader/package.json').version")}"
           rm -f ui.zip ui-manifest.json
           python3 - <<'PY'

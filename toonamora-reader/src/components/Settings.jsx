@@ -41,6 +41,7 @@ import {
 } from '../lib/webPush';
 import { fetchGenres } from '../lib/catalogApi';
 import { DEFAULT_HIDDEN_GENRES } from '../lib/genreFilters';
+import { readUiVersion } from '../lib/uiVersion';
 import {
   tunnelStatus,
   setTunnelEnabled,
@@ -247,6 +248,7 @@ export default function Settings({ layout = 'mobile' }) {
       return '';
     }
   });
+  const [uiVersion] = useState(readUiVersion);
 
   const nativeUpdate = Boolean(window.ToonAmoraNative);
   const updateSupported = nativeUpdate || isLocalServer();
@@ -1400,6 +1402,9 @@ export default function Settings({ layout = 'mobile' }) {
                   <p className="settings-update-title">
                     ToonAmora {appVersion ? `v${appVersion}` : ''}
                   </p>
+                  {uiVersion && (
+                    <p className="settings-update-ui">Versi UI {uiVersion}</p>
+                  )}
                   <p className="settings-update-copy">
                     {updateInfo?.update_available
                       ? `Versi v${updateInfo.latest} sudah tersedia.`

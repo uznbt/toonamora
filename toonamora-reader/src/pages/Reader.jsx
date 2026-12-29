@@ -1393,11 +1393,14 @@ export default function Reader() {
   useEffect(() => {
     setIsAutoScrolling(false);
     paintReadProgress(0);
-    gatePullRef.current = 0;
-    gateCommittingRef.current = false;
-    gateCommitUrlRef.current = '';
-    setGatePercent(0);
-    setGateOpen(false);
+    // Gate yang sedang memuat chapter berikutnya menutup dirinya lewat effect
+    // 4b setelah DOM chapter baru siap; jangan hapus status commit di sini.
+    if (!gateCommittingRef.current) {
+      gatePullRef.current = 0;
+      gateCommitUrlRef.current = '';
+      setGatePercent(0);
+      setGateOpen(false);
+    }
     zoomRef.current = 1;
     document.documentElement.classList.remove('reader-zoomed');
     if (stageRef.current) {
@@ -1990,6 +1993,10 @@ export default function Reader() {
         loadedChapterUrlRef.current = data.url;
         setNextLoadError('');
         paintReadProgress(0);
+        stopRestoreAnchor();
+        restoredRef.current = false;
+        restoreRef.current = null;
+        positionReadyRef.current = false;
         // Hanya chapter aktif yang dipertahankan di DOM. Chapter sebelumnya
         // sudah selesai dibaca dan tinggi halamannya bisa puluhan ribu piksel,
         // jadi menyimpannya membuat DOM dan gambar terus membengkak.
@@ -2036,6 +2043,7 @@ export default function Reader() {
     loadedChapters,
     loadingNext,
     paintReadProgress,
+    stopRestoreAnchor,
     redirectBlockedToDetail,
     slug,
     selectedSource,
@@ -2317,12 +2325,14 @@ export default function Reader() {
     if (!gateCommittingRef.current) return;
     if (nextLoadError) {
       gateCommittingRef.current = false;
+      gateCommitUrlRef.current = '';
       springGatePull();
       return;
     }
     const newestChapter = loadedChapters[loadedChapters.length - 1];
     if (newestChapter?.url && newestChapter.url !== gateCommitUrlRef.current) {
       gateCommittingRef.current = false;
+      gateCommitUrlRef.current = '';
       settleGatePull(newestChapter.url);
     }
   }, [loadedChapters, nextLoadError, settleGatePull, springGatePull]);

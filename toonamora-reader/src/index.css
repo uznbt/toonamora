@@ -1790,6 +1790,13 @@ html.light .footer-wordmark .footer-light { display: none; }
   gap: 0.9rem;
 }
 .settings-update-title { font-size: 0.95rem; font-weight: 650; letter-spacing: -0.01em; }
+.settings-update-ui {
+  margin-top: 0.15rem;
+  color: var(--ui-muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
 .settings-update-copy {
   margin-top: 0.3rem;
   color: var(--ui-muted);
