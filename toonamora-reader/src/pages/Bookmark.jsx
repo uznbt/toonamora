@@ -14,7 +14,7 @@ import {
 import { readCurrentProfileSignature, readRecommendationCache } from '../lib/recommendations';
 import { readHomeCache } from '../lib/homeCache';
 import { createCatalogFilter } from '../lib/genreFilters';
-import { fetchHome } from '../lib/catalogApi';
+import { fetchHome, isAbortError } from '../lib/catalogApi';
 import { mangaDetailHref, mangaReaderPath } from '../lib/format';
 import './Bookmark.css';
 
@@ -37,15 +37,26 @@ function BookmarkDesktop() {
 
   useEffect(() => {
     let cancelled = false;
+    let fallbackController = null;
+    let fallbackRequestId = 0;
+    const readStoredList = (key) => {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(key) || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    };
     const refreshLists = () => {
-      const savedBookmarks = JSON.parse(localStorage.getItem('toonamora_bookmarks') || '[]');
-      setBookmarks(savedBookmarks.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)));
-
-      const savedHistory = JSON.parse(localStorage.getItem('toonamora_history') || '[]');
-      setHistory(Array.isArray(savedHistory) ? savedHistory : []);
+      const savedBookmarks = readStoredList('toonamora_bookmarks');
+      setBookmarks([...savedBookmarks].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)));
+      setHistory(readStoredList('toonamora_history'));
     };
 
     const refreshRecommendations = () => {
+      fallbackController?.abort();
+      fallbackController = null;
+      const requestId = ++fallbackRequestId;
       const { isAllowed } = createCatalogFilter();
       const cachedRecs = readRecommendationCache(readCurrentProfileSignature());
       if (cachedRecs?.data?.list?.length) {
@@ -58,7 +69,7 @@ function BookmarkDesktop() {
       setRecommendations(null);
 
       const processFallback = (data) => {
-        if (cancelled || !data.sections) return;
+        if (cancelled || requestId !== fallbackRequestId || !data?.sections) return;
 
         const rankSection = data.sections.find(s => s.isRanking);
         if (rankSection && rankSection.mingguan) {
@@ -72,13 +83,16 @@ function BookmarkDesktop() {
       const cachedSections = readHomeCache();
       if (cachedSections) {
         processFallback({ sections: cachedSections });
-      } else {
-        fetchHome()
-          .then(data => processFallback(data))
-          .catch(err => {
-            if (!cancelled) console.error(err);
-          });
+        return;
       }
+      fallbackController = new AbortController();
+      fetchHome({ signal: fallbackController.signal })
+        .then(data => processFallback(data))
+        .catch(err => {
+          if (!cancelled && requestId === fallbackRequestId && !isAbortError(err)) {
+            console.error(err);
+          }
+        });
     };
 
     const refreshAll = () => {
@@ -95,6 +109,8 @@ function BookmarkDesktop() {
 
     return () => {
       cancelled = true;
+      fallbackRequestId += 1;
+      fallbackController?.abort();
       window.removeEventListener('toonamora:bookmarks', refreshAll);
       window.removeEventListener('toonamora:history', refreshAll);
       window.removeEventListener('toonamora:genres-changed', refreshRecommendations);

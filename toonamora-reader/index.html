@@ -33,20 +33,31 @@
       {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://toonamora.my.id/#website","url":"https://toonamora.my.id/","name":"ToonAmora","alternateName":"ToonAmora — Baca Manga Indonesia","description":"Rak baca independen untuk manga, manhwa, dan manhua berbahasa Indonesia.","inLanguage":"id-ID"},{"@type":"Organization","@id":"https://toonamora.my.id/#organization","name":"ToonAmora","url":"https://toonamora.my.id/","logo":{"@type":"ImageObject","url":"https://toonamora.my.id/toonamora-logo-512.webp","width":512,"height":512},"sameAs":["https://github.com/uznbt/toonamora"],"contactPoint":[{"@type":"ContactPoint","contactType":"customer support","url":"https://github.com/uznbt/toonamora/issues","availableLanguage":["id","en"]}]}]}
     </script>
     <script>
-      try {
-        let theme = localStorage.getItem('toonamora-theme');
-        const legacyTheme = localStorage.getItem('komiku-theme');
-        if (theme === null && legacyTheme !== null) {
+      (function () {
+        let theme = null;
+        let legacyTheme = null;
+        try { theme = localStorage.getItem('toonamora-theme'); } catch (e) {}
+        try { legacyTheme = localStorage.getItem('komiku-theme'); } catch (e) {}
+        let hasTheme = theme === 'light' || theme === 'dark';
+        if (!hasTheme && legacyTheme !== null && legacyTheme !== '') {
           theme = legacyTheme;
-          localStorage.setItem('toonamora-theme', legacyTheme);
+          try {
+            localStorage.setItem('toonamora-theme', legacyTheme);
+            hasTheme = true;
+          } catch (e) {
+            // Kuota penuh/diblokir: tema lama tetap diterapkan dan key lama
+            // dipertahankan agar bisa dicoba lagi saat aplikasi dimuat.
+          }
         }
-        if (legacyTheme !== null) localStorage.removeItem('komiku-theme');
+        if (hasTheme && legacyTheme !== null) {
+          try { localStorage.removeItem('komiku-theme'); } catch (e) {}
+        }
         const light = theme === 'light';
         document.documentElement.classList.toggle('light', light);
         document.documentElement.style.colorScheme = light ? 'light' : 'dark';
         const meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute('content', light ? '#ffffff' : '#0d0d0f');
-      } catch (e) {}
+      })();
     </script>
     <style>html{background:#0d0d0f}html.light{background:#ffffff}html.snapshot-booting #root{position:absolute;top:0;left:0;right:0;opacity:0;pointer-events:none}</style>
   </head>

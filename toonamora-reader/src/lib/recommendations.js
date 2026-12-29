@@ -86,8 +86,9 @@ export function readCurrentProfileSignature() {
 /**
  * Cache rekomendasi disimpan di localStorage dengan bentuk:
  * { seed, signature, data: { genre, list } }.
- * Mengembalikan null jika kosong, rusak, sudah beda hari, atau signature
- * tidak cocok dengan profil/filter yang diminta.
+ * Cache terikat pada signature profil/filter; seed tetap ditulis untuk
+ * kompatibilitas format, tetapi tidak lagi membuang cache setiap ganti hari.
+ * Mengembalikan null jika kosong, rusak, atau signature tidak cocok.
  */
 export function readRecommendationCache(expectedSignature) {
   try {
@@ -95,8 +96,10 @@ export function readRecommendationCache(expectedSignature) {
     if (!raw) return null;
 
     const cached = JSON.parse(raw);
-    if (!cached || cached.seed !== recommendationSeed() || !cached.data) return null;
-    if (typeof expectedSignature === 'string' && cached.signature !== expectedSignature) {
+    if (!cached || !cached.data) return null;
+    if (typeof expectedSignature === 'string') {
+      if (cached.signature !== expectedSignature) return null;
+    } else if (cached.seed !== recommendationSeed()) {
       return null;
     }
 
