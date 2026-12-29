@@ -230,21 +230,21 @@ membuka aplikasi Android lewat App Links.
 | `ToonAmora-<versi>-linux-x86_64-portable.tar.gz` | Semua distro x86_64 |
 | `toonamora-bin-<versi>-1-x86_64.pkg.tar.zst` | Arch, Manjaro |
 
-Contoh pemasangan (ganti `1.1.0` dengan versi terbaru):
+Contoh pemasangan (ganti `1.2.0` dengan versi terbaru):
 
 ```sh
 # Debian/Ubuntu
-sudo apt install ./ToonAmora_1.1.0_amd64.deb
+sudo apt install ./ToonAmora_1.2.0_amd64.deb
 
 # Fedora/openSUSE
-sudo dnf install ./ToonAmora-1.1.0-1.x86_64.rpm
+sudo dnf install ./ToonAmora-1.2.0-1.x86_64.rpm
 
 # Arch/Manjaro
-sudo pacman -U toonamora-bin-1.1.0-1-x86_64.pkg.tar.zst
+sudo pacman -U toonamora-bin-1.2.0-1-x86_64.pkg.tar.zst
 
 # AppImage
-chmod +x ToonAmora_1.1.0_amd64.AppImage
-./ToonAmora_1.1.0_amd64.AppImage
+chmod +x ToonAmora_1.2.0_amd64.AppImage
+./ToonAmora_1.2.0_amd64.AppImage
 ```
 
 ### 🍎 macOS
@@ -312,7 +312,7 @@ hash-nya tidak cocok.
 
 ## Pembaruan aplikasi
 
-- **Rilis aplikasi:** versi aplikasi saat ini `1.1.0` (lihat
+- **Rilis aplikasi:** versi aplikasi saat ini `1.2.0` (lihat
   `toonamora-reader/package.json` dan `tauri.conf.json`). Workflow
   `.github/workflows/release.yml` menerbitkan APK Android (4 varian), paket
   Windows (NSIS, MSI, portable, exe), Linux (deb, rpm, AppImage, tar.gz
