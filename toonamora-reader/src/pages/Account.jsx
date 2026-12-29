@@ -10,6 +10,7 @@ import {
   Link2,
   Loader2,
   LogOut,
+  MonitorSmartphone,
   RefreshCw,
   Unlink,
 } from 'lucide-react';
@@ -399,9 +400,12 @@ export default function Account() {
                 aria-busy={malSyncing || malBusy !== '' ? 'true' : undefined}
               >
                 <header className="account-service-head">
+                  <span className="account-service-icon" aria-hidden="true">
+                    <Link2 />
+                  </span>
                   <div className="account-service-name">
                     <h3 id="account-mal">MyAnimeList</h3>
-                    <p>Progres baca</p>
+                    <p>Sinkronisasi progres baca</p>
                   </div>
                   <span
                     className={`account-status is-${malStatusClass}`}
@@ -434,7 +438,7 @@ export default function Account() {
                       </div>
                     </div>
 
-                    <dl className="account-meta-list">
+                    <dl className="account-meta-grid">
                       <div>
                         <dt>Terhubung</dt>
                         <dd>{formatRelative(mal.connectedAt)}</dd>
@@ -443,7 +447,7 @@ export default function Account() {
                         <dt>Terakhir sinkron</dt>
                         <dd>{formatRelative(mal.lastSyncAt)}</dd>
                       </div>
-                      <div>
+                      <div className="account-meta-wide">
                         <dt>Hasil sinkron terakhir</dt>
                         <dd>{formatMalResult(mal.lastResult)}</dd>
                       </div>
@@ -565,6 +569,9 @@ export default function Account() {
             ) : null}
 
             <div className="account-sync">
+              <span className="account-row-icon account-sync-icon" aria-hidden="true">
+                <Cloud />
+              </span>
               <div className="account-sync-copy">
                 <div className="account-sync-title">
                   <h3>Akun ToonAmora</h3>
@@ -580,7 +587,6 @@ export default function Account() {
                 <p className="account-sync-desc">Bookmark, riwayat, dan pengaturan</p>
                 <div className="account-sync-meta">
                   <p className="account-sync-line">
-                    <Cloud aria-hidden="true" />
                     <span>
                       Terakhir sync: <strong>{formatRelative(sync.lastSyncAt)}</strong>
                     </span>
@@ -620,11 +626,14 @@ export default function Account() {
             <div className="account-settings">
               <div className="account-setting">
                 <div className="account-setting-head">
+                  <span className="account-row-icon" aria-hidden="true">
+                    <KeyRound />
+                  </span>
                   <div className="account-setting-copy">
                     <h3>Kata sandi</h3>
                     <p>
-                      Ganti kata sandi kapan saja. Akun ini tidak memakai email,
-                      jadi tidak ada pemulihan otomatis kalau kata sandi lupa.
+                      Tanpa email pemulihan. Kalau lupa, kata sandi tidak bisa
+                      dipulihkan otomatis.
                     </p>
                   </div>
                   {!passwordOpen ? (
@@ -637,7 +646,6 @@ export default function Account() {
                         setPasswordNotice('');
                       }}
                     >
-                      <KeyRound aria-hidden="true" />
                       Ubah kata sandi
                     </button>
                   ) : null}
@@ -717,18 +725,28 @@ export default function Account() {
                 ) : null}
               </div>
 
-              <div className="account-setting">
-                <h3>Perangkat ini</h3>
-                <p>
-                  Bookmark dan riwayat tetap bisa dibaca tanpa internet. Perubahan
-                  disimpan lokal dulu, lalu dikirim ke akun saat online. File
-                  chapter offline tidak ikut disinkronkan.
-                </p>
-                <p className="account-fine">
-                  {sync.summary.settings} pengaturan ikut disinkronkan. Cache gambar
-                  dan unduhan chapter tetap di perangkat ini.
-                </p>
-              </div>
+              <details className="account-setting account-setting--device">
+                <summary>
+                  <span className="account-row-icon" aria-hidden="true">
+                    <MonitorSmartphone />
+                  </span>
+                  <span className="account-setting-copy">
+                    <span className="account-setting-title">Perangkat ini</span>
+                    <span className="account-setting-sub">Mode offline &amp; data lokal</span>
+                  </span>
+                  <ChevronDown className="account-disclosure-chevron" aria-hidden="true" />
+                </summary>
+                <div className="account-setting-body">
+                  <p>
+                    Bookmark dan riwayat tetap bisa dibaca tanpa internet. Perubahan
+                    disimpan lokal dulu, lalu dikirim ke akun saat online.
+                  </p>
+                  <p className="account-fine">
+                    {sync.summary.settings} pengaturan ikut tersinkron. File chapter
+                    offline dan cache gambar tetap di perangkat ini.
+                  </p>
+                </div>
+              </details>
             </div>
           </section>
 
