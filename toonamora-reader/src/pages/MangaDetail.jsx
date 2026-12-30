@@ -1024,12 +1024,7 @@ export default function MangaDetail() {
       const savedScore = Number.isFinite(Number(result?.score)) ? Number(result.score) : nextScore;
       setMalRating(savedScore);
       setMalRatingHover(0);
-      setMalRatingNote({
-        text: savedScore > 0
-          ? `Rating ${savedScore}/10 disimpan ke MyAnimeList.`
-          : 'Rating dihapus dari MyAnimeList.',
-        isError: false,
-      });
+      setMalRatingNote({ text: '', isError: false });
     } catch (err) {
       setMalRatingNote({
         text: err?.message || 'Rating gagal disimpan ke MyAnimeList.',
@@ -1750,77 +1745,82 @@ export default function MangaDetail() {
 
           {user?.id && mal.loaded && mal.supported ? (
             <div className="detail-rating" aria-label="Rating MyAnimeList">
-              <div className="detail-rating-head">
-                <span className="detail-rating-label">Rating MAL</span>
+              <div className="detail-rating-row">
                 {mal.connected ? (
-                  <span className="detail-rating-value">
-                    {malRatingBusy ? 'Menyimpan…' : malRating > 0 ? `${malRating}/10` : 'Belum dirating'}
-                  </span>
-                ) : null}
-              </div>
-              {mal.connected ? (
-                <>
-                  <div
-                    className="detail-rating-stars"
-                    role="group"
-                    aria-label="Pilih rating 1 sampai 10"
-                    aria-busy={malRatingBusy}
-                  >
-                    {Array.from({ length: 10 }, (_, index) => {
-                      const value = index + 1;
-                      const active = value <= (malRatingHover || malRating);
-                      return (
-                        <button
-                          key={value}
-                          type="button"
-                          className={`detail-rating-star${active ? ' is-active' : ''}`}
-                          aria-label={`Beri rating ${value} dari 10`}
-                          aria-pressed={malRating === value}
-                          title={`${value}/10`}
-                          disabled={malRatingBusy}
-                          onMouseEnter={() => setMalRatingHover(value)}
-                          onMouseLeave={() => setMalRatingHover(0)}
-                          onFocus={() => setMalRatingHover(value)}
-                          onBlur={() => setMalRatingHover(0)}
-                          onClick={() => handleMalRating(value)}
-                        >
-                          <Star aria-hidden="true" />
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="detail-rating-foot">
-                    {malRating > 0 ? (
+                  <>
+                    <div
+                      className="detail-rating-stars"
+                      role="group"
+                      aria-label="Pilih rating 1 sampai 10"
+                      aria-busy={malRatingBusy}
+                    >
+                      {Array.from({ length: 10 }, (_, index) => {
+                        const value = index + 1;
+                        const active = value <= (malRatingHover || malRating);
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            className={`detail-rating-star${active ? ' is-active' : ''}`}
+                            style={{ '--star-index': index }}
+                            aria-label={`Beri rating ${value} dari 10`}
+                            aria-pressed={malRating === value}
+                            title={`${value}/10`}
+                            disabled={malRatingBusy}
+                            onMouseEnter={() => setMalRatingHover(value)}
+                            onMouseLeave={() => setMalRatingHover(0)}
+                            onFocus={() => setMalRatingHover(value)}
+                            onBlur={() => setMalRatingHover(0)}
+                            onClick={() => handleMalRating(value)}
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                              <path
+                                d="M12 2.6l2.9 5.88 6.49.94-4.7 4.58 1.11 6.46L12 17.4l-5.8 3.06 1.11-6.46-4.7-4.58 6.49-.94L12 2.6z"
+                                fill={active ? 'url(#detailMalStarGold)' : 'none'}
+                                stroke="currentColor"
+                                strokeWidth="1.6"
+                                strokeLinejoin="round"
+                              />
+                            </svg>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {malRatingBusy ? (
+                      <span className="detail-rating-score is-busy" aria-label="Menyimpan rating">
+                        <Loader2 className="detail-rating-spin" aria-hidden="true" />
+                      </span>
+                    ) : malRating > 0 ? (
                       <button
                         type="button"
-                        className="detail-rating-clear"
+                        className="detail-rating-score"
                         onClick={() => handleMalRating(0)}
                         disabled={malRatingBusy}
+                        title="Hapus rating"
+                        aria-label={`Rating ${malRating} dari 10. Klik untuk menghapus rating.`}
                       >
-                        Hapus rating
+                        {malRating}<span>/10</span>
                       </button>
                     ) : (
-                      <span className="detail-rating-hint-inline">
-                        Klik bintang untuk memberi nilai 1–10.
-                      </span>
+                      <span className="detail-rating-score is-empty" aria-label="Belum diberi rating">—</span>
                     )}
-                  </div>
-                  {malRatingNote.text ? (
-                    <p
-                      className={`detail-rating-note${malRatingNote.isError ? ' is-error' : ''}`}
-                      role="status"
-                    >
-                      {malRatingNote.text}
-                    </p>
-                  ) : null}
-                </>
-              ) : (
-                <p className="detail-rating-hint">
-                  {mal.needsReauth ? 'Hubungkan ulang ' : 'Hubungkan '}
-                  <Link to="/akun">MyAnimeList di halaman Akun</Link>
-                  {' '}untuk memberi rating.
-                </p>
-              )}
+                  </>
+                ) : (
+                  <Link to="/akun" className="detail-rating-connect">Hubungkan akun</Link>
+                )}
+              </div>
+              <svg className="detail-rating-defs" aria-hidden="true" focusable="false">
+                <defs>
+                  <linearGradient id="detailMalStarGold" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#ffe08a" />
+                    <stop offset="48%" stopColor="#ffb020" />
+                    <stop offset="100%" stopColor="#ff6b1a" />
+                  </linearGradient>
+                </defs>
+              </svg>
+              {malRatingNote.isError && malRatingNote.text ? (
+                <p className="detail-rating-note is-error" role="alert">{malRatingNote.text}</p>
+              ) : null}
             </div>
           ) : null}
         </aside>
