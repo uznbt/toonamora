@@ -201,8 +201,8 @@
   content: '';
   position: absolute;
   top: 1.45rem;
-  right: 1.1rem;
-  left: 1.1rem;
+  right: 10%;
+  left: 10%;
   height: 2px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ui-muted) 22%, transparent);
