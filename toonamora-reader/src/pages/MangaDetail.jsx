@@ -65,23 +65,12 @@ const DETAIL_PREVIEW_WIDTHS = [400, 480, 640, 800, 960, 1200];
 const DETAIL_PREVIEW_SIZES = '(min-width: 720px) 720px, 100vw';
 
 const MAL_RATING_MOODS = [
-  { label: 'Buruk', colors: ['#ff7b6e', '#ff9589'] },
-  { label: 'Kurang', colors: ['#ff9d45', '#ffb266'] },
-  { label: 'Biasa', colors: ['#f4c84f', '#f8d66d'] },
-  { label: 'Bagus', colors: ['#a3e05a', '#b9ec74'] },
-  { label: 'Mantap', colors: ['#5ddf8f', '#7ee9a6'] },
+  { label: 'Buruk', color: '#ff8c80', score: 2 },
+  { label: 'Kurang', color: '#ffae63', score: 4 },
+  { label: 'Biasa', color: '#f6d166', score: 6 },
+  { label: 'Bagus', color: '#b3e874', score: 8 },
+  { label: 'Mantap', color: '#6ee2a0', score: 10 },
 ];
-
-const MAL_RATING_FACES = Array.from({ length: 10 }, (_, index) => {
-  const moodIndex = Math.floor(index / 2);
-  const mood = MAL_RATING_MOODS[moodIndex];
-  return {
-    score: index + 1,
-    mood: moodIndex,
-    label: mood.label,
-    color: mood.colors[index % 2],
-  };
-});
 
 function MalRatingFaceGlyph({ mood }) {
   return (
@@ -1820,30 +1809,31 @@ export default function MangaDetail() {
                   aria-label="Pilih rating 1 sampai 10"
                   aria-busy={malRatingBusy}
                 >
-                  {MAL_RATING_FACES.map((face) => {
-                    const previewScore = malRatingHover || malRating;
-                    const active = previewScore === face.score;
-                    const selected = malRating === face.score;
+                  {MAL_RATING_MOODS.map((mood, index) => {
+                    const band = index + 1;
+                    const currentBand = malRating > 0 ? Math.ceil(malRating / 2) : 0;
+                    const active = (malRatingHover || currentBand) === band;
+                    const selected = currentBand === band;
                     return (
                       <button
-                        key={face.score}
+                        key={mood.label}
                         type="button"
                         className={`detail-rating-face${active ? ' is-active' : ''}`}
-                        style={{ '--face-color': face.color }}
-                        aria-label={`Beri rating ${face.score} dari 10 (${face.label})${selected ? '. Klik lagi untuk menghapus rating' : ''}`}
+                        style={{ '--face-color': mood.color }}
+                        aria-label={`${mood.label}: beri rating ${mood.score} dari 10${selected ? '. Klik lagi untuk menghapus rating' : ''}`}
                         aria-pressed={selected}
-                        title={`${face.score}/10 · ${face.label}${selected ? ' · klik untuk hapus' : ''}`}
+                        title={`${mood.label} · ${mood.score}/10${selected ? ' · klik untuk hapus' : ''}`}
                         disabled={malRatingBusy}
-                        onMouseEnter={() => setMalRatingHover(face.score)}
+                        onMouseEnter={() => setMalRatingHover(band)}
                         onMouseLeave={() => setMalRatingHover(0)}
-                        onFocus={() => setMalRatingHover(face.score)}
+                        onFocus={() => setMalRatingHover(band)}
                         onBlur={() => setMalRatingHover(0)}
-                        onClick={() => handleMalRating(face.score)}
+                        onClick={() => handleMalRating(selected ? 0 : mood.score)}
                       >
                         <span className="detail-rating-face-avatar">
-                          <MalRatingFaceGlyph mood={face.mood} />
+                          <MalRatingFaceGlyph mood={index} />
                         </span>
-                        <span className="detail-rating-face-label">{face.score}</span>
+                        <span className="detail-rating-face-label">{mood.label}</span>
                       </button>
                     );
                   })}
