@@ -64,6 +64,74 @@ const DETAIL_COVER_SIZES = '(min-width: 1120px) 270px, (min-width: 768px) 235px,
 const DETAIL_PREVIEW_WIDTHS = [400, 480, 640, 800, 960, 1200];
 const DETAIL_PREVIEW_SIZES = '(min-width: 720px) 720px, 100vw';
 
+const MAL_RATING_MOODS = [
+  { label: 'Buruk', colors: ['#ff7b6e', '#ff9589'] },
+  { label: 'Kurang', colors: ['#ff9d45', '#ffb266'] },
+  { label: 'Biasa', colors: ['#f4c84f', '#f8d66d'] },
+  { label: 'Bagus', colors: ['#a3e05a', '#b9ec74'] },
+  { label: 'Mantap', colors: ['#5ddf8f', '#7ee9a6'] },
+];
+
+const MAL_RATING_FACES = Array.from({ length: 10 }, (_, index) => {
+  const moodIndex = Math.floor(index / 2);
+  const mood = MAL_RATING_MOODS[moodIndex];
+  return {
+    score: index + 1,
+    mood: moodIndex,
+    label: mood.label,
+    color: mood.colors[index % 2],
+  };
+});
+
+function MalRatingFaceGlyph({ mood }) {
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <circle className="detail-rating-face-disc" cx="24" cy="24" r="21" />
+      <g className="detail-rating-face-features" fill="none" stroke="currentColor" strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round">
+        {mood === 0 ? (
+          <>
+            <path d="M12.6 15.4l7.2 2.6" />
+            <path d="M35.4 15.4l-7.2 2.6" />
+            <circle cx="17.4" cy="23" r="2" fill="currentColor" stroke="none" />
+            <circle cx="30.6" cy="23" r="2" fill="currentColor" stroke="none" />
+            <path d="M16.8 34.4c3.2-5 11.2-5 14.4 0" />
+          </>
+        ) : null}
+        {mood === 1 ? (
+          <>
+            <path d="M12.6 18.6l6.8-2.7" />
+            <path d="M35.4 18.6l-6.8-2.7" />
+            <circle cx="17.4" cy="22.6" r="2.1" fill="currentColor" stroke="none" />
+            <circle cx="30.6" cy="22.6" r="2.1" fill="currentColor" stroke="none" />
+            <path d="M17.4 34.2c3-4 9.6-4 13.2 0" />
+          </>
+        ) : null}
+        {mood === 2 ? (
+          <>
+            <circle cx="17.4" cy="21.4" r="2.2" fill="currentColor" stroke="none" />
+            <circle cx="30.6" cy="21.4" r="2.2" fill="currentColor" stroke="none" />
+            <path d="M17.4 32.8l13.2-1.4" />
+          </>
+        ) : null}
+        {mood === 3 ? (
+          <>
+            <circle cx="17.4" cy="21" r="2.2" fill="currentColor" stroke="none" />
+            <circle cx="30.6" cy="21" r="2.2" fill="currentColor" stroke="none" />
+            <path d="M15.6 28.6c3 6.4 13.8 6.4 16.8 0" strokeWidth="2.9" />
+          </>
+        ) : null}
+        {mood === 4 ? (
+          <>
+            <circle cx="17.4" cy="20.6" r="2.3" fill="currentColor" stroke="none" />
+            <circle cx="30.6" cy="20.6" r="2.3" fill="currentColor" stroke="none" />
+            <path d="M15.2 28.4h17.6c0 6.5-4 10.2-8.8 10.2s-8.8-3.7-8.8-10.2z" fill="currentColor" stroke="none" />
+          </>
+        ) : null}
+      </g>
+    </svg>
+  );
+}
+
 function rawUrlDecode(value) {
   const encoder = new TextEncoder();
   const bytes = [];
@@ -1744,80 +1812,45 @@ export default function MangaDetail() {
           </div>
 
           {user?.id && mal.loaded && mal.supported ? (
-            <div className="detail-rating" aria-label="Rating MyAnimeList">
-              <div className="detail-rating-row">
-                {mal.connected ? (
-                  <>
-                    <div
-                      className="detail-rating-stars"
-                      role="group"
-                      aria-label="Pilih rating 1 sampai 10"
-                      aria-busy={malRatingBusy}
-                    >
-                      {Array.from({ length: 10 }, (_, index) => {
-                        const value = index + 1;
-                        const active = value <= (malRatingHover || malRating);
-                        return (
-                          <button
-                            key={value}
-                            type="button"
-                            className={`detail-rating-star${active ? ' is-active' : ''}`}
-                            style={{ '--star-index': index }}
-                            aria-label={`Beri rating ${value} dari 10`}
-                            aria-pressed={malRating === value}
-                            title={`${value}/10`}
-                            disabled={malRatingBusy}
-                            onMouseEnter={() => setMalRatingHover(value)}
-                            onMouseLeave={() => setMalRatingHover(0)}
-                            onFocus={() => setMalRatingHover(value)}
-                            onBlur={() => setMalRatingHover(0)}
-                            onClick={() => handleMalRating(value)}
-                          >
-                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                              <path
-                                d="M12 2.6l2.9 5.88 6.49.94-4.7 4.58 1.11 6.46L12 17.4l-5.8 3.06 1.11-6.46-4.7-4.58 6.49-.94L12 2.6z"
-                                fill={active ? 'url(#detailMalStarGold)' : 'none'}
-                                stroke="currentColor"
-                                strokeWidth="1.6"
-                                strokeLinejoin="round"
-                              />
-                            </svg>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {malRatingBusy ? (
-                      <span className="detail-rating-score is-busy" aria-label="Menyimpan rating">
-                        <Loader2 className="detail-rating-spin" aria-hidden="true" />
-                      </span>
-                    ) : malRating > 0 ? (
+            <div className={`detail-rating${malRatingBusy ? ' is-busy' : ''}`} aria-label="Rating MyAnimeList">
+              {mal.connected ? (
+                <div
+                  className="detail-rating-faces"
+                  role="group"
+                  aria-label="Pilih rating 1 sampai 10"
+                  aria-busy={malRatingBusy}
+                >
+                  {MAL_RATING_FACES.map((face) => {
+                    const previewScore = malRatingHover || malRating;
+                    const active = previewScore === face.score;
+                    const selected = malRating === face.score;
+                    return (
                       <button
+                        key={face.score}
                         type="button"
-                        className="detail-rating-score"
-                        onClick={() => handleMalRating(0)}
+                        className={`detail-rating-face${active ? ' is-active' : ''}`}
+                        style={{ '--face-color': face.color }}
+                        aria-label={`Beri rating ${face.score} dari 10 (${face.label})${selected ? '. Klik lagi untuk menghapus rating' : ''}`}
+                        aria-pressed={selected}
+                        title={`${face.score}/10 · ${face.label}${selected ? ' · klik untuk hapus' : ''}`}
                         disabled={malRatingBusy}
-                        title="Hapus rating"
-                        aria-label={`Rating ${malRating} dari 10. Klik untuk menghapus rating.`}
+                        onMouseEnter={() => setMalRatingHover(face.score)}
+                        onMouseLeave={() => setMalRatingHover(0)}
+                        onFocus={() => setMalRatingHover(face.score)}
+                        onBlur={() => setMalRatingHover(0)}
+                        onClick={() => handleMalRating(face.score)}
                       >
-                        {malRating}<span>/10</span>
+                        <span className="detail-rating-face-avatar">
+                          <MalRatingFaceGlyph mood={face.mood} />
+                        </span>
+                        <span className="detail-rating-face-label">{face.score}</span>
                       </button>
-                    ) : (
-                      <span className="detail-rating-score is-empty" aria-label="Belum diberi rating">—</span>
-                    )}
-                  </>
-                ) : (
-                  <Link to="/akun" className="detail-rating-connect">Hubungkan akun</Link>
-                )}
-              </div>
-              <svg className="detail-rating-defs" aria-hidden="true" focusable="false">
-                <defs>
-                  <linearGradient id="detailMalStarGold" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#ffe08a" />
-                    <stop offset="48%" stopColor="#ffb020" />
-                    <stop offset="100%" stopColor="#ff6b1a" />
-                  </linearGradient>
-                </defs>
-              </svg>
+                    );
+                  })}
+                </div>
+              ) : (
+                <Link to="/akun" className="detail-rating-connect">Hubungkan akun</Link>
+              )}
               {malRatingNote.isError && malRatingNote.text ? (
                 <p className="detail-rating-note is-error" role="alert">{malRatingNote.text}</p>
               ) : null}
