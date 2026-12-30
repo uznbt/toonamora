@@ -149,27 +149,31 @@ export default function SearchMobile() {
         return filteredSections;
       };
 
-      if (homeCache && homeCache.length > 0) {
-        processData({ sections: homeCache });
+      const cachedSections = homeCache && homeCache.length > 0 ? homeCache : null;
+      if (cachedSections) {
+        processData({ sections: cachedSections });
         setLoadingLatest(false);
       } else {
         setLoadingLatest(true);
-        try {
-          const data = await fetchHome({ signal: controller.signal });
-          if (cancelled) return;
-          const filteredSections = processData(data);
-          if (!cancelled && filteredSections.length > 0) {
-            setHomeCache(filteredSections);
-            writeHomeCache(filteredSections);
-          }
-        } catch (err) {
-          if (cancelled || isAbortError(err)) return;
-          if (!isCatalogRequiredError(err)) {
-            console.error("Failed to fetch discovery:", err);
-          }
-        } finally {
-          if (!cancelled) setLoadingLatest(false);
+      }
+
+      // Cache lama bisa belum memuat indeks genre. Segarkan di latar belakang
+      // supaya Cari dan Beranda selalu memakai section yang sama.
+      try {
+        const data = await fetchHome({ signal: controller.signal });
+        if (cancelled) return;
+        const filteredSections = processData(data);
+        if (!cancelled && filteredSections.length > 0) {
+          setHomeCache(filteredSections);
+          writeHomeCache(filteredSections);
         }
+      } catch (err) {
+        if (cancelled || isAbortError(err)) return;
+        if (!isCatalogRequiredError(err)) {
+          console.error("Failed to fetch discovery:", err);
+        }
+      } finally {
+        if (!cancelled) setLoadingLatest(false);
       }
     };
     fetchDiscovery();
