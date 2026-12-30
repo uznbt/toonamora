@@ -1,7 +1,12 @@
 /* Gaya halaman Reader. Diimpor dari Reader.jsx agar menjadi chunk CSS terpisah. */
 
-.chapter-container { background: var(--t-slate-950); }
-.chapter-container img { background: var(--t-slate-950); }
+.reader-main {
+  --reader-bg: #09090b;
+  --reader-filter: none;
+  background: var(--reader-bg);
+}
+.chapter-container { background: var(--reader-bg, var(--t-slate-950)); }
+.chapter-container img { background: var(--reader-bg, var(--t-slate-950)); }
 
 /* ---------- Reader chrome ---------- */
 .reader-main .rounded-lg,
@@ -125,6 +130,144 @@ html.reader-immersive .mobile-reader-sheet { padding-bottom: env(safe-area-inset
   font-weight: 700;
 }
 .mobile-reader-speed-grid button[aria-pressed="true"] { border-color: var(--ui-accent); color: var(--ui-accent); }
+.mobile-reader-comfort-device {
+  margin-top: 0.9rem;
+  padding-top: 0.2rem;
+  border-top: 1px solid var(--ui-line-soft);
+}
+
+/* Kontrol tampilan halaman (sheet HP dan panel desktop) */
+.reader-display-controls { display: grid; gap: 0.9rem; margin-top: 0.9rem; }
+.reader-display-field { display: grid; gap: 0.35rem; }
+.reader-display-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: var(--ui-muted);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.reader-display-label span:last-child { color: var(--ui-text); }
+.reader-display-slider {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--ui-muted);
+}
+.reader-display-slider svg { width: 0.9rem; height: 0.9rem; flex: 0 0 auto; }
+.reader-range {
+  width: 100%;
+  min-width: 0;
+  height: 1.6rem;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.reader-range::-webkit-slider-runnable-track {
+  height: 0.34rem;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--ui-accent) var(--reader-range-pct, 50%),
+    var(--ui-line) var(--reader-range-pct, 50%)
+  );
+}
+.reader-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-top: calc((0.34rem - 1.05rem) / 2);
+  border: 2px solid var(--ui-accent);
+  border-radius: 50%;
+  background: var(--ui-text);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+.reader-range::-moz-range-track {
+  height: 0.34rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ui-line);
+}
+.reader-range::-moz-range-progress {
+  height: 0.34rem;
+  border-radius: 999px;
+  background: var(--ui-accent);
+}
+.reader-range::-moz-range-thumb {
+  width: 1.05rem;
+  height: 1.05rem;
+  border: 2px solid var(--ui-accent);
+  border-radius: 50%;
+  background: var(--ui-text);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+.reader-range:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 3px;
+  border-radius: 999px;
+}
+.reader-display-options { display: grid; gap: 0.35rem; }
+.reader-display-bg-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.reader-bg-option {
+  display: flex;
+  min-height: 3.2rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0.35rem 0.25rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--ui-muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+}
+.reader-bg-option:hover { border-color: var(--ui-muted); color: var(--ui-text); }
+.reader-bg-option[aria-pressed="true"] {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+  color: var(--ui-text);
+}
+.reader-bg-swatch {
+  display: inline-flex;
+  width: 1.45rem;
+  height: 1.45rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--ui-text) 28%, transparent);
+  border-radius: 999px;
+  background: var(--swatch, #09090b);
+  color: var(--swatch-ink, #f4f4f5);
+}
+.reader-bg-swatch svg { width: 0.78rem; height: 0.78rem; stroke-width: 3; }
+.reader-bg-option[aria-pressed="true"] .reader-bg-swatch {
+  box-shadow: 0 0 0 2px var(--ui-surface), 0 0 0 3.5px var(--ui-accent);
+}
+.reader-display-filter-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.reader-filter-option {
+  min-height: 2.75rem;
+  padding: 0.25rem 0.2rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--ui-muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.reader-filter-option:hover { border-color: var(--ui-muted); color: var(--ui-text); }
+.reader-filter-option[aria-pressed="true"] {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+}
 
 /* Reader chapter picker (memakai template Sheet) */
 .reader-chapter-sheet .sheet-head h2 {
@@ -284,6 +427,7 @@ html.reader-immersive .mobile-reader-sheet { padding-bottom: env(safe-area-inset
 .reader-topbar.is-hidden { transform: translateY(-100%); }
 
 .reader-topbar-inner {
+  position: relative;
   display: flex;
   width: min(1180px, 100%);
   min-height: 3.9rem;
@@ -292,6 +436,36 @@ html.reader-immersive .mobile-reader-sheet { padding-bottom: env(safe-area-inset
   gap: 1.2rem;
   padding: 0.45rem 1.25rem;
 }
+
+.reader-display-panel {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 1.25rem;
+  z-index: 75;
+  width: min(21rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 5.5rem);
+  overflow-y: auto;
+  padding: 0.9rem 1rem 1rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.38);
+}
+.reader-display-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.reader-display-panel-head h2 {
+  margin-top: 0.1rem;
+  color: var(--ui-text);
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.reader-display-panel .reader-display-controls { margin-top: 0.75rem; }
 
 .reader-back {
   display: inline-flex;
@@ -386,7 +560,8 @@ html.reader-immersive .mobile-reader-sheet { padding-bottom: env(safe-area-inset
   color: var(--ui-muted);
 }
 .reader-icon-btn:hover { border-color: var(--ui-muted); color: var(--ui-text); }
-.reader-icon-btn[aria-pressed="true"] { border-color: var(--ui-accent); color: var(--ui-accent); }
+.reader-icon-btn[aria-pressed="true"],
+.reader-icon-btn[aria-expanded="true"] { border-color: var(--ui-accent); color: var(--ui-accent); }
 .reader-icon-btn.is-incognito {
   border-color: var(--ui-accent);
   background: var(--ui-accent);
@@ -540,6 +715,10 @@ html.reader-zoomed .reader-stage.is-panning {
   -webkit-user-drag: none;
 }
 
+.reader-main[data-reader-effect="true"] .reader-stage img {
+  filter: var(--reader-filter, none);
+}
+
 
 .reader-chapter {
   display: flex;
@@ -564,7 +743,7 @@ html.reader-zoomed .reader-stage.is-panning {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: var(--t-slate-950);
+  background: var(--reader-bg, var(--t-slate-950));
 }
 
 /* Strip pendek dari chapter split tidak boleh dipaksa setinggi placeholder;
@@ -596,7 +775,7 @@ html.reader-zoomed .reader-stage.is-panning {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: var(--t-slate-950);
+  background: var(--reader-bg, var(--t-slate-950));
 }
 
 .reader-page img {

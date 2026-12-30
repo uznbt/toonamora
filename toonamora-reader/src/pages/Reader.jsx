@@ -1,6 +1,6 @@
 import { Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, memo } from 'react';
 import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw, Lock, LockOpen, Sun, SunDim, Keyboard, List, ListChecks, ListPlus, ListX, Eye, EyeOff } from 'lucide-react';
+import { ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Check, CheckCircle2, Clock, Download, ExternalLink, Eye, EyeOff, Keyboard, List, ListChecks, ListPlus, ListX, Lock, LockOpen, MoreVertical, Pause, Play, RotateCw, Share2, SlidersHorizontal, Sun, SunDim, TriangleAlert, X } from 'lucide-react';
 import {
   cleanChapterLabel,
   chapterIdentityFromUrl,
@@ -46,14 +46,29 @@ import {
   readCatalogJson,
 } from '../lib/catalogApi';
 import {
+  READER_BACKGROUNDS,
+  READER_BRIGHTNESS_DEFAULT,
+  READER_BRIGHTNESS_MAX,
+  READER_BRIGHTNESS_MIN,
+  READER_BRIGHTNESS_STEP,
+  READER_COLOR_FILTERS,
   READER_ORIENTATIONS,
   applyNativeKeepScreenOn,
   applyReaderOrientation,
   hasNativeKeepScreenOn,
   hasNativeOrientationLock,
+  normalizeReaderBackground,
+  normalizeReaderBrightness,
+  normalizeReaderColorFilter,
+  readReaderBackground,
+  readReaderBrightness,
+  readReaderColorFilter,
   readReaderKeepAwake,
   readReaderOrientation,
   supportsReaderKeepAwake,
+  writeReaderBackground,
+  writeReaderBrightness,
+  writeReaderColorFilter,
   writeReaderKeepAwake,
   writeReaderOrientation,
 } from '../lib/readerControls';
@@ -76,6 +91,96 @@ const ORIENTATION_LABELS = {
   portrait: 'Potret',
   landscape: 'Lanskap',
 };
+
+function ReaderDisplayControls({
+  brightness,
+  background,
+  colorFilter,
+  onBrightnessChange,
+  onBackgroundChange,
+  onColorFilterChange,
+}) {
+  const backgroundItem = READER_BACKGROUNDS.find((item) => item.id === background) || READER_BACKGROUNDS[0];
+  const filterItem = READER_COLOR_FILTERS.find((item) => item.id === colorFilter) || READER_COLOR_FILTERS[0];
+  const brightnessPct = ((brightness - READER_BRIGHTNESS_MIN) / (READER_BRIGHTNESS_MAX - READER_BRIGHTNESS_MIN)) * 100;
+
+  return (
+    <div className="reader-display-controls">
+      <div className="reader-display-field">
+        <div className="reader-display-label">
+          <span>Kecerahan</span>
+          <span>{brightness}%</span>
+        </div>
+        <div className="reader-display-slider">
+          <SunDim aria-hidden="true" />
+          <input
+            type="range"
+            className="reader-range"
+            min={READER_BRIGHTNESS_MIN}
+            max={READER_BRIGHTNESS_MAX}
+            step={READER_BRIGHTNESS_STEP}
+            value={brightness}
+            style={{ '--reader-range-pct': `${brightnessPct}%` }}
+            onChange={(event) => onBrightnessChange(Number(event.target.value))}
+            aria-label="Kecerahan halaman"
+            aria-valuetext={`${brightness} persen`}
+          />
+          <Sun aria-hidden="true" />
+        </div>
+      </div>
+
+      <div className="reader-display-field">
+        <div className="reader-display-label">
+          <span>Latar halaman</span>
+          <span>{backgroundItem.label}</span>
+        </div>
+        <div className="reader-display-options reader-display-bg-grid" role="group" aria-label="Latar halaman">
+          {READER_BACKGROUNDS.map((item) => {
+            const selected = item.id === backgroundItem.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className="reader-bg-option"
+                aria-pressed={selected}
+                onClick={() => onBackgroundChange(item.id)}
+              >
+                <span
+                  className="reader-bg-swatch"
+                  style={{ '--swatch': item.color, '--swatch-ink': item.ink }}
+                  aria-hidden="true"
+                >
+                  {selected && <Check />}
+                </span>
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="reader-display-field">
+        <div className="reader-display-label">
+          <span>Filter warna</span>
+          <span>{filterItem.label}</span>
+        </div>
+        <div className="reader-display-options reader-display-filter-grid" role="group" aria-label="Filter warna">
+          {READER_COLOR_FILTERS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="reader-filter-option"
+              aria-pressed={item.id === filterItem.id}
+              onClick={() => onColorFilterChange(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 // Panel batas chapter baru muncul setelah pembaca menarik melewati dasar
 // halaman. Jarak tarik menentukan tinggi panel; ambangnya membuka chapter
@@ -478,6 +583,10 @@ export default function Reader() {
   });
   const [readerKeepAwake, setReaderKeepAwake] = useState(() => readReaderKeepAwake());
   const [readerOrientation, setReaderOrientation] = useState(() => readReaderOrientation());
+  const [readerBrightness, setReaderBrightness] = useState(() => readReaderBrightness());
+  const [readerBackground, setReaderBackground] = useState(() => readReaderBackground());
+  const [readerColorFilter, setReaderColorFilter] = useState(() => readReaderColorFilter());
+  const [showDisplayPanel, setShowDisplayPanel] = useState(false);
   const [keepAwakeSupported] = useState(() => supportsReaderKeepAwake());
   const [orientationLockSupported] = useState(() => hasNativeOrientationLock());
   const incognito = useIncognito();
@@ -493,6 +602,8 @@ export default function Reader() {
   const wakeLockRef = useRef(null);
   const videoRef = useRef(null);
   const stageRef = useRef(null);
+  const displayPanelRef = useRef(null);
+  const displayButtonRef = useRef(null);
   const chapterPickerListRef = useRef(null);
   const chapterPickerSheetRef = useRef(null);
   const pinchRef = useRef(null);
@@ -858,6 +969,9 @@ export default function Reader() {
       }
       setReaderKeepAwake(readReaderKeepAwake());
       setReaderOrientation(readReaderOrientation());
+      setReaderBrightness(readReaderBrightness());
+      setReaderBackground(readReaderBackground());
+      setReaderColorFilter(readReaderColorFilter());
     };
     window.addEventListener('toonamora:settings', refreshSettings);
     return () => window.removeEventListener('toonamora:settings', refreshSettings);
@@ -895,6 +1009,38 @@ export default function Reader() {
     const next = READER_ORIENTATIONS[(index + 1) % READER_ORIENTATIONS.length];
     selectReaderOrientation(next);
   }, [readerOrientation, selectReaderOrientation]);
+
+  const selectReaderBrightness = useCallback((value) => {
+    const next = normalizeReaderBrightness(value);
+    setReaderBrightness(next);
+    writeReaderBrightness(next);
+    window.dispatchEvent(new Event('toonamora:settings'));
+  }, []);
+
+  const selectReaderBackground = useCallback((value) => {
+    const next = normalizeReaderBackground(value);
+    setReaderBackground(next);
+    writeReaderBackground(next);
+    window.dispatchEvent(new Event('toonamora:settings'));
+  }, []);
+
+  const selectReaderColorFilter = useCallback((value) => {
+    const next = normalizeReaderColorFilter(value);
+    setReaderColorFilter(next);
+    writeReaderColorFilter(next);
+    window.dispatchEvent(new Event('toonamora:settings'));
+  }, []);
+
+  useEffect(() => {
+    if (!showDisplayPanel) return undefined;
+    const handlePointerDown = (event) => {
+      if (displayPanelRef.current?.contains(event.target)) return;
+      if (displayButtonRef.current?.contains(event.target)) return;
+      setShowDisplayPanel(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [showDisplayPanel]);
 
   const toggleFullscreen = useCallback(() => {
     // Android WebView does not implement the Fullscreen API. The native shell
@@ -1223,6 +1369,10 @@ export default function Reader() {
   const lastScrollYRef = useRef(0);
   const [navHovered, setNavHovered] = useState(false);
 
+  useEffect(() => {
+    if (!showNav) setShowDisplayPanel(false);
+  }, [showNav]);
+
   // Phones get a clean reading surface: controls show on entry or tap, then
   // slide away instead of parking over the top of the panels. On desktop both
   // bars follow the same rule: they hide on scroll down and come back on
@@ -1435,8 +1585,6 @@ export default function Reader() {
     const handleKeyDown = (e) => {
       const active = document.activeElement;
       const activeTag = active?.tagName;
-      // Jangan trigger jika user sedang mengetik di input/textarea.
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag) || active?.isContentEditable) return;
 
       if (e.key === 'Escape') {
         if (showShortcuts) {
@@ -1450,12 +1598,20 @@ export default function Reader() {
           setShowMobileMenu(false);
           return;
         }
+        if (showDisplayPanel) {
+          e.preventDefault();
+          setShowDisplayPanel(false);
+          return;
+        }
         if (isFullscreen) {
           e.preventDefault();
           toggleFullscreen();
         }
         return;
       }
+
+      // Jangan trigger jika user sedang mengetik di input/textarea.
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag) || active?.isContentEditable) return;
 
       if (showShortcuts) {
         if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
@@ -1465,7 +1621,7 @@ export default function Reader() {
         return;
       }
 
-      if (showMobileMenu || showChapterPicker) return;
+      if (showMobileMenu || showChapterPicker || showDisplayPanel) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       if (e.key === ' ' || e.code === 'Space') {
@@ -1549,6 +1705,7 @@ export default function Reader() {
     showShortcuts,
     showMobileMenu,
     showChapterPicker,
+    showDisplayPanel,
     isFullscreen,
   ]);
 
@@ -2638,9 +2795,25 @@ export default function Reader() {
       videoRef.current.play().catch(() => {});
     }
   };
+  const readerBackgroundItem = READER_BACKGROUNDS.find((item) => item.id === readerBackground) || READER_BACKGROUNDS[0];
+  const readerFilterItem = READER_COLOR_FILTERS.find((item) => item.id === readerColorFilter) || READER_COLOR_FILTERS[0];
+  const readerHasImageEffect = readerBrightness !== READER_BRIGHTNESS_DEFAULT
+    || readerFilterItem.id !== READER_COLOR_FILTERS[0].id;
+  const readerImageFilter = [
+    `brightness(${readerBrightness / 100})`,
+    readerFilterItem.css,
+  ].filter(Boolean).join(' ');
 
   return (
-    <main className="reader-main">
+    <main
+      className="reader-main"
+      data-reader-effect={readerHasImageEffect ? 'true' : undefined}
+      style={{
+        backgroundColor: readerBackgroundItem.color,
+        '--reader-bg': readerBackgroundItem.color,
+        '--reader-filter': readerImageFilter,
+      }}
+    >
       <video
         ref={videoRef}
         playsInline
@@ -2688,6 +2861,19 @@ export default function Reader() {
                 {AUTO_SCROLL_LABELS[autoScrollSpeedIndex]}
               </button>
             </div>
+
+            <button
+              type="button"
+              ref={displayButtonRef}
+              onClick={() => setShowDisplayPanel((open) => !open)}
+              className="reader-icon-btn"
+              aria-expanded={showDisplayPanel}
+              aria-controls="reader-display-panel"
+              aria-label="Tampilan halaman"
+              title="Tampilan halaman"
+            >
+              <SlidersHorizontal aria-hidden="true" />
+            </button>
 
             {keepAwakeSupported && (
               <button
@@ -2789,6 +2975,39 @@ export default function Reader() {
               <Keyboard aria-hidden="true" />
             </button>
           </div>
+
+          {showDisplayPanel && (
+            <section
+              id="reader-display-panel"
+              ref={displayPanelRef}
+              className="reader-display-panel"
+              role="dialog"
+              aria-label="Tampilan halaman"
+            >
+              <div className="reader-display-panel-head">
+                <div>
+                  <p className="kicker">Reader</p>
+                  <h2>Tampilan halaman</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowDisplayPanel(false)}
+                  className="icon-btn"
+                  aria-label="Tutup pengaturan tampilan"
+                >
+                  <X aria-hidden="true" />
+                </button>
+              </div>
+              <ReaderDisplayControls
+                brightness={readerBrightness}
+                background={readerBackground}
+                colorFilter={readerColorFilter}
+                onBrightnessChange={selectReaderBrightness}
+                onBackgroundChange={selectReaderBackground}
+                onColorFilterChange={selectReaderColorFilter}
+              />
+            </section>
+          )}
         </div>
         <div className="reader-progress" aria-hidden="true">
           <span ref={desktopProgressRef} />
@@ -3114,67 +3333,74 @@ export default function Reader() {
             </div>
           </div>
 
-          {(keepAwakeSupported || orientationLockSupported) && (
-            <div className="mobile-reader-comfort">
-              <div className="mobile-reader-comfort-head">
-                <div className="min-w-0">
-                  <p>Kenyamanan layar</p>
-                  <small>
-                    {orientationLockSupported
-                      ? 'Jaga layar tetap menyala dan kunci arah bacaan.'
-                      : 'Jaga layar tetap menyala selama membaca.'}
-                  </small>
-                </div>
+          <div className="mobile-reader-comfort">
+            <div className="mobile-reader-comfort-head">
+              <div className="min-w-0">
+                <p>Kenyamanan layar</p>
+                <small>Atur kecerahan, latar, filter warna, dan layar bacaan.</small>
               </div>
-
-              {keepAwakeSupported && (
-                <button
-                  type="button"
-                  onClick={toggleReaderKeepAwake}
-                  className="mobile-reader-row mobile-reader-toggle-row"
-                  aria-pressed={readerKeepAwake}
-                >
-                  {readerKeepAwake ? <Sun aria-hidden="true" /> : <SunDim aria-hidden="true" />}
-                  <span className="mobile-reader-row-copy">
-                    <span className="mobile-reader-row-label">Layar tetap menyala</span>
-                    <span className="mobile-reader-row-meta">
-                      {readerKeepAwake
-                        ? 'Layar tidak meredup saat membaca.'
-                        : 'Layar mengikuti pengaturan perangkat.'}
-                    </span>
-                  </span>
-                  <span className="mobile-reader-toggle-state" aria-hidden="true">
-                    {readerKeepAwake ? 'Aktif' : 'Mati'}
-                  </span>
-                </button>
-              )}
-
-              {orientationLockSupported && (
-                <div className="mobile-reader-orientation">
-                  <div className="mobile-reader-speed-head">
-                    <span>Kunci orientasi</span>
-                    <span>{orientationLabel}</span>
-                  </div>
-                  <div
-                    className="mobile-reader-speed-grid mobile-reader-orientation-grid"
-                    role="group"
-                    aria-label="Kunci orientasi"
-                  >
-                    {READER_ORIENTATIONS.map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => selectReaderOrientation(mode)}
-                        aria-pressed={readerOrientation === mode}
-                      >
-                        {ORIENTATION_LABELS[mode]}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
-          )}
+
+            <ReaderDisplayControls
+              brightness={readerBrightness}
+              background={readerBackground}
+              colorFilter={readerColorFilter}
+              onBrightnessChange={selectReaderBrightness}
+              onBackgroundChange={selectReaderBackground}
+              onColorFilterChange={selectReaderColorFilter}
+            />
+
+            {(keepAwakeSupported || orientationLockSupported) && (
+              <div className="mobile-reader-comfort-device">
+                {keepAwakeSupported && (
+                  <button
+                    type="button"
+                    onClick={toggleReaderKeepAwake}
+                    className="mobile-reader-row mobile-reader-toggle-row"
+                    aria-pressed={readerKeepAwake}
+                  >
+                    {readerKeepAwake ? <Sun aria-hidden="true" /> : <SunDim aria-hidden="true" />}
+                    <span className="mobile-reader-row-copy">
+                      <span className="mobile-reader-row-label">Layar tetap menyala</span>
+                      <span className="mobile-reader-row-meta">
+                        {readerKeepAwake
+                          ? 'Layar tidak meredup saat membaca.'
+                          : 'Layar mengikuti pengaturan perangkat.'}
+                      </span>
+                    </span>
+                    <span className="mobile-reader-toggle-state" aria-hidden="true">
+                      {readerKeepAwake ? 'Aktif' : 'Mati'}
+                    </span>
+                  </button>
+                )}
+
+                {orientationLockSupported && (
+                  <div className="mobile-reader-orientation">
+                    <div className="mobile-reader-speed-head">
+                      <span>Kunci orientasi</span>
+                      <span>{orientationLabel}</span>
+                    </div>
+                    <div
+                      className="mobile-reader-speed-grid mobile-reader-orientation-grid"
+                      role="group"
+                      aria-label="Kunci orientasi"
+                    >
+                      {READER_ORIENTATIONS.map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => selectReaderOrientation(mode)}
+                          aria-pressed={readerOrientation === mode}
+                        >
+                          {ORIENTATION_LABELS[mode]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

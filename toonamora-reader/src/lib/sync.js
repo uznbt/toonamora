@@ -1,7 +1,14 @@
 import { SUPABASE_TABLE, getSupabase, isSupabaseConfigured } from './supabase';
 import {
+  READER_BACKGROUND_KEY,
+  READER_BRIGHTNESS_DEFAULT,
+  READER_BRIGHTNESS_KEY,
+  READER_COLOR_FILTER_KEY,
   READER_KEEP_AWAKE_KEY,
   READER_ORIENTATION_KEY,
+  normalizeReaderBackground,
+  normalizeReaderBrightness,
+  normalizeReaderColorFilter,
   normalizeReaderOrientation,
 } from './readerControls';
 import {
@@ -87,6 +94,24 @@ const SETTINGS = {
     defaultValue: 'auto',
     read: (raw) => normalizeReaderOrientation(raw),
     write: (value) => writeRaw(READER_ORIENTATION_KEY, normalizeReaderOrientation(value)),
+  },
+  readerBrightness: {
+    storageKey: READER_BRIGHTNESS_KEY,
+    defaultValue: READER_BRIGHTNESS_DEFAULT,
+    read: (raw) => normalizeReaderBrightness(raw),
+    write: (value) => writeRaw(READER_BRIGHTNESS_KEY, String(normalizeReaderBrightness(value))),
+  },
+  readerBackground: {
+    storageKey: READER_BACKGROUND_KEY,
+    defaultValue: 'hitam',
+    read: (raw) => normalizeReaderBackground(raw),
+    write: (value) => writeRaw(READER_BACKGROUND_KEY, normalizeReaderBackground(value)),
+  },
+  readerColorFilter: {
+    storageKey: READER_COLOR_FILTER_KEY,
+    defaultValue: 'normal',
+    read: (raw) => normalizeReaderColorFilter(raw),
+    write: (value) => writeRaw(READER_COLOR_FILTER_KEY, normalizeReaderColorFilter(value)),
   },
   notifyPrefs: {
     storageKey: 'toonamora_notify_prefs_v1',

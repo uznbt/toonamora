@@ -171,8 +171,10 @@ function GlobalShortcuts() {
         return;
       }
 
-      // ESC: Kembali
+      // ESC: Kembali. Reader punya penanganan Escape sendiri untuk menutup
+      // panel, bantuan, atau keluar layar penuh tanpa keluar dari bacaan.
       if (e.key === 'Escape') {
+        if (currentLocation.pathname.startsWith('/read')) return;
         if (currentLocation.pathname !== '/') {
           navigate(-1);
         }
