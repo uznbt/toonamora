@@ -184,10 +184,9 @@
   position: relative;
   display: grid;
   gap: 0.25rem;
-  padding: 0.28rem 0.3rem 0.35rem;
-  border: 1px solid var(--ui-line-soft);
-  border-radius: var(--ui-radius);
-  background: var(--ui-surface);
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .detail-rating-faces {
