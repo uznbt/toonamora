@@ -1,4 +1,5 @@
 import { chapterIdentityFromUrl } from './format';
+import { isIncognito } from './incognito';
 
 // Daftar chapter yang sudah pernah dibuka, dipisah dari toonamora_history agar
 // chapter lama tetap bertanda setelah riwayat bergeser ke chapter berikutnya.
@@ -32,6 +33,7 @@ export function readChapterSet(slug) {
 }
 
 export function markChapterRead(slug, url) {
+  if (isIncognito()) return;
   const key = chapterKey(url);
   if (!slug || !key) return;
 

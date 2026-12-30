@@ -51,6 +51,16 @@ export function PrivacyPage() {
         </p>
       </section>
       <section>
+        <h2>Mode incognito</h2>
+        <p>
+          Saat mode incognito aktif, ToonAmora tidak mencatat riwayat baca, chapter
+          terbaca, posisi halaman, kunjungan judul, maupun progres ke MyAnimeList.
+          Aktivitas baca selama mode ini tidak masuk ke sinkronisasi akun. Status
+          mode hanya disimpan di perangkat dan bisa dimatikan kapan saja dari
+          Pengaturan atau reader.
+        </p>
+      </section>
+      <section>
         <h2>Akun opsional</h2>
         <p>
           Jika kamu membuat akun, ToonAmora menyinkronkan bookmark, riwayat baca,

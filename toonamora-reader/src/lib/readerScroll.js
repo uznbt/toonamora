@@ -1,3 +1,5 @@
+import { isIncognito } from './incognito';
+
 // Posisi baca disimpan per chapter supaya membuka ulang chapter yang sama
 // langsung kembali ke halaman terakhir, bukan ke atas. Ukuran gambar ikut
 // dicatat agar tinggi halaman sudah pasti sebelum gambarnya selesai dimuat.
@@ -35,6 +37,7 @@ const writeMap = (key, store, limit) => {
 };
 
 export function readReaderPosition(slug, url) {
+  if (isIncognito()) return null;
   const entry = readMap(POSITIONS_KEY)[entryKey(slug, url)];
   if (!entry || !Number.isInteger(entry.page) || entry.page < 0) return null;
   return {
@@ -44,7 +47,7 @@ export function readReaderPosition(slug, url) {
 }
 
 export function saveReaderPosition(slug, url, page, ratio) {
-  if (!Number.isInteger(page) || page < 0) return;
+  if (isIncognito() || !Number.isInteger(page) || page < 0) return;
 
   const store = readMap(POSITIONS_KEY);
   const key = entryKey(slug, url);
@@ -58,6 +61,7 @@ export function saveReaderPosition(slug, url, page, ratio) {
 }
 
 export function clearReaderPosition(slug, url) {
+  if (isIncognito()) return;
   const store = readMap(POSITIONS_KEY);
   const key = entryKey(slug, url);
   if (!(key in store)) return;
@@ -75,7 +79,7 @@ export function readPageSizes(slug, url) {
 }
 
 export function savePageSizes(slug, url, sizes) {
-  if (!Array.isArray(sizes) || sizes.length === 0) return;
+  if (isIncognito() || !Array.isArray(sizes) || sizes.length === 0) return;
 
   const store = readMap(SIZES_KEY);
   const key = entryKey(slug, url);

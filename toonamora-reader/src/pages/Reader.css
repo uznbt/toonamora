@@ -326,7 +326,8 @@ html.reader-immersive .mobile-reader-sheet { padding-bottom: env(safe-area-inset
   white-space: nowrap;
 }
 
-.reader-offline-tag { color: var(--ui-accent); }
+.reader-offline-tag,
+.reader-incognito-tag { color: var(--ui-accent); }
 
 .reader-meta h1 {
   overflow: hidden;
@@ -386,6 +387,11 @@ html.reader-immersive .mobile-reader-sheet { padding-bottom: env(safe-area-inset
 }
 .reader-icon-btn:hover { border-color: var(--ui-muted); color: var(--ui-text); }
 .reader-icon-btn[aria-pressed="true"] { border-color: var(--ui-accent); color: var(--ui-accent); }
+.reader-icon-btn.is-incognito {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent);
+  color: var(--ui-accent-ink);
+}
 .reader-icon-btn:disabled { opacity: 0.5; }
 .reader-icon-btn.is-error { border-color: color-mix(in srgb, var(--ui-danger) 45%, var(--ui-line)); color: var(--ui-danger); }
 .reader-icon-btn svg { width: 0.92rem; height: 0.92rem; }

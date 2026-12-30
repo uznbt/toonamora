@@ -23,6 +23,7 @@ import {
 } from '../lib/format';
 import { loadMangaDetail, readCachedMangaDetail } from '../lib/mangaDetail';
 import { readChapterSet, markChapterRead } from '../lib/readChapters';
+import { isIncognito } from '../lib/incognito';
 import { addToDownloadQueue, useDownloadQueue } from '../lib/downloadQueue';
 import {
   addToReadingQueue,
@@ -895,7 +896,7 @@ export default function MangaDetail() {
           }
         }
 
-        if (data.genres && data.genres.length > 0) {
+        if (data.genres && data.genres.length > 0 && !isIncognito()) {
           const visits = JSON.parse(localStorage.getItem('toonamora_visits') || '[]');
           const existing = visits.findIndex(v => v.slug === loadedCanonical);
           const visitItem = {

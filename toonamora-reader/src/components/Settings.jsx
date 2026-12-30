@@ -30,6 +30,7 @@ import BackIcon from './BackIcon';
 import { lazyWithRetry } from '../lib/lazyWithRetry';
 import { isDesktopShell, isNativeShell, isLocalServer, supportsOfflineDownloads } from '../lib/mobileApp';
 import { readNotifyPrefs, writeNotifyPrefs } from '../lib/notifyPrefs';
+import { toggleIncognito, useIncognito } from '../lib/incognito';
 import { notifyTest } from '../lib/systemNotify';
 import {
   disableWebPush,
@@ -186,6 +187,7 @@ export default function Settings({ layout = 'mobile' }) {
   const offlineDownloads = supportsOfflineDownloads();
   const { user, displayName, initial, configured: authConfigured } = useAuth();
   const sync = useSync();
+  const incognito = useIncognito();
   const location = useLocation();
   const navigate = useNavigate();
   const [genreCatalog, setGenreCatalog] = useState(readCachedGenreCatalog);
@@ -946,7 +948,7 @@ export default function Settings({ layout = 'mobile' }) {
     {
       key: 'tampilan',
       label: 'Tampilan',
-      description: 'Tema, mode gelap, rekomendasi pintar',
+      description: 'Tema, mode gelap, rekomendasi pintar, mode incognito',
       icon: Palette,
     },
     {
@@ -1110,6 +1112,13 @@ export default function Settings({ layout = 'mobile' }) {
                   <p className="mt-0.5 text-[11px] text-slate-500">Sesuaikan saran dengan judul yang pernah dibuka.</p>
                 </div>
                 <Switch checked={smartRec} onChange={() => setSmartRec(value => !value)} label="Rekomendasi pintar" />
+              </div>
+              <div className="settings-row" onClick={toggleIncognito}>
+                <div>
+                  <p className="font-semibold">Mode incognito</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">Riwayat baca, chapter terbaca, posisi baca, dan progres MAL tidak dicatat.</p>
+                </div>
+                <Switch checked={incognito} onChange={toggleIncognito} label="Mode incognito" />
               </div>
             </div>
           </section>

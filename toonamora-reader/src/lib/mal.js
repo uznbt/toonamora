@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ensureSupabase, getSupabase } from './supabase';
 import { chapterIdentityFromUrl, chapterNumberFromUrl } from './format';
+import { isIncognito } from './incognito';
 import { isDesktopShell, isNativeShell } from './mobileApp';
 
 const READ_KEY = 'toonamora_read_chapters';
@@ -762,13 +763,13 @@ let autoListeners = null;
 let lastAutoAttemptAt = 0;
 
 function scheduleAutoSync(delay = AUTO_SYNC_DEBOUNCE_MS) {
-  if (!autoUserId || !isMalSupported() || !malState.connected || malState.needsReauth) {
+  if (isIncognito() || !autoUserId || !isMalSupported() || !malState.connected || malState.needsReauth) {
     return;
   }
   clearTimeout(autoTimer);
   autoTimer = setTimeout(async () => {
     const userId = autoUserId;
-    if (!userId || !malState.connected || malState.needsReauth) return;
+    if (isIncognito() || !userId || !malState.connected || malState.needsReauth) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     if (malState.phase === 'error' && Date.now() - lastAutoAttemptAt < AUTO_RETRY_COOLDOWN_MS) {
       return;
@@ -789,9 +790,10 @@ export function stopMalAutoSync() {
   autoTimer = null;
   autoUserId = null;
   if (autoListeners) {
-    const { onRead, onOnline, onVisibility, onFocus, onSyncApplied } = autoListeners;
+    const { onRead, onOnline, onVisibility, onFocus, onSyncApplied, onIncognito } = autoListeners;
     window.removeEventListener('toonamora:read-chapters', onRead);
     window.removeEventListener('toonamora:sync-applied', onSyncApplied);
+    window.removeEventListener('toonamora:incognito', onIncognito);
     window.removeEventListener('online', onOnline);
     window.removeEventListener('focus', onFocus);
     document.removeEventListener('visibilitychange', onVisibility);
@@ -826,6 +828,11 @@ export function startMalAutoSync(userId) {
 
   const onRead = () => scheduleAutoSync(AUTO_SYNC_DEBOUNCE_MS);
   const onSyncApplied = () => scheduleAutoSync(AUTO_SYNC_DEBOUNCE_MS);
+  const onIncognito = () => {
+    if (!isIncognito()) return;
+    clearTimeout(autoTimer);
+    autoTimer = null;
+  };
   const onOnline = () => {
     refreshMalStatus(userId, { silent: true }).then(() => scheduleAutoSync(800));
   };
@@ -855,9 +862,10 @@ export function startMalAutoSync(userId) {
   const onFocus = () => onResume();
   const useFocus = isNativeShell() || isDesktopShell();
 
-  autoListeners = { onRead, onOnline, onVisibility, onFocus, onSyncApplied };
+  autoListeners = { onRead, onOnline, onVisibility, onFocus, onSyncApplied, onIncognito };
   window.addEventListener('toonamora:read-chapters', onRead);
   window.addEventListener('toonamora:sync-applied', onSyncApplied);
+  window.addEventListener('toonamora:incognito', onIncognito);
   window.addEventListener('online', onOnline);
   document.addEventListener('visibilitychange', onVisibility);
   if (useFocus) {

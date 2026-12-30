@@ -1,6 +1,6 @@
 import { Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, memo } from 'react';
 import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw, Lock, LockOpen, Sun, SunDim, Keyboard, List, ListChecks, ListPlus, ListX } from 'lucide-react';
+import { ArrowRight, Loader2, Maximize, Minimize, ChevronLeft, ChevronRight, Download, CheckCircle2, Clock, TriangleAlert, MoreVertical, X, Play, Pause, ExternalLink, Share2, RotateCw, Lock, LockOpen, Sun, SunDim, Keyboard, List, ListChecks, ListPlus, ListX, Eye, EyeOff } from 'lucide-react';
 import {
   cleanChapterLabel,
   chapterIdentityFromUrl,
@@ -18,6 +18,7 @@ import {
 } from '../lib/format';
 import { loadMangaDetail, readCachedMangaDetail } from '../lib/mangaDetail';
 import { markChapterRead } from '../lib/readChapters';
+import { isIncognito, toggleIncognito, useIncognito } from '../lib/incognito';
 import {
   addToReadingQueue,
   computeReadingQueueProgress,
@@ -479,6 +480,7 @@ export default function Reader() {
   const [readerOrientation, setReaderOrientation] = useState(() => readReaderOrientation());
   const [keepAwakeSupported] = useState(() => supportsReaderKeepAwake());
   const [orientationLockSupported] = useState(() => hasNativeOrientationLock());
+  const incognito = useIncognito();
   const gateRef = useRef(null);
   const gatePullRef = useRef(0);
   const gateSpringRafRef = useRef(0);
@@ -616,6 +618,17 @@ export default function Reader() {
     }
   }, []);
 
+  const handleToggleIncognito = useCallback(() => {
+    const next = toggleIncognito();
+    flashDownloadNote(
+      next
+        ? 'Mode incognito aktif. Riwayat dan progres baca tidak dicatat.'
+        : 'Mode incognito dimatikan. Riwayat dan progres baca kembali dicatat.',
+      'ok',
+      3400,
+    );
+  }, [flashDownloadNote]);
+
   // Progress bar diperbarui lewat DOM langsung supaya scroll tidak memicu
   // render ulang seluruh daftar halaman chapter.
   const paintReadProgress = useCallback((value) => {
@@ -630,8 +643,9 @@ export default function Reader() {
   // terakhir belum sempat memicu pembaruan progres (mis. gambar masih dimuat).
   const completeActiveChapter = useCallback(() => {
     if (!activeChapter || !slug) return;
-    markChapterRead(slug, activeChapter.url);
     paintReadProgress(100);
+    if (isIncognito()) return;
+    markChapterRead(slug, activeChapter.url);
     try {
       const history = JSON.parse(localStorage.getItem('toonamora_history') || '[]');
       if (!Array.isArray(history)) return;
@@ -1512,6 +1526,10 @@ export default function Reader() {
         case 'F':
           toggleFullscreen();
           break;
+        case 'i':
+        case 'I':
+          handleToggleIncognito();
+          break;
         default:
           break;
       }
@@ -1524,6 +1542,7 @@ export default function Reader() {
     nextChapter,
     handleNavigateChapter,
     toggleFullscreen,
+    handleToggleIncognito,
     toggleAutoScroll,
     holdAutoScroll,
     applyReaderZoom,
@@ -1618,6 +1637,7 @@ export default function Reader() {
   // chapter is reopened and reset when the visible chapter changes.
   useEffect(() => {
     if (!mangaInfo || !activeChapter) return;
+    if (isIncognito()) return;
     const history = JSON.parse(localStorage.getItem('toonamora_history') || '[]');
     const idx = history.findIndex(item => item.slug === slug);
     const previous = idx !== -1 ? history[idx] : null;
@@ -1646,13 +1666,14 @@ export default function Reader() {
 
     localStorage.setItem('toonamora_history', JSON.stringify(filtered.slice(0, 30)));
     window.dispatchEvent(new Event('toonamora:history'));
-  }, [mangaInfo, activeChapter, slug, canonicalType, selectedSource, primarySource]);
+  }, [mangaInfo, activeChapter, slug, canonicalType, selectedSource, primarySource, incognito]);
 
   // Chapter dianggap sudah dibuka begitu muncul di reader, bukan hanya saat
   // progress mencapai 100%. Penanda ini yang membuat daftar chapter redup.
   useEffect(() => {
+    if (incognito) return;
     if (activeChapter?.url) markChapterRead(slug, activeChapter.url);
-  }, [activeChapter, slug]);
+  }, [activeChapter, slug, incognito]);
 
   // Track reading progress
   useEffect(() => {
@@ -1676,10 +1697,15 @@ export default function Reader() {
           progress = Math.min(100, Math.max(0, (scrolled / totalDistance) * 100));
         }
 
-        const history = JSON.parse(localStorage.getItem('toonamora_history') || '[]');
-        const idx = history.findIndex(item => item.slug === slug);
         const newProgress = Math.round(progress);
         paintReadProgress(newProgress);
+        if (isIncognito()) {
+          latestPositionRef.current = null;
+          return;
+        }
+
+        const history = JSON.parse(localStorage.getItem('toonamora_history') || '[]');
+        const idx = history.findIndex(item => item.slug === slug);
 
         // Kalau chapter sudah tembus sampai bawah, posisi terakhirnya tidak
         // perlu diingat lagi. Saat dibuka ulang, pembaca mulai dari atas.
@@ -2645,6 +2671,7 @@ export default function Reader() {
             <p className="reader-eyebrow">
               {mangaInfo?.title || 'Reader'}
               {isReadingOffline && <span className="reader-offline-tag"> · Offline</span>}
+              {incognito && <span className="reader-incognito-tag"> · Incognito</span>}
             </p>
             <h1>{currentTitle}</h1>
           </div>
@@ -2743,6 +2770,17 @@ export default function Reader() {
 
             <button
               type="button"
+              onClick={handleToggleIncognito}
+              className={`reader-icon-btn ${incognito ? 'is-incognito' : ''}`}
+              aria-pressed={incognito}
+              title={incognito ? 'Mode incognito aktif — klik untuk mematikan' : 'Aktifkan mode incognito'}
+              aria-label={incognito ? 'Matikan mode incognito' : 'Aktifkan mode incognito'}
+            >
+              {incognito ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowShortcuts(true)}
               className="reader-icon-btn"
               title="Pintasan keyboard (?)"
@@ -2768,7 +2806,10 @@ export default function Reader() {
           <BackIcon />
         </button>
         <div className="reader-mobile-meta">
-          <p>{mangaInfo?.title || 'Reader'}</p>
+          <p>
+            {mangaInfo?.title || 'Reader'}
+            {incognito && <span className="reader-incognito-tag"> · Incognito</span>}
+          </p>
           <h1>{currentTitle}</h1>
         </div>
         <button
@@ -2955,6 +2996,26 @@ export default function Reader() {
             <span>
               <span className="mobile-reader-row-label">Bagikan chapter</span>
               <span className="mobile-reader-row-meta">Kirim link chapter ini ke WhatsApp atau aplikasi lain.</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleIncognito}
+            className="mobile-reader-row mobile-reader-toggle-row"
+            aria-pressed={incognito}
+          >
+            {incognito ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+            <span className="mobile-reader-row-copy">
+              <span className="mobile-reader-row-label">Mode incognito</span>
+              <span className="mobile-reader-row-meta">
+                {incognito
+                  ? 'Riwayat, progres, posisi baca, dan sinkronisasi MAL tidak dicatat.'
+                  : 'Baca tanpa mencatat riwayat dan progres.'}
+              </span>
+            </span>
+            <span className="mobile-reader-toggle-state" aria-hidden="true">
+              {incognito ? 'Aktif' : 'Mati'}
             </span>
           </button>
 
@@ -3170,6 +3231,10 @@ export default function Reader() {
               <div className="reader-help-row">
                 <dt><kbd>F</kbd></dt>
                 <dd>Masuk atau keluar layar penuh</dd>
+              </div>
+              <div className="reader-help-row">
+                <dt><kbd>I</kbd></dt>
+                <dd>Nyalakan atau matikan mode incognito</dd>
               </div>
               <div className="reader-help-row">
                 <dt><kbd>?</kbd></dt>
