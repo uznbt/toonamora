@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronDown, Loader2, Search, X } from 'lucide-react';
 import MangaCard from '../components/MangaCard';
 import GenreCard from '../components/GenreCard';
 import MangaTileSkeleton from '../components/MangaTileSkeleton';
 import { createGenreMatcher, normalizeGenreKey, readHiddenGenres } from '../lib/genreFilters';
+import useMediaQuery from '../lib/useMediaQuery';
 import {
   catalogErrorText,
   fetchGenres,
@@ -117,6 +119,7 @@ export default function Pustaka() {
   const [hiddenGenres, setHiddenGenres] = useState(() => readHiddenGenres());
   const [reloadToken, setReloadToken] = useState(0);
   const [genreOpen, setGenreOpen] = useState(false);
+  const isCompactPanel = useMediaQuery('(max-width: 899px)');
 
   useEffect(() => {
     let cancelled = false;
@@ -369,13 +372,6 @@ export default function Pustaka() {
     if (selectedGenres.length > 0) applyFilters(tipe, []);
   };
 
-  const resetFilters = () => {
-    setGenreOpen(false);
-    setGenreQuery('');
-    setPinnedGenreKeys([]);
-    if (tipe || selectedGenres.length > 0) applyFilters('', []);
-  };
-
   const toggleGenrePanel = () => {
     if (genreOpen) {
       closeGenrePanel();
@@ -398,18 +394,6 @@ export default function Pustaka() {
   const activeGenreName = blockedOnly
     ? 'Genre dinonaktifkan'
     : activeGenreLabels.join(' + ');
-  const typeName = TYPE_LABEL[tipe] || '';
-  const hasFilter = Boolean(tipe || selectedGenres.length > 0);
-  const resultTitle = blockedOnly
-    ? 'Genre dinonaktifkan'
-    : activeGenreName && typeName
-      ? `${typeName} · ${activeGenreName}`
-      : activeGenreName
-        ? activeGenreName
-        : typeName
-          ? `Katalog ${typeName}`
-          : 'Katalog terbaru';
-  const resultKicker = hasFilter ? 'Hasil saringan' : 'Seluruh rak';
   const normalizedGenreQuery = genreQuery.trim().toLowerCase();
   const matchesGenreQuery = (item) => (
     !normalizedGenreQuery
@@ -435,6 +419,24 @@ export default function Pustaka() {
     : [];
   const loadedCount = catalog.items.length;
   const showFirstLoading = catalog.loading && loadedCount === 0;
+  const genreActions = (
+    <div className="pustaka-genre-actions" role="group" aria-label="Aksi filter genre">
+      <button
+        type="button"
+        className="pustaka-genre-reset"
+        onClick={resetGenreFilter}
+      >
+        Atur Ulang
+      </button>
+      <button
+        type="button"
+        className="pustaka-genre-apply"
+        onClick={showResults}
+      >
+        Terapkan
+      </button>
+    </div>
+  );
 
   return (
     <main className="pustaka-main">
@@ -454,11 +456,6 @@ export default function Pustaka() {
             </button>
           ))}
         </div>
-        {hasFilter && (
-          <button type="button" className="pustaka-reset" onClick={resetFilters}>
-            Atur ulang
-          </button>
-        )}
       </div>
 
       <div className="pustaka-layout">
@@ -466,18 +463,6 @@ export default function Pustaka() {
           className={`pustaka-index${genreOpen ? ' is-open' : ''}${normalizedGenreQuery ? ' has-query' : ''}`}
           aria-label="Genre"
         >
-          <div className="pustaka-index-head">
-            <p className="kicker">Genre</p>
-            <button
-              type="button"
-              className="pustaka-index-reset"
-              onClick={resetGenreFilter}
-              disabled={selectedGenres.length === 0}
-            >
-              Semua
-            </button>
-          </div>
-
           <button
             type="button"
             className="pustaka-index-toggle"
@@ -518,22 +503,7 @@ export default function Pustaka() {
             )}
           </div>
 
-          <div className="pustaka-genre-actions" role="group" aria-label="Aksi filter genre">
-            <button
-              type="button"
-              className="pustaka-genre-reset"
-              onClick={resetGenreFilter}
-            >
-              Atur Ulang
-            </button>
-            <button
-              type="button"
-              className="pustaka-genre-apply"
-              onClick={showResults}
-            >
-              Terapkan
-            </button>
-          </div>
+          {!isCompactPanel && genreActions}
 
           <ul id="pustaka-genre-list" className="pustaka-genre-list">
             {listedGenres.map((item) => {
@@ -572,18 +542,7 @@ export default function Pustaka() {
           className="pustaka-results"
           ref={resultsRef}
           aria-busy={catalog.loading || catalog.loadingMore}
-          aria-labelledby="pustaka-results-title"
         >
-          <div className="pustaka-result-head">
-            <div>
-              <p className="kicker">{resultKicker}</p>
-              <h2 id="pustaka-results-title">{resultTitle}</h2>
-            </div>
-            <span className="section-count" aria-live="polite">
-              {catalog.loading && loadedCount === 0 ? 'Memuat…' : `${loadedCount} judul`}
-            </span>
-          </div>
-
           {showFirstLoading && <CatalogSkeleton />}
 
           {blockedOnly && (
@@ -637,17 +596,12 @@ export default function Pustaka() {
           )}
 
           {!blockedOnly && !catalog.loading && !catalog.error && loadedCount === 0 && (
-            <div className="pustaka-state" role="status">
-              <p className="kicker">Nol judul</p>
-              <h3>Belum ada judul untuk saringan ini.</h3>
+            <div className="pustaka-empty" role="status">
               <p>
                 {activeSelectedGenres.length > 1
-                  ? 'Tidak ada judul yang punya semua genre yang dipilih. Lepas salah satu saringan, atau mulai lagi dari seluruh katalog.'
-                  : 'Lepas salah satu saringan, atau mulai lagi dari seluruh katalog.'}
+                  ? 'Tidak ada judul yang punya semua genre yang dipilih.'
+                  : 'Tidak ada judul'}
               </p>
-              <button type="button" className="btn-text" onClick={resetFilters}>
-                Buka seluruh katalog
-              </button>
             </div>
           )}
 
@@ -684,6 +638,9 @@ export default function Pustaka() {
           )}
         </section>
       </div>
+
+      {isCompactPanel && genreOpen && typeof document !== 'undefined'
+        && createPortal(genreActions, document.body)}
     </main>
   );
 }
