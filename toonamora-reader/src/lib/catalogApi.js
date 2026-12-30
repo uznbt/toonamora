@@ -111,8 +111,67 @@ async function fetchCatalog(url, { force = false, signal } = {}) {
   return waitWithSignal(pending, signal);
 }
 
-export function fetchHome(options) {
-  return fetchCatalog('/api/home', options);
+// Urutan genre populer untuk server lama yang belum menyertakan section
+// genre di /api/home; server baru tetap memakai hitungan katalognya sendiri.
+const FALLBACK_GENRE_ORDER = [
+  'romance', 'fantasy', 'drama', 'action', 'comedy', 'shounen', 'adventure',
+  'adult', 'slice-of-life', 'shoujo', 'berwarna', 'end', 'seinen', 'josei',
+  'supernatural', 'historical', 'mature', 'school-life', 'isekai', 'harem',
+];
+
+function genreIndexItemsFromCatalog(data) {
+  const genres = Array.isArray(data?.genres) ? data.genres : [];
+  const items = [];
+  const seen = new Set();
+  for (const genre of genres) {
+    const rawSlug = typeof genre?.slug === 'string' ? genre.slug.trim() : '';
+    const name = typeof genre?.name === 'string' ? genre.name.trim() : '';
+    if (!rawSlug || !name) continue;
+    const key = rawSlug.replace(/^genre\//i, '').toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    items.push({
+      slug: rawSlug.startsWith('genre/') ? rawSlug : `genre/${rawSlug}`,
+      name,
+      cover: typeof genre.cover === 'string' ? genre.cover : '',
+    });
+  }
+  const priority = new Map(FALLBACK_GENRE_ORDER.map((slug, index) => [slug, index]));
+  const rank = (item) => {
+    const key = item.slug.replace(/^genre\//i, '').toLowerCase();
+    return priority.has(key) ? priority.get(key) : Number.MAX_SAFE_INTEGER;
+  };
+  items.sort((a, b) => rank(a) - rank(b));
+  return items;
+}
+
+function withGenreDiscovery(data, genresData) {
+  const sections = data.sections;
+  if (sections.some((section) => section?.isGenre)) return data;
+  const items = genreIndexItemsFromCatalog(genresData);
+  if (items.length === 0) return data;
+  const section = { title: 'Jelajahi Genre', isGenre: true, items };
+  const insertAt = sections.findIndex((entry) => (
+    /^komik\s+/i.test(String(entry?.title || ''))
+  ));
+  const nextSections = [...sections];
+  nextSections.splice(insertAt === -1 ? nextSections.length : insertAt, 0, section);
+  return { ...data, sections: nextSections };
+}
+
+export async function fetchHome(options) {
+  const data = await fetchCatalog('/api/home', options);
+  if (!data || !Array.isArray(data.sections)) return data;
+  if (data.sections.some((section) => section?.isGenre)) return data;
+  // Server aplikasi versi lama bisa menyajikan cache beranda tanpa section
+  // genre. Susun indeksnya dari /api/genres agar kartu genre tetap muncul.
+  try {
+    const genres = await fetchCatalog('/api/genres', { signal: options?.signal });
+    return withGenreDiscovery(data, genres);
+  } catch (error) {
+    if (isAbortError(error)) throw error;
+    return data;
+  }
 }
 
 export function fetchGenres(options) {

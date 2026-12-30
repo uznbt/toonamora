@@ -225,6 +225,7 @@ async fn home_sections_from_cache(
     let external = external::get_external_home_sections().await;
     let external = filters::filter_home_sections(external, filters, sources, true);
     let mut merged = filters::merge_external_home_sections(filtered, external);
+    filters::ensure_genre_section(&mut merged, filters, sources);
     for section in merged.iter_mut() {
         translate_all(section);
     }
@@ -257,7 +258,8 @@ async fn api_home(headers: HeaderMap, Query(params): Query<HashMap<String, Strin
         Value::Array(items) => items,
         _ => Vec::new(),
     };
-    let filtered = filters::filter_home_sections(sections, &filters, &sources, true);
+    let mut filtered = filters::filter_home_sections(sections, &filters, &sources, true);
+    filters::ensure_genre_section(&mut filtered, &filters, &sources);
     let mut value = Value::Array(filtered);
     translate_all(&mut value);
     ok(json!({ "sections": value, "is_fallback": true }))

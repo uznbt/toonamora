@@ -603,6 +603,67 @@ pub fn filter_genre_index_items(items: Vec<Value>, blocked: &[String]) -> Vec<Va
         .collect()
 }
 
+fn genre_home_items(
+    existing: &[Value],
+    filters: &UserFilters,
+    sources: &GenreSources,
+) -> Vec<Value> {
+    let mut items = genre_index_items(existing, sources);
+    for item in items.iter_mut() {
+        let key = item
+            .get("slug")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .split('/')
+            .next_back()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if let Some(count) = sources.counts.get(&key) {
+            if *count > 0 {
+                if let Some(obj) = item.as_object_mut() {
+                    obj.insert("count".to_string(), json!(count));
+                }
+            }
+        }
+    }
+    filter_genre_index_items(items, &filters.blocked)
+}
+
+/// Cache lama yang di-scrape sebelum situs sumber punya section Genre tidak
+/// membawa section `isGenre`. Pasang indeks genre dari katalog lokal agar
+/// Beranda dan Cari di aplikasi tetap menampilkan kartu genre.
+pub fn ensure_genre_section(
+    sections: &mut Vec<Value>,
+    filters: &UserFilters,
+    sources: &GenreSources,
+) {
+    let has_genre = sections.iter().any(|section| {
+        section
+            .get("isGenre")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    });
+    if has_genre {
+        return;
+    }
+    let section = json!({
+        "title": "Jelajahi Genre",
+        "isGenre": true,
+        "items": genre_home_items(&[], filters, sources),
+    });
+    let insert_at = sections
+        .iter()
+        .position(|section| {
+            section
+                .get("title")
+                .and_then(Value::as_str)
+                .map(|title| title.trim().to_ascii_lowercase().starts_with("komik "))
+                .unwrap_or(false)
+        })
+        .unwrap_or(sections.len());
+    sections.insert(insert_at, section);
+}
+
 pub fn filter_home_sections(
     mut sections: Vec<Value>,
     filters: &UserFilters,
@@ -636,27 +697,9 @@ pub fn filter_home_sections(
                 .and_then(Value::as_array)
                 .cloned()
                 .unwrap_or_default();
-            let mut items = genre_index_items(&existing, sources);
-            for item in items.iter_mut() {
-                let key = item
-                    .get("slug")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .split('/')
-                    .next_back()
-                    .unwrap_or("")
-                    .to_ascii_lowercase();
-                if let Some(count) = sources.counts.get(&key) {
-                    if *count > 0 {
-                        if let Some(obj) = item.as_object_mut() {
-                            obj.insert("count".to_string(), json!(count));
-                        }
-                    }
-                }
-            }
             object.insert(
                 "items".to_string(),
-                Value::Array(filter_genre_index_items(items, &filters.blocked)),
+                Value::Array(genre_home_items(&existing, filters, sources)),
             );
         }
 
@@ -903,6 +946,36 @@ pub fn get_extra_genre_names(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn ensure_genre_section_injects_from_local_catalog_before_komik() {
+        let mut counts = HashMap::new();
+        counts.insert("action".to_string(), 12);
+        let sources = GenreSources {
+            counts,
+            db_genres: vec!["drama".to_string()],
+        };
+        let filters = UserFilters {
+            age: 99,
+            blocked: vec!["horror".to_string()],
+        };
+        let mut sections = vec![
+            json!({"title": "Baca Komik Terbaru", "mangas": []}),
+            json!({"title": "Baru Ditambahkan", "mangas": []}),
+            json!({"title": "Komik Action", "mangas": []}),
+        ];
+        ensure_genre_section(&mut sections, &filters, &sources);
+        assert_eq!(sections.len(), 4);
+        assert_eq!(sections[2]["title"], "Jelajahi Genre");
+        assert_eq!(sections[2]["isGenre"], true);
+        let items = sections[2]["items"].as_array().expect("genre items");
+        assert!(items.iter().any(|item| item["slug"] == "genre/action"));
+        assert!(items.iter().any(|item| item["slug"] == "genre/drama"));
+        assert!(items.iter().all(|item| item["slug"] != "genre/horror"));
+
+        ensure_genre_section(&mut sections, &filters, &sources);
+        assert_eq!(sections.len(), 4);
+    }
 
     #[test]
     fn dedupe_merges_aliases_and_drops_format_tags() {
