@@ -1151,7 +1151,7 @@ export default function Home() {
           <p className="kicker">Nol hasil</p>
           <h3>Tidak ada judul yang cocok.</h3>
           <p>
-            Tidak menemukan hasil untuk {query ? `“${query}”` : genre ? `kategori “${genre}”` : `kategori “${tipe}”`}. Coba kata kunci lain atau telusuri indeks genre.
+            Tidak menemukan hasil untuk {query ? `“${query}”` : genre ? `kategori “${genre}”` : `kategori “${tipe}”`}. Coba kata kunci lain atau telusuri genre.
           </p>
         </div>
       )}

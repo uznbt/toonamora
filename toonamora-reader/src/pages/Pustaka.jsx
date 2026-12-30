@@ -110,6 +110,9 @@ export default function Pustaka() {
     }
     return list;
   }, [rawGenreParam]);
+  const [pinnedGenreKeys, setPinnedGenreKeys] = useState(
+    () => selectedGenres.map(genreMatchKey).filter(Boolean),
+  );
   const [apiGenres, setApiGenres] = useState([]);
   const [hiddenGenres, setHiddenGenres] = useState(() => readHiddenGenres());
   const [reloadToken, setReloadToken] = useState(0);
@@ -207,7 +210,7 @@ export default function Pustaka() {
   const genreParam = activeSelectedGenres.join(',');
   const hiddenGenresKey = hiddenGenres.map(genreMatchKey).filter(Boolean).sort().join('|');
   const activeKey = `${tipe}|${genreParam}|${blockedOnly ? 'blocked' : 'open'}|${hiddenGenresKey}`;
-  const activeGenreKeys = new Set(activeSelectedGenres.map(genreMatchKey));
+  const activeGenreKeys = new Set(selectedGenres.map(genreMatchKey));
   const [genreQuery, setGenreQuery] = useState('');
   const [catalog, setCatalog] = useState({
     key: activeKey,
@@ -323,13 +326,34 @@ export default function Pustaka() {
   const toggleGenre = (slug) => {
     const key = genreMatchKey(slug);
     const exists = activeGenreKeys.has(key);
+    if (exists) {
+      setPinnedGenreKeys((current) => (
+        current.includes(key) ? current.filter((item) => item !== key) : current
+      ));
+    }
     const next = exists
       ? selectedGenres.filter((item) => genreMatchKey(item) !== key)
       : [...selectedGenres, slug];
     applyFilters(tipe, next);
   };
 
+  const pinSelectedGenres = () => {
+    setPinnedGenreKeys(selectedGenres.map(genreMatchKey).filter(Boolean));
+  };
+
+  const openGenrePanel = () => {
+    if (!genreOpen) pinSelectedGenres();
+    setGenreOpen(true);
+  };
+
+  const closeGenrePanel = () => {
+    setGenreOpen(false);
+    setGenreQuery('');
+    setPinnedGenreKeys([]);
+  };
+
   const showResults = () => {
+    pinSelectedGenres();
     setGenreOpen(false);
     setGenreQuery('');
     if (window.matchMedia('(max-width: 899px)').matches) {
@@ -339,12 +363,24 @@ export default function Pustaka() {
     }
   };
 
+  const resetGenreFilter = () => {
+    setGenreQuery('');
+    setPinnedGenreKeys([]);
+    if (selectedGenres.length > 0) applyFilters(tipe, []);
+  };
+
+  const resetFilters = () => {
+    setGenreOpen(false);
+    setGenreQuery('');
+    setPinnedGenreKeys([]);
+    if (tipe || selectedGenres.length > 0) applyFilters('', []);
+  };
+
   const toggleGenrePanel = () => {
     if (genreOpen) {
-      setGenreOpen(false);
-      setGenreQuery('');
+      closeGenrePanel();
     } else {
-      setGenreOpen(true);
+      openGenrePanel();
     }
   };
 
@@ -358,20 +394,39 @@ export default function Pustaka() {
 
   const retry = () => setReloadToken((token) => token + 1);
 
-  const selectedGenreLabels = selectedGenres.map(genreLabelFor);
   const activeGenreLabels = activeSelectedGenres.map(genreLabelFor);
-  const genreName = blockedOnly
+  const activeGenreName = blockedOnly
     ? 'Genre dinonaktifkan'
     : activeGenreLabels.join(' + ');
+  const typeName = TYPE_LABEL[tipe] || '';
+  const hasFilter = Boolean(tipe || selectedGenres.length > 0);
+  const resultTitle = blockedOnly
+    ? 'Genre dinonaktifkan'
+    : activeGenreName && typeName
+      ? `${typeName} · ${activeGenreName}`
+      : activeGenreName
+        ? activeGenreName
+        : typeName
+          ? `Katalog ${typeName}`
+          : 'Katalog terbaru';
+  const resultKicker = hasFilter ? 'Hasil saringan' : 'Seluruh rak';
   const normalizedGenreQuery = genreQuery.trim().toLowerCase();
   const matchesGenreQuery = (item) => (
     !normalizedGenreQuery
     || item.label.toLowerCase().includes(normalizedGenreQuery)
     || item.slug.toLowerCase().includes(normalizedGenreQuery)
   );
-  const listedGenres = visibleGenres
-    .map((item, index) => ({ ...item, no: index + 1 }))
-    .filter(matchesGenreQuery);
+  const baseGenres = visibleGenres.map((item, index) => ({ ...item, no: index + 1 }));
+  const pinnedKeySet = new Set(pinnedGenreKeys);
+  const orderedGenres = pinnedGenreKeys.length > 0
+    ? [
+        ...pinnedGenreKeys
+          .map((key) => baseGenres.find((item) => genreMatchKey(item.slug) === key))
+          .filter(Boolean),
+        ...baseGenres.filter((item) => !pinnedKeySet.has(genreMatchKey(item.slug))),
+      ]
+    : baseGenres;
+  const listedGenres = orderedGenres.filter(matchesGenreQuery);
   const blockedQueryMatches = normalizedGenreQuery
     ? allGenres.filter((item) => (
         matchesGenreQuery(item)
@@ -399,6 +454,11 @@ export default function Pustaka() {
             </button>
           ))}
         </div>
+        {hasFilter && (
+          <button type="button" className="pustaka-reset" onClick={resetFilters}>
+            Atur ulang
+          </button>
+        )}
       </div>
 
       <div className="pustaka-layout">
@@ -406,6 +466,18 @@ export default function Pustaka() {
           className={`pustaka-index${genreOpen ? ' is-open' : ''}${normalizedGenreQuery ? ' has-query' : ''}`}
           aria-label="Genre"
         >
+          <div className="pustaka-index-head">
+            <p className="kicker">Genre</p>
+            <button
+              type="button"
+              className="pustaka-index-reset"
+              onClick={resetGenreFilter}
+              disabled={selectedGenres.length === 0}
+            >
+              Semua
+            </button>
+          </div>
+
           <button
             type="button"
             className="pustaka-index-toggle"
@@ -413,7 +485,7 @@ export default function Pustaka() {
             aria-controls="pustaka-genre-list"
             onClick={toggleGenrePanel}
           >
-            <span title={genreName || undefined}>{genreName || 'Pilih genre'}</span>
+            <span title={activeGenreName || undefined}>{activeGenreName || 'Pilih genre'}</span>
             <ChevronDown aria-hidden="true" />
           </button>
 
@@ -426,7 +498,7 @@ export default function Pustaka() {
               placeholder="Cari genre…"
               aria-label="Cari genre"
               onChange={(event) => setGenreQuery(event.target.value)}
-              onFocus={() => setGenreOpen(true)}
+              onFocus={openGenrePanel}
               onKeyDown={(event) => {
                 if (event.key === 'Escape') {
                   event.preventDefault();
@@ -446,24 +518,22 @@ export default function Pustaka() {
             )}
           </div>
 
-          {genreOpen && (
-            <div className="pustaka-genre-actions" role="group" aria-label="Aksi filter genre">
-              <button
-                type="button"
-                className="pustaka-genre-reset"
-                onClick={() => applyFilters(tipe, [])}
-              >
-                Atur Ulang
-              </button>
-              <button
-                type="button"
-                className="pustaka-genre-apply"
-                onClick={showResults}
-              >
-                Terapkan
-              </button>
-            </div>
-          )}
+          <div className="pustaka-genre-actions" role="group" aria-label="Aksi filter genre">
+            <button
+              type="button"
+              className="pustaka-genre-reset"
+              onClick={resetGenreFilter}
+            >
+              Atur Ulang
+            </button>
+            <button
+              type="button"
+              className="pustaka-genre-apply"
+              onClick={showResults}
+            >
+              Terapkan
+            </button>
+          </div>
 
           <ul id="pustaka-genre-list" className="pustaka-genre-list">
             {listedGenres.map((item) => {
@@ -502,7 +572,18 @@ export default function Pustaka() {
           className="pustaka-results"
           ref={resultsRef}
           aria-busy={catalog.loading || catalog.loadingMore}
+          aria-labelledby="pustaka-results-title"
         >
+          <div className="pustaka-result-head">
+            <div>
+              <p className="kicker">{resultKicker}</p>
+              <h2 id="pustaka-results-title">{resultTitle}</h2>
+            </div>
+            <span className="section-count" aria-live="polite">
+              {catalog.loading && loadedCount === 0 ? 'Memuat…' : `${loadedCount} judul`}
+            </span>
+          </div>
+
           {showFirstLoading && <CatalogSkeleton />}
 
           {blockedOnly && (
@@ -556,12 +637,17 @@ export default function Pustaka() {
           )}
 
           {!blockedOnly && !catalog.loading && !catalog.error && loadedCount === 0 && (
-            <div className="pustaka-empty" role="status">
+            <div className="pustaka-state" role="status">
+              <p className="kicker">Nol judul</p>
+              <h3>Belum ada judul untuk saringan ini.</h3>
               <p>
                 {activeSelectedGenres.length > 1
-                  ? 'Tidak ada judul yang punya semua genre yang dipilih.'
-                  : 'Tidak ada judul'}
+                  ? 'Tidak ada judul yang punya semua genre yang dipilih. Lepas salah satu saringan, atau mulai lagi dari seluruh katalog.'
+                  : 'Lepas salah satu saringan, atau mulai lagi dari seluruh katalog.'}
               </p>
+              <button type="button" className="btn-text" onClick={resetFilters}>
+                Buka seluruh katalog
+              </button>
             </div>
           )}
 
@@ -594,7 +680,7 @@ export default function Pustaka() {
           )}
 
           {!catalog.hasMore && loadedCount > 0 && !catalog.error && (
-            <p className="pustaka-end">Akhir indeks · {loadedCount} judul</p>
+            <p className="pustaka-end">Akhir daftar · {loadedCount} judul</p>
           )}
         </section>
       </div>

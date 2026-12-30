@@ -360,7 +360,7 @@ export default function SearchMobile() {
             <div className="search-empty">
               <p className="kicker">Nol hasil</p>
               <h3>Tidak ada judul untuk “{query}”.</h3>
-              <p>Coba ejaan lain, judul yang lebih pendek, atau telusuri lewat indeks genre.</p>
+              <p>Coba ejaan lain, judul yang lebih pendek, atau telusuri lewat genre.</p>
               <button type="button" onClick={() => setSearchInput('')} className="btn-text">
                 Bersihkan pencarian <X className="h-3.5 w-3.5" />
               </button>
