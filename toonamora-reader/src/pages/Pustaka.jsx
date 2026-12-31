@@ -12,8 +12,15 @@ import {
   fetchGenres,
   isAbortError,
   isCatalogRequiredError,
+  readCachedGenres,
   readCatalogJson,
 } from '../lib/catalogApi';
+import {
+  coversFromGenres,
+  readGenreCoverCache,
+  resolveGenreCover,
+  writeGenreCoverCache,
+} from '../lib/genreCovers';
 import './Pustaka.css';
 
 const DEFAULT_SHELF = 'populer-update';
@@ -115,7 +122,8 @@ export default function Pustaka() {
   const [pinnedGenreKeys, setPinnedGenreKeys] = useState(
     () => selectedGenres.map(genreMatchKey).filter(Boolean),
   );
-  const [apiGenres, setApiGenres] = useState([]);
+  const [apiGenres, setApiGenres] = useState(() => readCachedGenres()?.genres || []);
+  const [genreCoverCache, setGenreCoverCache] = useState(() => readGenreCoverCache().covers);
   const [hiddenGenres, setHiddenGenres] = useState(() => readHiddenGenres());
   const [reloadToken, setReloadToken] = useState(0);
   const [genreOpen, setGenreOpen] = useState(false);
@@ -126,7 +134,13 @@ export default function Pustaka() {
     const controller = new AbortController();
     fetchGenres({ signal: controller.signal })
       .then((data) => {
-        if (!cancelled && Array.isArray(data?.genres)) setApiGenres(data.genres);
+        if (cancelled || !Array.isArray(data?.genres)) return;
+        setApiGenres(data.genres);
+        const covers = coversFromGenres(data.genres);
+        if (Object.keys(covers).length > 0) {
+          setGenreCoverCache(covers);
+          writeGenreCoverCache(covers);
+        }
       })
       .catch((err) => {
         if (cancelled || isAbortError(err)) return;
@@ -162,7 +176,14 @@ export default function Pustaka() {
       const key = item.slug.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
-      merged.push({ ...item, cover: coversBySlug.get(key) || '' });
+      merged.push({
+        ...item,
+        cover: resolveGenreCover(
+          item.slug,
+          coversBySlug.get(key) || '',
+          genreCoverCache,
+        ),
+      });
     }
 
     const extras = apiGenres
@@ -170,7 +191,11 @@ export default function Pustaka() {
       .map((item) => ({
         slug: item.slug,
         label: item.name || prettySlug(item.slug),
-        cover: item.cover || coversBySlug.get(String(item.slug).toLowerCase()) || '',
+        cover: resolveGenreCover(
+          item.slug,
+          item.cover || coversBySlug.get(String(item.slug).toLowerCase()) || '',
+          genreCoverCache,
+        ),
       }))
       .filter((item) => !seen.has(item.slug.toLowerCase()))
       .sort((a, b) => a.label.localeCompare(b.label, 'id'));
@@ -182,7 +207,7 @@ export default function Pustaka() {
       merged.push(item);
     }
     return merged;
-  }, [apiGenres]);
+  }, [apiGenres, genreCoverCache]);
 
   const genreMatcher = useMemo(
     () => createGenreMatcher(hiddenGenres),

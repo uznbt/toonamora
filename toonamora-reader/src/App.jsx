@@ -22,6 +22,7 @@ import ReaderLoadingSkeleton from './components/ReaderLoadingSkeleton';
 import AuthLoadingSkeleton from './components/auth/AuthLoadingSkeleton';
 import DownloadLoadingSkeleton from './components/DownloadLoadingSkeleton';
 import SearchLoadingSkeleton from './components/SearchLoadingSkeleton';
+import PustakaLoadingSkeleton from './components/PustakaLoadingSkeleton';
 import BookmarkLoadingSkeleton from './components/BookmarkLoadingSkeleton';
 import SettingsLoadingSkeleton from './components/SettingsLoadingSkeleton';
 
@@ -224,6 +225,7 @@ export default function App() {
   const isAuthPage = location.pathname === '/masuk' || location.pathname === '/daftar';
   const isDetailPage = ['/manga/', '/manhwa/', '/manhua/'].some((prefix) => location.pathname.startsWith(prefix));
   const isSearchPage = routePath === '/cari';
+  const isPustakaPage = routePath === '/pustaka';
   const searchHasQuery = isSearchPage && (locationParams.get('q') || '').trim() !== '';
   const isBookmarkPage = routePath === '/bookmark'
     || (routePath === '/' && (mobileView === 'bookmark' || mobileView === 'history'));
@@ -256,23 +258,36 @@ export default function App() {
             ? <MangaDetailSkeleton />
             : isSearchPage
               ? <SearchLoadingSkeleton hasQuery={searchHasQuery} />
-              : isBookmarkPage
-                ? <BookmarkLoadingSkeleton />
-                : isSettingsPage
-                  ? <SettingsLoadingSkeleton />
-                  : <PageLoader />
+              : isPustakaPage
+                ? <PustakaLoadingSkeleton />
+                : isBookmarkPage
+                  ? <BookmarkLoadingSkeleton />
+                  : isSettingsPage
+                    ? <SettingsLoadingSkeleton />
+                    : <PageLoader />
   ), [
     isReaderPage,
     isAuthPage,
     isDownloadPage,
     isDetailPage,
     isSearchPage,
+    isPustakaPage,
     isBookmarkPage,
     isSettingsPage,
     searchHasQuery,
     readerSlug,
     readerSource,
   ]);
+
+  // Fallback Suspense per tab: tiap pane punya kerangka halamannya sendiri
+  // saat chunk lazy-nya belum selesai dimuat.
+  const pagerFallbacks = useMemo(() => ({
+    home: <PageLoader />,
+    cari: <SearchLoadingSkeleton hasQuery={searchHasQuery} />,
+    pustaka: <PustakaLoadingSkeleton />,
+    koleksi: <BookmarkLoadingSkeleton />,
+    unduhan: <DownloadLoadingSkeleton />,
+  }), [searchHasQuery]);
 
   const mangaCacheValue = useMemo(() => ({
     homeCache,
@@ -298,6 +313,7 @@ export default function App() {
             <MobileTabPager
               pages={PAGER_PAGES}
               fallback={pageFallback}
+              fallbacks={pagerFallbacks}
             >
               <Suspense fallback={pageFallback}>
                 <Routes>

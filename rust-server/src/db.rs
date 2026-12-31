@@ -813,12 +813,12 @@ pub fn init() -> rusqlite::Result<()> {
     init_at(&util::db_path()).map(|_| ())
 }
 
-pub fn read_home() -> Option<(Value, f64)> {
+fn read_home_entry(id: &str) -> Option<(Value, f64)> {
     let conn = open().ok()?;
     let row: Option<(String, f64)> = conn
         .query_row(
-            "SELECT data, (julianday('now') - julianday(updated_at)) * 24 * 60 FROM web_home_cache WHERE id='latest'",
-            [],
+            "SELECT data, (julianday('now') - julianday(updated_at)) * 24 * 60 FROM web_home_cache WHERE id=?1",
+            params![id],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()
@@ -828,15 +828,34 @@ pub fn read_home() -> Option<(Value, f64)> {
     Some((data, age))
 }
 
-pub fn write_home(data: &Value) -> Result<(), String> {
+fn write_home_entry(id: &str, data: &Value) -> Result<(), String> {
     let conn = open().map_err(|err| err.to_string())?;
     let raw = serde_json::to_string(data).map_err(|err| err.to_string())?;
     conn.execute(
-        "INSERT OR REPLACE INTO web_home_cache (id, data, updated_at) VALUES ('latest', ?, CURRENT_TIMESTAMP)",
-        params![raw],
+        "INSERT OR REPLACE INTO web_home_cache (id, data, updated_at) VALUES (?1, ?2, CURRENT_TIMESTAMP)",
+        params![id, raw],
     )
     .map_err(|err| err.to_string())?;
     Ok(())
+}
+
+pub fn read_home() -> Option<(Value, f64)> {
+    read_home_entry("latest")
+}
+
+pub fn write_home(data: &Value) -> Result<(), String> {
+    write_home_entry("latest", data)
+}
+
+/// Cache section beranda eksternal (Wurmz/CGBUM). Tanpa persistensi, setiap
+/// restart aplikasi harus menembak situs sumber lagi sebelum TTL in-memory
+/// sempat dipakai.
+pub fn read_external_home() -> Option<(Value, f64)> {
+    read_home_entry("external_home")
+}
+
+pub fn write_external_home(data: &Value) -> Result<(), String> {
+    write_home_entry("external_home", data)
 }
 
 /// Genre counts fetched from the upstream taxonomy. Persisting them lets a

@@ -11,7 +11,7 @@ import {
   readCurrentProfileSignature,
   readRecommendationCache,
 } from '../lib/recommendations';
-import { writeHomeCache } from '../lib/homeCache';
+import { hasHomeGenreSection, readHomeCacheState, writeHomeCache } from '../lib/homeCache';
 import {
   catalogErrorText,
   fetchHome,
@@ -149,7 +149,13 @@ export default function SearchMobile() {
         return filteredSections;
       };
 
+      const cachedState = readHomeCacheState();
       const cachedSections = homeCache && homeCache.length > 0 ? homeCache : null;
+      const cachedSectionsFresh = Boolean(
+        cachedSections
+        && cachedState.fresh
+        && hasHomeGenreSection(cachedSections),
+      );
       if (cachedSections) {
         processData({ sections: cachedSections });
         setLoadingLatest(false);
@@ -157,8 +163,10 @@ export default function SearchMobile() {
         setLoadingLatest(true);
       }
 
-      // Cache lama bisa belum memuat indeks genre. Segarkan di latar belakang
-      // supaya Cari dan Beranda selalu memakai section yang sama.
+      // Cache segar yang sudah punya section genre tidak perlu memicu fetch
+      // beranda lagi; cache lama tanpa genre tetap disegarkan di latar.
+      if (cachedSectionsFresh) return;
+
       try {
         const data = await fetchHome({ signal: controller.signal });
         if (cancelled) return;

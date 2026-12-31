@@ -5079,12 +5079,10 @@ pub fn warm_catalog_tasks() {
             .collect();
         let _ = genre_covers_cached(&slugs);
     });
-    tokio::spawn(async {
-        let _ = filters::genre_counts().await;
-    });
-    tokio::spawn(async {
-        external::warm_external_home_cache().await;
-    });
+    // Hanya hidrasi snapshot SQLite saat startup; fetch upstream dipicu oleh
+    // request yang benar-benar membutuhkan data segar.
+    tokio::task::spawn_blocking(filters::hydrate_genre_counts);
+    tokio::task::spawn_blocking(external::warm_external_home_cache);
 }
 
 /// Start the long-running background work. If the catalog is not ready yet,

@@ -60,7 +60,7 @@ function isBlockedTarget(target) {
   return hasHorizontalScroller(target);
 }
 
-export default function MobileTabPager({ pages, fallback, children }) {
+export default function MobileTabPager({ pages, fallback, fallbacks = null, children }) {
   const isMobile = useMediaQuery('(max-width: 767px)');
   const location = useLocation();
   const navigate = useNavigate();
@@ -511,7 +511,7 @@ export default function MobileTabPager({ pages, fallback, children }) {
                   <PaneContent
                     Component={Component}
                     locationValue={locationContextForPane(tab.key, active)}
-                    fallback={fallback}
+                    fallback={fallbacks?.[tab.key] ?? fallback}
                   />
                 ) : null}
               </section>

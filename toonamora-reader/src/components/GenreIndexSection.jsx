@@ -4,24 +4,13 @@ import { useLocation } from 'react-router-dom';
 import { X } from 'lucide-react';
 import GenreCard from './GenreCard';
 import { fetchGenres } from '../lib/catalogApi';
-
-const GENRE_COVERS_KEY = 'toonamora_genre_covers_v1';
-
-function readGenreCovers() {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(GENRE_COVERS_KEY) || 'null');
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    const covers = {};
-    for (const [slug, cover] of Object.entries(parsed)) {
-      if (typeof slug === 'string' && typeof cover === 'string' && cover) {
-        covers[slug.toLowerCase()] = cover;
-      }
-    }
-    return covers;
-  } catch {
-    return {};
-  }
-}
+import {
+  coversFromGenres,
+  isGenreCoverCacheFresh,
+  readGenreCoverCache,
+  resolveGenreCover,
+  writeGenreCoverCache,
+} from '../lib/genreCovers';
 
 const formatCompactCount = (value) => {
   const count = Number(value);
@@ -35,34 +24,26 @@ const formatCompactCount = (value) => {
 // urutan, dan lembar "Semua genre" tidak berbeda antarhalaman.
 export default function GenreIndexSection({ items = [], id }) {
   const location = useLocation();
-  const [genreCovers, setGenreCovers] = useState(readGenreCovers);
+  const [coverCache] = useState(readGenreCoverCache);
+  const [genreCovers, setGenreCovers] = useState(coverCache.covers);
   const [genreModalOpen, setGenreModalOpen] = useState(false);
   const genreTriggerRef = useRef(null);
   const genreCloseRef = useRef(null);
 
   useEffect(() => {
+    if (isGenreCoverCacheFresh(coverCache)) return undefined;
     let cancelled = false;
     fetchGenres()
       .then((data) => {
         if (cancelled || !Array.isArray(data?.genres)) return;
-        const covers = {};
-        for (const item of data.genres) {
-          if (item?.slug && item?.cover) {
-            covers[String(item.slug).toLowerCase()] = item.cover;
-          }
-        }
+        const covers = coversFromGenres(data.genres);
+        if (Object.keys(covers).length === 0) return;
         setGenreCovers(covers);
-        try {
-          if (Object.keys(covers).length > 0) {
-            localStorage.setItem(GENRE_COVERS_KEY, JSON.stringify(covers));
-          }
-        } catch {
-          /* localStorage penuh atau diblokir: cover genre tetap tampil untuk sesi ini. */
-        }
+        writeGenreCoverCache(covers);
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, []);
+  }, [coverCache]);
 
   useEffect(() => {
     setGenreModalOpen(false);
@@ -109,11 +90,7 @@ export default function GenreIndexSection({ items = [], id }) {
     }
   };
 
-  const genreCoverFor = (item) => {
-    const slugTail = String(item?.slug || '').split('/').filter(Boolean).pop() || '';
-    const cover = slugTail ? genreCovers[slugTail.toLowerCase()] : '';
-    return cover || item?.cover || '';
-  };
+  const genreCoverFor = (item) => resolveGenreCover(item?.slug, item?.cover, genreCovers);
 
   const visibleGenres = items.slice(0, 12);
   const dropdownGenres = items.slice(12);
@@ -197,6 +174,7 @@ export default function GenreIndexSection({ items = [], id }) {
                     onClick={closeGenreModal}
                     title={gen.count ? `${gen.count.toLocaleString('id-ID')} komik di Komiku` : undefined}
                     name={gen.name}
+                    cover={genreCoverFor(gen)}
                     index={idx + 1}
                     count={gen.count ? formatCompactCount(gen.count) : ''}
                     variant="tile"

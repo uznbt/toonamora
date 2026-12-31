@@ -4,8 +4,31 @@ export const HOME_CACHE_KEY = 'toonamora_home_cache_v3';
 // dari /api/home. TTL hanya membatasi berapa lama salinan lokal boleh dipakai
 // sebelum dianggap terlalu basi.
 const HOME_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+// Pembukaan ulang dalam rentang ini tidak perlu memicu /api/home lagi.
+export const HOME_CACHE_FRESH_MS = 15 * 60 * 1000;
 
-export function readHomeCache() {
+export function hasHomeFeedSections(sections) {
+  if (!Array.isArray(sections) || sections.length === 0) return false;
+  return sections.some((section) => {
+    if (!section || typeof section !== 'object') return false;
+    if (Array.isArray(section.mangas) && section.mangas.length > 0) return true;
+    if (section.isRanking) {
+      return ['mingguan', 'harian', 'total'].some((key) => (
+        Array.isArray(section[key]) && section[key].length > 0
+      ));
+    }
+    return false;
+  });
+}
+
+export function hasHomeGenreSection(sections) {
+  if (!Array.isArray(sections)) return false;
+  return sections.some((section) => (
+    section?.isGenre && Array.isArray(section.items) && section.items.length > 0
+  ));
+}
+
+function readHomeCacheEntry() {
   try {
     const raw = localStorage.getItem(HOME_CACHE_KEY);
     if (!raw) return null;
@@ -21,10 +44,22 @@ export function readHomeCache() {
       return null;
     }
 
-    return cached.sections;
+    return { sections: cached.sections, savedAt };
   } catch {
     return null;
   }
+}
+
+export function readHomeCacheState() {
+  const entry = readHomeCacheEntry();
+  if (!entry) return { sections: null, savedAt: 0, fresh: false };
+  const fresh = Date.now() - entry.savedAt < HOME_CACHE_FRESH_MS
+    && hasHomeFeedSections(entry.sections);
+  return { ...entry, fresh };
+}
+
+export function readHomeCache() {
+  return readHomeCacheEntry()?.sections || null;
 }
 
 export function writeHomeCache(sections) {

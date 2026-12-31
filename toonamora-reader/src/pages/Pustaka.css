@@ -486,6 +486,92 @@
 .pustaka-skeleton-tile .skeleton-shimmer:nth-child(2) { height: 0.7rem; width: 68%; }
 .pustaka-skeleton-tile .skeleton-shimmer:nth-child(3) { height: 0.55rem; width: 42%; }
 
+/* Kerangka rute Pustaka (fallback chunk lazy) memakai layout halaman aslinya. */
+.pustaka-loading-type {
+  display: block;
+  width: 3.9rem;
+}
+
+.pustaka-loading-line {
+  display: block;
+  border-radius: 4px;
+}
+
+.pustaka-loading-line.is-toggle {
+  width: 7rem;
+  height: 0.8rem;
+}
+
+.pustaka-loading-chevron {
+  width: 0.9rem;
+  height: 0.55rem;
+  flex: 0 0 auto;
+  border-radius: 2px;
+}
+
+.pustaka-loading-index .pustaka-genre-search {
+  min-height: 2.3rem;
+}
+
+.pustaka-loading-line.is-search {
+  width: 5.5rem;
+  height: 0.65rem;
+}
+
+.pustaka-genre-actions.pustaka-loading-actions {
+  display: none;
+}
+
+.pustaka-loading-action {
+  min-height: 2.45rem;
+  flex: 1 1 0;
+  border-radius: var(--ui-radius-xs);
+}
+
+.pustaka-loading-list {
+  display: none;
+  padding: 0.35rem 0 0;
+}
+
+.pustaka-loading-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2rem;
+  border-bottom: 1px solid var(--ui-line-soft);
+}
+
+.pustaka-loading-row-no {
+  width: 1.1rem;
+  height: 0.5rem;
+  flex: 0 0 auto;
+  border-radius: 2px;
+}
+
+.pustaka-loading-row-name {
+  width: 62%;
+  height: 0.7rem;
+  border-radius: 3px;
+}
+
+@media (max-width: 767px) {
+  .pustaka-loading-type {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+@media (min-width: 900px) {
+  .pustaka-genre-actions.pustaka-loading-actions {
+    display: flex;
+  }
+
+  .pustaka-loading-list {
+    display: block;
+  }
+}
+
 .pustaka-empty {
   display: flex;
   align-items: center;

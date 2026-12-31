@@ -38,7 +38,7 @@ import {
   normalizeGenreKey,
   readCatalogFilterSettings,
 } from '../lib/genreFilters';
-import { writeHomeCache } from '../lib/homeCache';
+import { hasHomeGenreSection, readHomeCacheState, writeHomeCache } from '../lib/homeCache';
 import {
   catalogErrorText,
   fetchHome,
@@ -93,16 +93,42 @@ function readDailyHeroCache() {
   }
 }
 
+const HERO_DETAIL_TTL_MS = 12 * 60 * 60 * 1000;
+
 function readHeroDetailCache() {
   try {
     const parsed = JSON.parse(localStorage.getItem('toonamora_hero_detail_v1') || 'null');
     if (parsed && typeof parsed.slug === 'string' && parsed.slug && parsed.data && typeof parsed.data === 'object') {
-      return { slug: parsed.slug, data: parsed.data };
+      return {
+        slug: parsed.slug,
+        data: parsed.data,
+        savedAt: Number(parsed.savedAt) || 0,
+      };
     }
   } catch {
     /* abaikan cache rusak */
   }
-  return { slug: '', data: null };
+  return { slug: '', data: null, savedAt: 0 };
+}
+
+function writeHeroDetailCache(slug, detail) {
+  if (!slug || !detail) return;
+  try {
+    localStorage.setItem('toonamora_hero_detail_v1', JSON.stringify({
+      savedAt: Date.now(),
+      slug,
+      data: {
+        slug: detail.slug || slug,
+        canonical_slug: detail.canonical_slug,
+        canonical_type: detail.canonical_type,
+        type: detail.type,
+        genres: Array.isArray(detail.genres) ? detail.genres.slice(0, 3) : [],
+        desc: typeof detail.desc === 'string' ? detail.desc : '',
+      },
+    }));
+  } catch {
+    /* localStorage penuh atau diblokir: detail hero tetap tampil untuk sesi ini. */
+  }
 }
 
 const formatCompactCount = (value) => {
@@ -520,9 +546,10 @@ export default function Home() {
   useEffect(() => {
     let retryTimer = null;
     let cancelled = false;
+    const hasCachedFeed = Boolean(homeCache && homeCache.length > 0);
     const controller = new AbortController();
     const fetchLatest = async () => {
-      if (!homeCache || homeCache.length === 0) {
+      if (!hasCachedFeed) {
         setLoadingLatest(true);
       }
       let gotFeed = false;
@@ -590,22 +617,34 @@ export default function Home() {
         if (!cancelled) {
           setLoadingLatest(false);
           // A fresh install answers with genres first while the catalog is still
-          // being scraped. Retry quietly until real comic sections arrive.
-          if (!gotFeed && homeRetry < 6) {
+          // being scraped. Retry quietly until real comic sections arrive, but
+          // never retry when cached sections are already on screen.
+          if (!gotFeed && !hasCachedFeed && homeRetry < 6) {
             retryTimer = setTimeout(() => setHomeRetry(count => count + 1), 2500);
           }
         }
       }
     };
     if (!query && !tipe && !genre && shouldFetchHomeFeed) {
-      fetchLatest();
+      // Cache segar yang sudah punya feed dan section genre tidak perlu
+      // memicu /api/home lagi saat aplikasi dibuka. Filter yang berubah
+      // menghapus cache localStorage sehingga jalur ini otomatis dilewati.
+      const cacheState = readHomeCacheState();
+      const cachedFresh = isHomeView && hasCachedFeed
+        && cacheState.fresh
+        && hasHomeGenreSection(cacheState.sections);
+      if (cachedFresh) {
+        setLoadingLatest(false);
+      } else {
+        fetchLatest();
+      }
     }
     return () => {
       cancelled = true;
       controller.abort();
       if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [query, tipe, genre, homeRetry, shouldFetchHomeFeed, filterSignature]);
+  }, [query, tipe, genre, homeRetry, shouldFetchHomeFeed, filterSignature, isHomeView]);
 
   useEffect(() => {
     setResults([]);
@@ -822,6 +861,20 @@ export default function Home() {
       ));
       return;
     }
+    const stored = readHeroDetailCache();
+    if (
+      stored.slug === activeHeroSlug
+      && stored.data
+      && stored.savedAt > 0
+      && Date.now() - stored.savedAt < HERO_DETAIL_TTL_MS
+    ) {
+      setHeroDetail(prev => (
+        prev.slug === activeHeroSlug && prev.data
+          ? prev
+          : { slug: activeHeroSlug, data: stored.data }
+      ));
+      return undefined;
+    }
     const controller = new AbortController();
     setHeroDetail(prev => (
       prev.slug === activeHeroSlug && prev.data
@@ -834,30 +887,13 @@ export default function Home() {
         if (!data || data.error) return;
         setHeroDetail({ slug: activeHeroSlug, data });
         setDetailCache(prev => ({ ...prev, [activeHeroSlug]: data }));
+        writeHeroDetailCache(activeHeroSlug, data);
       })
       .catch(() => {});
     return () => controller.abort();
   }, [isHomeView, activeHeroSlug, detailCache, setDetailCache]);
 
   const activeHeroDetail = heroDetail.slug === activeHeroSlug ? heroDetail.data : null;
-  useEffect(() => {
-    if (!isHomeView || !activeHeroSlug || !activeHeroDetail) return;
-    try {
-      localStorage.setItem('toonamora_hero_detail_v1', JSON.stringify({
-        slug: activeHeroSlug,
-        data: {
-          slug: activeHeroDetail.slug || activeHeroSlug,
-          canonical_slug: activeHeroDetail.canonical_slug,
-          canonical_type: activeHeroDetail.canonical_type,
-          type: activeHeroDetail.type,
-          genres: Array.isArray(activeHeroDetail.genres) ? activeHeroDetail.genres.slice(0, 3) : [],
-          desc: typeof activeHeroDetail.desc === 'string' ? activeHeroDetail.desc : '',
-        },
-      }));
-    } catch {
-      /* localStorage penuh atau diblokir: detail hero tetap tampil untuk sesi ini. */
-    }
-  }, [isHomeView, activeHeroSlug, activeHeroDetail]);
   const heroDetailPath = activeHero ? mangaDetailPathFor(activeHeroDetail || activeHero) : '/';
   const heroGenres = (activeHeroDetail?.genres?.length
     ? activeHeroDetail.genres

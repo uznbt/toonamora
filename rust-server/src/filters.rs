@@ -119,6 +119,22 @@ fn refresh_genre_counts() {
     });
 }
 
+/// Muat snapshot genre count dari SQLite tanpa menyentuh jaringan. Dipakai
+/// saat startup supaya pembukaan aplikasi tidak memicu fetch upstream selama
+/// data tersimpan masih ada; penyegaran tetap dilakukan oleh pemanggil yang
+/// benar-benar membutuhkan `/api/home`.
+pub fn hydrate_genre_counts() {
+    if state().genre_counts.lock().unwrap().is_some() {
+        return;
+    }
+    let Some((counts, age_minutes)) = db::read_genre_counts() else {
+        return;
+    };
+    let age = Duration::from_secs_f64(age_minutes.max(0.0) * 60.0);
+    let stamp = Instant::now().checked_sub(age).unwrap_or_else(Instant::now);
+    *state().genre_counts.lock().unwrap() = Some((counts, stamp));
+}
+
 /// Return the last known counts immediately. A stale snapshot is served while
 /// a refresh runs in the background, and the persisted copy keeps the first
 /// request after an app restart off the network entirely.

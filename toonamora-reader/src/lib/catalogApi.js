@@ -2,6 +2,8 @@
 // Permintaan yang sama tidak diulang saat berpindah tab; retry atau reload
 // paksa bisa memakai opsi { force: true }.
 const CACHE_TTL_MS = 5 * 60 * 1000;
+const GENRES_CACHE_KEY = 'toonamora_genres_cache_v1';
+const GENRES_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 const cache = new Map();
 const inFlight = new Map();
@@ -159,6 +161,39 @@ function withGenreDiscovery(data, genresData) {
   return { ...data, sections: nextSections };
 }
 
+function readGenresStorage() {
+  try {
+    const raw = localStorage.getItem(GENRES_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    if (!parsed.data || !Array.isArray(parsed.data.genres)) return null;
+    return {
+      data: parsed.data,
+      savedAt: Number(parsed.savedAt) || 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeGenresStorage(data) {
+  if (!data || !Array.isArray(data.genres)) return;
+  try {
+    localStorage.setItem(GENRES_CACHE_KEY, JSON.stringify({
+      savedAt: Date.now(),
+      data,
+    }));
+  } catch {
+    /* localStorage penuh atau diblokir: daftar genre tetap dipakai untuk sesi ini. */
+  }
+}
+
+/** Daftar genre terakhir yang tersimpan, untuk render awal sebelum fetch. */
+export function readCachedGenres() {
+  return readGenresStorage()?.data || null;
+}
+
 export async function fetchHome(options) {
   const data = await fetchCatalog('/api/home', options);
   if (!data || !Array.isArray(data.sections)) return data;
@@ -166,7 +201,7 @@ export async function fetchHome(options) {
   // Server aplikasi versi lama bisa menyajikan cache beranda tanpa section
   // genre. Susun indeksnya dari /api/genres agar kartu genre tetap muncul.
   try {
-    const genres = await fetchCatalog('/api/genres', { signal: options?.signal });
+    const genres = await fetchGenres({ signal: options?.signal });
     return withGenreDiscovery(data, genres);
   } catch (error) {
     if (isAbortError(error)) throw error;
@@ -174,8 +209,16 @@ export async function fetchHome(options) {
   }
 }
 
-export function fetchGenres(options) {
-  return fetchCatalog('/api/genres', options);
+export async function fetchGenres(options = {}) {
+  if (!options.force) {
+    const cached = readGenresStorage();
+    if (cached && cached.savedAt > 0 && Date.now() - cached.savedAt < GENRES_CACHE_TTL_MS) {
+      return cached.data;
+    }
+  }
+  const data = await fetchCatalog('/api/genres', options);
+  writeGenresStorage(data);
+  return data;
 }
 
 export function invalidateCatalogCache() {

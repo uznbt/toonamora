@@ -16,6 +16,7 @@ import './AuthShared.css'
 import './Catalog.css'
 import './components/GenreCard.css'
 import './HomeLayout.css'
+import './pages/Pustaka.css'
 
 // Preferensi umur lama dibersihkan oleh storageMigration yang diimpor pertama.
 

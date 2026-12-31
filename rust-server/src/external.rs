@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use url::Url;
 
+use crate::db;
 use crate::state::{self, state};
 
 pub const WURMZ_BASE: &str = "https://wurmz.net";
@@ -1558,15 +1559,48 @@ pub async fn fetch_external_home_sections() -> Vec<Value> {
     sections
 }
 
-/// Fetch and store external home sections synchronously. Used at startup so
-/// the first `/api/home` request does not pay the scraper latency.
-pub async fn warm_external_home_cache() {
-    let sections = fetch_external_home_sections().await;
+fn store_external_home_sections(sections: Vec<Value>) {
+    if sections.is_empty() {
+        return;
+    }
+    let payload = Value::Array(sections.clone());
     *state().external_home_sections.lock().unwrap() = sections;
+    let _ = db::write_external_home(&payload);
+}
+
+fn mark_external_home_checked() {
     *state().external_home_ts.lock().unwrap() = Some(Instant::now());
 }
 
+/// Hidrasi cache external home dari SQLite sekali per proses. Umur cache
+/// dihitung dari timestamp baris DB sehingga restart tidak memicu scrape baru
+/// selama TTL belum habis. `Once` membuat pemanggil lain menunggu hidrasi
+/// selesai alih-alih melihat cache kosong lalu memicu refresh jaringan.
+fn hydrate_external_home_cache() {
+    static HYDRATE: std::sync::Once = std::sync::Once::new();
+    HYDRATE.call_once(|| {
+        let Some((Value::Array(sections), age_minutes)) = db::read_external_home() else {
+            return;
+        };
+        if sections.is_empty() {
+            return;
+        }
+        let age = Duration::from_secs_f64(age_minutes.max(0.0) * 60.0);
+        let stamp = Instant::now().checked_sub(age).unwrap_or_else(Instant::now);
+        *state().external_home_sections.lock().unwrap() = sections;
+        *state().external_home_ts.lock().unwrap() = Some(stamp);
+    });
+}
+
+/// Warm cache external home di startup hanya dari salinan SQLite. Tidak ada
+/// request jaringan di sini; refresh latar belakang dipicu oleh `/api/home`
+/// ketika cache benar-benar basi.
+pub fn warm_external_home_cache() {
+    hydrate_external_home_cache();
+}
+
 pub async fn get_external_home_sections() -> Vec<Value> {
+    hydrate_external_home_cache();
     let (sections, fresh) = {
         let cached = state().external_home_sections.lock().unwrap().clone();
         let fresh = state()
@@ -1584,8 +1618,8 @@ pub async fn get_external_home_sections() -> Vec<Value> {
     {
         tokio::spawn(async {
             let sections = fetch_external_home_sections().await;
-            *state().external_home_sections.lock().unwrap() = sections;
-            *state().external_home_ts.lock().unwrap() = Some(Instant::now());
+            store_external_home_sections(sections);
+            mark_external_home_checked();
             state()
                 .external_home_refreshing
                 .store(false, Ordering::SeqCst);

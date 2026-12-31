@@ -10,7 +10,7 @@
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{LazyLock, Mutex, RwLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -35,6 +35,8 @@ const DOWNLOAD_ATTEMPTS: usize = 6;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const DOWNLOAD_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+const STARTUP_CHECK_DELAY: Duration = Duration::from_secs(10);
+const LAST_CHECK_FILE: &str = "last-check";
 
 fn client() -> &'static reqwest::Client {
     static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
@@ -971,10 +973,39 @@ fn retry_without_ui_delay(attempt: u32) -> Duration {
     Duration::from_secs(seconds)
 }
 
-/// Jalankan pemeriksaan UI di latar belakang: sekali saat startup lalu berkala.
-/// Selama belum ada UI aktif (misalnya APK/desktop baru tanpa UI ter-embed),
-/// kegagalan dicoba ulang dengan jeda pendek supaya jendela/splash tidak macet
-/// sampai 6 jam.
+fn last_check_time() -> Option<SystemTime> {
+    let raw = std::fs::read_to_string(ui_dir().join(LAST_CHECK_FILE)).ok()?;
+    let seconds = raw.trim().parse::<u64>().ok()?;
+    UNIX_EPOCH.checked_add(Duration::from_secs(seconds))
+}
+
+fn record_last_check_time() {
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0);
+    let _ = std::fs::write(ui_dir().join(LAST_CHECK_FILE), seconds.to_string());
+}
+
+fn next_update_delay() -> Duration {
+    match last_check_time() {
+        Some(last) => {
+            let elapsed = SystemTime::now()
+                .duration_since(last)
+                .unwrap_or(Duration::ZERO);
+            CHECK_INTERVAL.saturating_sub(elapsed)
+        }
+        // Instalasi baru tanpa UI aktif harus segera mengambil UI.
+        None if active_version().is_some() => STARTUP_CHECK_DELAY,
+        None => Duration::ZERO,
+    }
+}
+
+/// Jalankan pemeriksaan UI di latar belakang: tertunda setelah startup lalu
+/// berkala. Waktu cek terakhir disimpan agar pembukaan ulang aplikasi dalam
+/// interval 6 jam tidak menembak manifest GitHub lagi. Selama belum ada UI
+/// aktif, kegagalan dicoba ulang dengan jeda pendek supaya jendela/splash
+/// tidak macet sampai 6 jam.
 pub fn start_background_updates() {
     if !auto_update_enabled() {
         return;
@@ -982,6 +1013,10 @@ pub fn start_background_updates() {
     tokio::spawn(async {
         let mut retry_without_ui = 0u32;
         loop {
+            let delay = next_update_delay();
+            if !delay.is_zero() {
+                tokio::time::sleep(delay).await;
+            }
             if let Err(err) = check_now().await {
                 eprintln!("[toonamora] ui: {err}");
             }
@@ -991,7 +1026,9 @@ pub fn start_background_updates() {
                 tokio::time::sleep(delay).await;
             } else {
                 retry_without_ui = 0;
-                tokio::time::sleep(CHECK_INTERVAL).await;
+                // Catat percobaan (berhasil maupun gagal) supaya loop berikutnya
+                // menunggu CHECK_INTERVAL dan restart tidak langsung menembak lagi.
+                record_last_check_time();
             }
         }
     });
