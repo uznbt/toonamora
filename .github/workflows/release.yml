@@ -809,6 +809,15 @@ jobs:
             tampil; dulu kartu langsung hilang setiap mirror dinyalakan.
 
           Perbaikan:
+          - Pembukaan aplikasi kini memakai cache lokal yang masih segar
+            sehingga tidak selalu menarik data beranda, daftar genre, cover,
+            dan detail hero. Cache section eksternal dan snapshot genre juga
+            dipersist ke SQLite, sedangkan pemeriksaan pembaruan UI dibatasi
+            dan ditunda saat startup.
+          - Kartu genre BERWARNA dan TAMAT kini menampilkan gambar dari aset
+            lokal yang tidak bergantung pada proxy gambar upstream.
+          - Masuk ke halaman Pustaka memakai skeleton Pustaka sendiri, bukan
+            skeleton beranda, baik di ponsel maupun desktop.
           - Section kartu genre di Beranda dan Cari aplikasi kini selalu
             tersedia, disusun dari katalog lokal bila cache beranda belum
             memuatnya.
