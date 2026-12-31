@@ -809,6 +809,9 @@ jobs:
             tampil; dulu kartu langsung hilang setiap mirror dinyalakan.
 
           Perbaikan:
+          - Section kartu genre di Beranda dan Cari aplikasi kini selalu
+            tersedia, disusun dari katalog lokal bila cache beranda belum
+            memuatnya.
           - Halaman masuk dan daftar di ponsel ditata ulang tanpa kartu: bilah
             atas dengan tombol kembali dan wordmark ToonAmora, judul besar rata
             kiri, kolom isian 16 px supaya tidak memicu zoom otomatis, label
